@@ -75,6 +75,51 @@ def enemies_and_posts(): return all_or_one_short('grey_bob', 0, (9, 1), in_battl
 def coin_blocks(): return all_or_one_short('grey_wdw', 1, WDW, boxes)
 
 
+def island_plants():
+    """They have two coins each, and a star together."""
+    save = R.folder('grey_thi')
+    first = lambda g: next(g.objects('bhvFirePiranhaPlantStar'))
+    g = K.start('grey_thi', 1)
+    try:
+        K.go(g, 1, 13, 13)
+        source = g.obj(first(g), 'coinSource', 'Q')
+    finally: g.close()
+    K.write_progress(save, [(source, slot, 13, 1, 0) for slot in range(2)])
+    g = K.start('grey_thi', 1, code=None, fresh=False)
+    try:
+        K.go(g, 1, 13, 13)
+        plant = first(g)
+        look(g, plant)
+        P.expect(g.obj(plant, 'coinSource', 'Q') == source, 'another plant came first')
+        P.expect(spent(g, plant) == 0, 'grey though its star is left')
+        give_stars(g, 13, 1 << (params(g, plant) >> 24))
+        look(g, plant); g.wait(lambda: spent(g, plant), 3, 'the plant to turn grey')
+    finally: g.close()
+    return "Tiny-Huge Island's fire plants turn grey when their coins and star are taken"
+
+
+def those_that_come_back():
+    """A bob-omb or small box that comes back is the same thing with another behavior."""
+    save, kinds = R.folder('grey_back'), {'bhvBobomb': 1, 'bhvBreakableBoxSmall': 3}
+    first = lambda g, bhv: min(g.objects(bhv), key=lambda o: g.obj(o, 'randoId', 'I'))
+    g = K.start('grey_back', 2)
+    try:
+        K.go(g, 1, 9, 1)
+        sources = {bhv: g.obj(first(g, bhv), 'coinSource', 'Q') for bhv in kinds}
+    finally: g.close()
+    K.write_progress(save, [(sources[bhv], slot, 1, 1, 0) for bhv, slots in kinds.items() for slot in range(slots)])
+    g = K.start('grey_back', 2, code=None, fresh=False)
+    try:
+        K.go(g, 1, 9, 1)
+        for bhv in kinds:
+            thing = first(g, bhv)
+            P.expect(g.obj(thing, 'coinSource', 'Q') == sources[bhv], f'another {bhv} came first')
+            g.set_obj(thing, 'behavior', 'Q', g._addr(bhv + 'Respawn'))
+            look(g, thing); P.expect(spent(g, thing) == 1, f'{bhv}Respawn is not grey')
+    finally: g.close()
+    return 'bob-ombs and small boxes that come back are grey too'
+
+
 def switch_cannon_and_king():
     save = R.folder('grey_wf')
     g = K.start('grey_wf', 2)
@@ -114,6 +159,6 @@ def not_with_keep_off():
     return 'nothing is grey with Keep progress off'
 
 
-TESTS = [enemies_and_posts, coin_blocks, switch_cannon_and_king, not_with_keep_off]
+TESTS = [enemies_and_posts, coin_blocks, island_plants, those_that_come_back, switch_cannon_and_king, not_with_keep_off]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

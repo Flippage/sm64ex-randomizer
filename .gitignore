@@ -88,3 +88,4 @@ compile_commands.json
 # Finished game, from tools/package.sh
 /dist/
 /build.log
+/package.log

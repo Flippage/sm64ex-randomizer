@@ -19,6 +19,10 @@ extern bool gIgnoreCollisionDistance;
 
 /* Call when an area loads, before its objects. */
 void rando_place_new_area(void);
+/* Call in an area's first step, once all its platforms are there, and again when the step is over.
+   Stars that appear later are placed by how things were then. */
+void rando_place_keep_platforms(void);
+void rando_place_area_ready(void);
 /* Keeps later objects away from a spot. */
 void create_dynamic_avoidance_point(Vec3f pos, f32 radius, f32 height, f32 downOffset);
 /* Finds a free spot minHeight to maxHeight above a floor. Returns the number of tries,

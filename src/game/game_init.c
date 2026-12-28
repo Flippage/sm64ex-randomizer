@@ -603,6 +603,7 @@ void game_loop_one_iteration(void) {
     levelCommandAddr = level_script_execute(levelCommandAddr);
     // The whole step has run, so this saves even a coin taken as Mario died or left.
     rando_progress_flush();
+    save_file_retry(FALSE);
     display_and_vsync();
 
     // when debug info is enabled, print the "BUF %d" information.

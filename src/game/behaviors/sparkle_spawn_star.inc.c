@@ -65,6 +65,8 @@ void bhv_spawned_star_loop(void) {
         o->oPosY = o->oHomeY;
         o->oPosZ = o->oHomeZ;
         o->oForwardVel = 0;
+        o->oVelY = 0; // boxes throw their star upwards
+        o->oGravity = 0;
         o->oAngleVelYaw = 0x400;
         spawn_mist_particles();
         play_power_star_jingle(TRUE);

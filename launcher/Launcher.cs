@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -324,26 +325,27 @@ sealed class Launcher {
         newRun.Content = used ? "New run" : "Start new run";
         newRun.IsEnabled = continueRun.IsEnabled = hasGame && !gameRunning;
         continueRun.Visibility = hasRun ? Visibility.Visible : Visibility.Collapsed;
-        Button main = hasRun ? continueRun : newRun;
+        bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
+        Button main = hasRun && !changed ? continueRun : newRun; // red, and what Enter presses
         foreach (Button b in new[] { newRun, continueRun }) {
             b.IsDefault = b == main;
-            if (b == main) {
-                b.SetResourceReference(Control.BackgroundProperty, "Red");
-                b.Foreground = Brushes.White;
-            } else {
-                b.Background = Brushes.Transparent;
-                b.SetResourceReference(Control.ForegroundProperty, "Ink");
-            }
-            b.SetResourceReference(Control.BorderBrushProperty, b == main ? "Red" : "Ink");
+            b.Tag = b == main ? "main" : null;
         }
-        bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
+        string before = note.Text;
         note.Text = !hasGame ? "The game is missing. Keep " + GameFile + " in the same folder as this launcher."
             : gameRunning ? "The game is running."
             : problem ?? (changed ? "Your changes are for a new run. Continue plays seed " + file.Plan.Seed + " as it was."
             : file.State == SlotState.Unreadable ? "This file's run is damaged, or from a newer version of the game."
             : file.State == SlotState.StarsOnly ? "This file has stars from before it had a run. A new run erases them." : "");
         note.SetResourceReference(TextBlock.ForegroundProperty, !hasGame || problem != null || file.State == SlotState.Unreadable ? "Warn" : "Soft");
+        if (note.Text != before && note.Text != "") Say(note);
         filling = false;
+    }
+
+    /* Screen readers don't notice new text by themselves. */
+    static void Say(UIElement text) {
+        AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(text);
+        if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     static void SetOn(Button pill, bool on) {
@@ -409,6 +411,8 @@ sealed class Launcher {
         Find<UIElement>("Main").IsEnabled = false;
         Find<UIElement>("Ask").Visibility = Visibility.Visible;
         window.UpdateLayout();
+        Say(Find<TextBlock>("AskTitle"));
+        AutomationProperties.SetHelpText(Find<Button>("AskNo"), title + " " + text); // read along with the button
         Find<Button>("AskNo").Focus(); // so Enter doesn't erase
     }
 

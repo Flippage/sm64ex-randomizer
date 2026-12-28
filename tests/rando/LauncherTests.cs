@@ -27,6 +27,12 @@ static class LauncherTests {
         return r;
     }
 
+    /* With exits through the entrance used, kept castle layouts don't keep levels on their own floor. See rando_warps.c. */
+    static void CastleHelp() {
+        string help = Option.All.First(o => o.Key == "Castle").Help;
+        Eq(help.Contains("Entrance used"), true, "the castle layout's help says when floors aren't kept");
+    }
+
     static void Codes() {
         Eq(Parse("  smr1-12345-74606-3 \n"), CodeResult.Ok, "spaces and small letters");
         Eq(Parse("SMR1-12345-74606-127"), CodeResult.Ok, "every extra");
@@ -181,6 +187,7 @@ static class LauncherTests {
     static int Main(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         Codes();
+        CastleHelp();
         PresetsMatchTheGame(File.ReadAllText(args[0]));
         PresetAndCustom();
         ExitsNeedShuffledLevels();

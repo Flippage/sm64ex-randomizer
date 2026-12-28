@@ -5,6 +5,7 @@
 #include "behavior_data.h"
 #include "course_table.h"
 #include "game/area.h"
+#include "game/game_init.h"
 #include "game/level_update.h"
 #include "game/memory.h"
 #include "game/object_list_processor.h"
@@ -119,7 +120,7 @@ void rando_coin_mark(struct Object *coin, s32 value) {
 
 bool rando_coin_collect(struct Object *coin) {
     s32 value = coin->oDamageOrCoinValue;
-    if (coin->coinSource == 0) return true;
+    if (coin->coinSource == 0 || gCurrDemoInput != NULL) return true; /* the title screen's demos save nothing */
     if (coin->coinSpent || collected(coin->coinSource, coin->coinSlot)) return false;
     if (coin->coinSlots == 5 && value == 5) {
         for (int slot = 0; slot < 5; slot++) rando_record_add(coin->coinSource, slot, gCurrCourseNum, 1, 0);
@@ -156,7 +157,7 @@ bool rando_secret_collected(struct Object *trigger) {
 }
 
 void rando_secret_collect(struct Object *trigger) {
-    if (!rando_keep()) return;
+    if (!rando_keep() || gCurrDemoInput != NULL) return;
     rando_record_add(trigger->randoId, trigger->header.gfx.unk18, gCurrCourseNum, 0, RANDO_RECORD_SECRET);
 }
 

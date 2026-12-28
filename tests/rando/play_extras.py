@@ -93,6 +93,25 @@ def star_spawns():
     return f'red coin and 100 coin stars appear at once ({on[2]:.1f} s instead of {off[2]:.1f}) and can be taken'
 
 
+def box_star():
+    def play(g):
+        K.go(g, 1, *BOB)
+        box = first(g, 'bhvExclamationBox')
+        y = g.obj(box, 'oPosX', '3f')[1]
+        g.set_obj(box, 'oBehParams', 'I', 0x00080000); g.set_obj(box, 'oBehParams2ndByte', 'i', 8); g.set_obj(box, 'oAction', 'i', 4)
+        star = g.wait(lambda: first(g, 'bhvSpawnedStar'), 5, 'the star')
+        time.sleep(6); K.settle(g)
+        off = g.obj(star, 'oPosX', '3f')[1] - y
+        P.expect(abs(off) < 600, f'the star is {off:.0f} above its box')
+        x, y, z = g.obj(star, 'oPosX', '3f')
+        for _ in range(40):
+            if g.saved()[1][0]: return True
+            K.settle(g); g.place(x, y - 60, z); time.sleep(0.05)
+        return False
+    P.expect(on_and_off('box_star', 1, SKIP_STAR_SPAWN, play) == [True, True], "the star couldn't be taken")
+    return 'a star from a box stays there until it is taken'
+
+
 def cannon():
     def play(g):
         K.go(g, 1, *WF)
@@ -270,6 +289,6 @@ def popups_stay_when_off():
     return 'with it off the Whomp King still speaks'
 
 
-TESTS = [airborne_coins, star_spawns, cannon, shell_blocks, popup_levels, popup_snow, popup_bosses, popups_stay_when_off]
+TESTS = [airborne_coins, star_spawns, box_star, cannon, shell_blocks, popup_levels, popup_snow, popup_bosses, popups_stay_when_off]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

@@ -139,7 +139,10 @@ static bool load_file(int slot, const char *ending) {
     return true;
 }
 
+static bool settle(DWORD wait);
+
 void rando_progress_load(int slot) {
+    settle(INFINITE);
     forget_all();
     sMainIsGood = load_file(slot, "progress");
     if (!sMainIsGood && load_file(slot, "progress.bak")) {
@@ -147,37 +150,101 @@ void rando_progress_load(int slot) {
     }
 }
 
-void rando_progress_flush(void) {
+/* One save at a time is handed to a thread of its own. It has its own copy of everything it needs. */
+static struct {
     char path[RANDO_PATH_LENGTH];
     wchar_t main[RANDO_PATH_LENGTH], aside[RANDO_PATH_LENGTH];
+    size_t body;
+    bool ok;
+    typeof(sFile) file;
+} sJob;
+static HANDLE sWake, sDone; /* events */
+static bool sSaving;
+
+static void write_job(void) {
+    u8 *data = (u8 *) &sJob.file;
+    u32 crc = crc32_of(data, sJob.body);
+    memcpy(data + sJob.body, &crc, sizeof(crc)); /* after the last record */
+    /* If the PC stops after this, loading finds the backup. */
+    MoveFileExW(sJob.main, sJob.aside, MOVEFILE_REPLACE_EXISTING);
+    sJob.ok = rando_write_atomic(sJob.path, data, sJob.body + sizeof(crc));
+}
+
+static DWORD WINAPI save_thread(void *arg) {
+    (void) arg;
+    while (true) {
+        WaitForSingleObject(sWake, INFINITE);
+        write_job();
+        SetEvent(sDone);
+    }
+    return 0;
+}
+
+static bool have_thread(void) {
+    static HANDLE thread;
+    if (thread == NULL) {
+        if (sWake == NULL) sWake = CreateEventW(NULL, FALSE, FALSE, NULL);
+        if (sDone == NULL) sDone = CreateEventW(NULL, FALSE, FALSE, NULL);
+        if (sWake != NULL && sDone != NULL) thread = CreateThread(NULL, 0, save_thread, NULL, 0, NULL);
+    }
+    return thread != NULL;
+}
+
+static void settled(void) {
+    sMainIsGood = sJob.ok;
+    if (sJob.ok) return;
+    fprintf(stderr, "Couldn't save %s\n", sJob.path);
+    sChanged = true;
+    sWaitSteps = RETRY_STEPS;
+}
+
+/* Takes in how the last save went. Returns false while it's still busy. */
+static bool settle(DWORD wait) {
+    if (!sSaving) return true;
+    if (WaitForSingleObject(sDone, wait) != WAIT_OBJECT_0) return false;
+    sSaving = false;
+    settled();
+    return true;
+}
+
+void rando_progress_flush(void) {
     int slot = gRandoRun.slot;
-    if (!sChanged || --sWaitSteps > 0) return;
+    if (!settle(0) || !sChanged || --sWaitSteps > 0) return;
 
     memcpy(sFile.header.magic, "SMRP", 4);
     sFile.header.version = VERSION;
     sFile.header.seed = gRandoRun.seed;
-    size_t body = sizeof(struct Header) + sFile.header.count * sizeof(struct Record);
-    u32 crc = crc32_of((const u8 *) &sFile, body);
-    memcpy((u8 *) &sFile + body, &crc, sizeof(crc)); /* after the last record, where the next one will go */
+    sJob.body = sizeof(struct Header) + sFile.header.count * sizeof(struct Record);
+    memcpy(&sJob.file, &sFile, sJob.body);
+    rando_slot_path(slot, "progress", sJob.path);
+    file_path(slot, "progress", sJob.main);
+    /* A file that isn't this run's is kept too. */
+    file_path(slot, sMainIsGood ? "progress.bak" : "progress.old", sJob.aside);
 
-    /* If the PC stops after this, loading finds the backup. A file that isn't this run's is kept too. */
-    file_path(slot, "progress", main);
-    file_path(slot, sMainIsGood ? "progress.bak" : "progress.old", aside);
-    MoveFileExW(main, aside, MOVEFILE_REPLACE_EXISTING);
-
-    rando_slot_path(slot, "progress", path);
-    sMainIsGood = rando_write_atomic(path, &sFile, body + sizeof(crc));
-    if (sMainIsGood) {
-        sChanged = false;
+    sChanged = false;
+    sSaving = true;
+    if (have_thread()) {
+        SetEvent(sWake);
     } else {
-        fprintf(stderr, "Couldn't save slot%d.progress\n", slot);
-        sWaitSteps = RETRY_STEPS;
+        write_job();
+        sSaving = false;
+        settled();
+    }
+}
+
+void rando_progress_finish(void) {
+    settle(INFINITE);
+    for (int i = 0; i < 3 && sChanged; i++) {
+        sWaitSteps = 0;
+        rando_progress_flush();
+        settle(INFINITE);
     }
 }
 
 bool rando_progress_clear(int slot) {
     static const char *const endings[] = { "progress", "progress.bak", "progress.tmp" };
     bool ok = true;
+    settle(INFINITE);
     for (int i = 0; i < 3; i++) {
         wchar_t path[RANDO_PATH_LENGTH];
         file_path(slot, endings[i], path);

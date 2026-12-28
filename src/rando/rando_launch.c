@@ -101,6 +101,10 @@ static void start_new_run(void) {
     }
     /* Stars first: if the PC stops in between, the old run is empty instead of the new one half done. */
     save_file_erase(sNewRun.slot - 1);
+    if (save_file_is_unsaved()) {
+        rando_refuse("The stars in slot %d couldn't be cleared. Close anything that uses the save folder and try again.",
+                     sNewRun.slot);
+    }
     if (!rando_progress_clear(sNewRun.slot)) {
         rando_refuse("The old run in slot %d couldn't be cleared. Close anything that uses the save folder and try again.",
                      sNewRun.slot);

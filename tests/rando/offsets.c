@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
     F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
     F(MarioState, action); F(MarioState, actionTimer); F(MarioState, waterLevel); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
-    O(activeFlags); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oBehParams2ndByte); O(oTimer);
+    O(activeFlags); O(curBhvCommand); O(oHomeX); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oBehParams2ndByte); O(oTimer);
     O(parentObj); O(oKoopaRaceEndpointRaceStatus); O(oRacingPenguinMarioWon); O(oWigglerTextStatus); O(oWigglerSquishSpeed);
     F(Camera, cutscene); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
     fprintf(f, "Vtx.cn=%u\n", (unsigned) offsetof(Vtx, v.cn));

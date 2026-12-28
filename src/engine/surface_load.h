@@ -27,7 +27,7 @@ extern SpatialPartitionCell gStaticSurfacePartition[16][16];
 extern SpatialPartitionCell gDynamicSurfacePartition[16][16];
 extern struct SurfaceNode *sSurfaceNodePool;
 extern struct Surface *sSurfacePool;
-extern s16 sSurfacePoolSize;
+extern s32 gSurfacePoolSize, gSurfaceNodePoolSize;
 
 void alloc_surface_pools(void);
 

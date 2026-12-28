@@ -32,6 +32,9 @@
 #include "controller/controller_keyboard.h"
 #include "fs/fs.h"
 #include "rando/rando_dump.h"
+#include "rando/rando_progress.h"
+#include "rando/rando_stars.h"
+#include "game/save_file.h"
 #include "rando/rando_launch.h"
 
 #include "game/game_init.h"
@@ -151,6 +154,8 @@ void audio_shutdown(void) {
 }
 
 void game_deinit(void) {
+    rando_progress_finish();
+    save_file_retry(TRUE);
 #ifdef DISCORDRPC
     discord_shutdown();
 #endif
@@ -206,6 +211,7 @@ void main_func(void) {
     const char *gamedir = gCLIOpts.GameDir[0] ? gCLIOpts.GameDir : FS_BASEDIR;
     const char *userpath = gCLIOpts.SavePath[0] ? gCLIOpts.SavePath : sys_user_path();
     fs_init(sys_ropaths, gamedir, userpath);
+    rando_stars_set_file(fs_get_write_path(SAVE_FILENAME));
     if (gCLIOpts.DumpFile[0]) {
         rando_dump_prepare();
     } else {

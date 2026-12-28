@@ -50,11 +50,12 @@ def settle(g):
     g.set_mario('health', 'h', 0x880)
 
 
-def grab(g, at, counts=True):
-    """Puts Mario on a coin and waits until it's gone. He may touch the next one in the row too."""
+def grab(g, at, counts=True, untouchable=()):
+    """Puts Mario on a coin and waits until it's gone. He may touch the next one in the row too, unless it's untouchable."""
     before, source, saved = count(g), g.obj(at, 'coinSource', 'Q'), read_progress(g.save)
     for _ in range(30):
         if not (g.obj(at, 'activeFlags', 'h') & 1) or g.obj(at, 'coinSource', 'Q') != source: break
+        for other in untouchable: g.set_obj(other, 'oIntangibleTimer', 'i', -1)
         settle(g)
         x, y, z = g.obj(at, 'oPosX', '3f')
         g.place(x, y - 20, z)

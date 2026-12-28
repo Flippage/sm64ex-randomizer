@@ -27,7 +27,7 @@ public sealed class Option {
 
     /* The settings and looks are in the order of the game's gRandoPresets. */
     public static readonly Option[] All = {
-        Setting("Castle", "Levels", 17, "Castle layout", "Kept: key doors stay locked and levels stay on their own floor.", "Mixed", "Kept"),
+        Setting("Castle", "Levels", 17, "Castle layout", "Kept: key doors stay locked and levels stay on their own floor. With Entrance used, levels from any floor are mixed.", "Mixed", "Kept"),
         Setting("Warps", "Levels", 16, "Level entrances", "Shuffled: a painting can lead to any level.", "Original", "Shuffled"),
         Setting("Exits", "Levels", 14, "Leaving a level", "Where Mario comes out when the entrances are shuffled.", "Level's own exit", "Entrance used"),
         Setting("Objects", "Objects", 13, "What moves", "Stars: only stars and what gives them. Everything: coins, enemies and boxes too.", "Stars", "Everything"),

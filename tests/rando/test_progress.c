@@ -50,12 +50,66 @@ static void coin(u64 source, u8 slot, u8 course, u8 value) {
     CHECK(rando_record_add(source, slot, course, value, 0));
 }
 
+static void save(void) {
+    rando_progress_flush();
+    rando_progress_finish();
+}
+
+/* Stands in for a slow or full disk. The linker sends rando_progress.c here first. */
+static int sSlowness;
+static volatile LONG sWritesToFail;
+bool __real_rando_write_atomic(const char *path, const void *data, size_t size);
+bool __wrap_rando_write_atomic(const char *path, const void *data, size_t size) {
+    Sleep(sSlowness);
+    if (sWritesToFail > 0) {
+        InterlockedDecrement(&sWritesToFail);
+        return false;
+    }
+    return __real_rando_write_atomic(path, data, size);
+}
+
+/* The game goes on while a slow disk saves, and coins taken meanwhile are saved too. */
+static void slow_disk(void) {
+    clean();
+    sSlowness = 150;
+    ULONGLONG start = GetTickCount64();
+    for (int step = 0; step < 20; step++) {
+        coin(100 + step, 0, 1, 1);
+        rando_progress_flush();
+    }
+    CHECK(GetTickCount64() - start < 100);
+    rando_progress_finish();
+    sSlowness = 0;
+    rando_progress_load(1);
+    CHECK_EQ(rando_coin_total(1), 20);
+}
+
+static void failed_save_is_repeated(void) {
+    clean();
+    sWritesToFail = 1;
+    coin(7, 0, 1, 1);
+    for (int step = 0; step < 200; step++) {
+        rando_progress_flush();
+        Sleep(step < 5 ? 10 : 0);
+    }
+    rando_progress_finish();
+    CHECK_EQ(sWritesToFail, 0);
+    rando_progress_load(1);
+    CHECK_EQ(rando_coin_total(1), 1);
+    /* Also when the game closes right after */
+    sWritesToFail = 1;
+    coin(8, 0, 1, 1);
+    save();
+    rando_progress_load(1);
+    CHECK_EQ(rando_coin_total(1), 2);
+}
+
 static void survives_saving(void) {
     clean();
     coin(0x1122334455667788ULL, 0, 1, 1);
     coin(0x1122334455667788ULL, 7, 1, 5);
     coin(42, 0, 2, 2);
-    rando_progress_flush();
+    save();
     rando_progress_load(2); /* nothing there */
     CHECK_EQ(rando_coin_total(1), 0);
     CHECK(!rando_record_has(42, 0));
@@ -77,7 +131,7 @@ static void has_the_right_bytes(void) {
     u8 data[100];
     clean();
     coin(0x0102030405060708ULL, 9, 3, 5);
-    rando_progress_flush();
+    save();
     CHECK_EQ(read_file(1, "progress", data, sizeof(data)), sizeof(expected) + 4);
     CHECK_EQ(memcmp(data, expected, sizeof(expected)), 0);
     /* Python: zlib.crc32(expected) */
@@ -93,25 +147,25 @@ static void stored_once(void) {
 
 static void writes_only_changes(void) {
     clean();
-    rando_progress_flush();
+    save();
     CHECK(!exists(1, "progress"));
     coin(5, 0, 1, 1);
-    rando_progress_flush();
+    save();
     CHECK(exists(1, "progress"));
     DeleteFileW(file_path(1, "progress"));
-    rando_progress_flush();
+    save();
     CHECK(!exists(1, "progress"));
     CHECK(!rando_record_add(5, 0, 1, 1, 0));
-    rando_progress_flush();
+    save();
     CHECK(!exists(1, "progress"));
 }
 
 static void two_saves(void) {
     clean();
     coin(1, 0, 1, 1);
-    rando_progress_flush();
+    save();
     coin(2, 0, 1, 1);
-    rando_progress_flush();
+    save();
 }
 
 /* Damage of any kind falls back to the save before it. */
@@ -136,7 +190,7 @@ static void damaged_uses_backup(void) {
         CHECK(!rando_record_has(2, 0));
         /* The next save must not replace the good backup with the damaged file. */
         coin(3, 0, 1, 1);
-        rando_progress_flush();
+        save();
         write_file(1, "progress", "x", 1);
         rando_progress_load(1);
         CHECK(rando_record_has(1, 0));
@@ -157,7 +211,7 @@ static void leftover_temp_ignored(void) {
     rando_progress_load(1);
     CHECK(rando_record_has(1, 0) && rando_record_has(2, 0));
     coin(3, 0, 1, 1);
-    rando_progress_flush();
+    save();
     rando_progress_load(1);
     CHECK_EQ(rando_coin_total(1), 3);
 }
@@ -167,7 +221,7 @@ static void other_seed_left_alone(void) {
     size_t n;
     clean();
     coin(1, 0, 1, 1);
-    rando_progress_flush();
+    save();
     n = read_file(1, "progress", before, sizeof(before));
     gRandoRun.seed = 777;
     rando_progress_load(1);
@@ -176,7 +230,7 @@ static void other_seed_left_alone(void) {
     CHECK_EQ(memcmp(before, after, n), 0);
     /* Playing on puts it aside rather than losing it. */
     coin(9, 0, 1, 5);
-    rando_progress_flush();
+    save();
     CHECK_EQ(read_file(1, "progress.old", after, sizeof(after)), n);
     CHECK_EQ(memcmp(before, after, n), 0);
     rando_progress_load(1);
@@ -188,7 +242,7 @@ static void clears_one_slot(void) {
     gRandoRun.slot = 2;
     rando_progress_load(2);
     coin(8, 0, 4, 5);
-    rando_progress_flush();
+    save();
     CHECK(rando_progress_clear(1));
     CHECK(!exists(1, "progress") && !exists(1, "progress.bak"));
     CHECK_EQ(rando_coin_total(4), 5);
@@ -203,7 +257,7 @@ static void clears_one_slot(void) {
 static void holds_many(void) {
     clean();
     for (u32 i = 1; i <= 5000; i++) coin(i * 0x9E3779B97F4A7C15ULL, i % 8, i % 16, 1);
-    rando_progress_flush();
+    save();
     rando_progress_load(1);
     int found = 0;
     for (u32 i = 1; i <= 5000; i++) found += rando_record_has(i * 0x9E3779B97F4A7C15ULL, i % 8);
@@ -228,6 +282,8 @@ int main(int argc, char **argv) {
     other_seed_left_alone();
     clears_one_slot();
     holds_many();
+    slow_disk();
+    failed_save_is_repeated();
     clean();
     return check_report("progress");
 }

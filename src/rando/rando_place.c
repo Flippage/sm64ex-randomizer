@@ -2,6 +2,8 @@
    It has its own floor, ceiling, wall and ray checks because that game's collision differs
    from this one's, and here Mario should keep moving like in the original. */
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "sm64.h"
 #include "rando_place.h"
@@ -51,6 +53,18 @@ bool gIgnoreCollisionDistance;
 static struct AvoidancePoint sDynamicPoints[MAX_DYNAMIC_POINTS];
 static u32 sNumDynamicPoints;
 
+/* Moving platforms, as the game has them now or as they were when the area started. */
+static SpatialPartitionCell (*sMovingSurfaces)[CELLS] = gDynamicSurfacePartition;
+
+/* The area's first moment, which is the same for everyone with the seed. */
+static struct {
+    bool ready;
+    u32 numPoints;
+    SpatialPartitionCell cells[CELLS][CELLS];
+    struct Surface *surfaces;
+    struct SurfaceNode *nodes;
+} sFirst;
+
 /* ---- Collision ---- */
 
 static bool outside_level(s32 x, s32 z) {
@@ -85,7 +99,7 @@ static f32 floor_below(f32 posX, f32 posY, f32 posZ, struct Surface **found) {
     *found = NULL;
     if (outside_level(x, z)) return best;
     for (list = 0; list < 2; list++) {
-        struct SurfaceNode *node = (list ? gStaticSurfacePartition : gDynamicSurfacePartition)
+        struct SurfaceNode *node = (list ? gStaticSurfacePartition : sMovingSurfaces)
                                        [cell_of(z)][cell_of(x)][SPATIAL_PARTITION_FLOORS].next;
         for (; node != NULL; node = node->next) {
             struct Surface *s = node->surface;
@@ -106,7 +120,7 @@ static f32 ceiling_above(f32 posX, f32 posY, f32 posZ) {
     f32 best = NO_CEILING;
     if (outside_level(x, z)) return best;
     for (list = 0; list < 2; list++) {
-        struct SurfaceNode *node = (list ? gStaticSurfacePartition : gDynamicSurfacePartition)
+        struct SurfaceNode *node = (list ? gStaticSurfacePartition : sMovingSurfaces)
                                        [cell_of(z)][cell_of(x)][SPATIAL_PARTITION_CEILS].next;
         for (; node != NULL; node = node->next) {
             struct Surface *s = node->surface;
@@ -142,7 +156,7 @@ static void push_out_of_walls(Vec3s pos, f32 radius) {
     for (cellX = fromX; cellX <= toX; cellX++) {
         for (cellZ = fromZ; cellZ <= toZ; cellZ++) {
             for (list = 0; list < 2; list++) {
-                struct SurfaceNode *node = (list ? gStaticSurfacePartition : gDynamicSurfacePartition)
+                struct SurfaceNode *node = (list ? gStaticSurfacePartition : sMovingSurfaces)
                                                [cellZ][cellX][SPATIAL_PARTITION_WALLS].next;
                 for (; node != NULL; node = node->next) {
                     struct Surface *s = node->surface;
@@ -192,7 +206,7 @@ static void ray_cell(s32 cellX, s32 cellZ, Vec3f origin, Vec3f dir, f32 reach, s
     if (cellX < 0 || cellX >= CELLS || cellZ < 0 || cellZ >= CELLS) return;
     for (i = 0; i < 3; i++) {
         for (list = 0; list < 2; list++) {
-            struct SurfaceNode *node = (list ? gDynamicSurfacePartition : gStaticSurfacePartition)[cellZ][cellX][kinds[i]].next;
+            struct SurfaceNode *node = (list ? sMovingSurfaces : gStaticSurfacePartition)[cellZ][cellX][kinds[i]].next;
             for (; node != NULL; node = node->next) {
                 struct Surface *s = node->surface;
                 if (s->lowerY > top || s->upperY < bottom) continue;
@@ -336,6 +350,36 @@ void create_dynamic_avoidance_point(Vec3f pos, f32 radius, f32 height, f32 downO
 void rando_place_new_area(void) {
     gIgnoreCollisionDistance = true;
     sNumDynamicPoints = 0;
+    sFirst.ready = false;
+}
+
+static struct SurfaceNode *kept(struct SurfaceNode *node) {
+    return node == NULL ? NULL : sFirst.nodes + (node - sSurfaceNodePool);
+}
+
+void rando_place_keep_platforms(void) {
+    s32 x, z, kind, i;
+    if (sFirst.surfaces == NULL) sFirst.surfaces = malloc(gSurfacePoolSize * sizeof(struct Surface));
+    if (sFirst.nodes == NULL) sFirst.nodes = malloc(gSurfaceNodePoolSize * sizeof(struct SurfaceNode));
+    if (sFirst.surfaces == NULL || sFirst.nodes == NULL) return;
+
+    /* All of them: objects that never move are stored in between the platforms. */
+    memcpy(sFirst.surfaces, sSurfacePool, gSurfacesAllocated * sizeof(struct Surface));
+    for (i = 0; i < gSurfaceNodesAllocated; i++) {
+        const struct SurfaceNode *node = &sSurfaceNodePool[i];
+        sFirst.nodes[i].next = kept(node->next);
+        sFirst.nodes[i].surface = sFirst.surfaces + (node->surface - sSurfacePool);
+    }
+    for (z = 0; z < CELLS; z++) {
+        for (x = 0; x < CELLS; x++) {
+            for (kind = 0; kind < 3; kind++) sFirst.cells[z][x][kind].next = kept(gDynamicSurfacePartition[z][x][kind].next);
+        }
+    }
+}
+
+void rando_place_area_ready(void) {
+    sFirst.numPoints = sNumDynamicPoints;
+    sFirst.ready = sFirst.surfaces != NULL && sFirst.nodes != NULL;
 }
 
 f32 get_val_in_range_uniform(f32 min, f32 max, tinymt32_t *random) {
@@ -622,10 +666,17 @@ void rando_place_star(struct Object *star, u32 id) {
     u32 tries;
     if (!gRandoRun.settings.starSpawns) return;
     tinymt32_init(&random, rando_hash(rando_hash(gRandoRun.seed, id), (star->oBehParams >> 24) & 0xFF));
+    /* Platforms have moved and Mario can be anywhere, which mustn't change where the star goes. */
+    u32 numPoints = sNumDynamicPoints;
+    if (sFirst.ready) {
+        sMovingSurfaces = sFirst.cells;
+        sNumDynamicPoints = sFirst.numPoints;
+    }
     tries = get_safe_position(star, pos, 400.0f, 700.0f, &random, FLOOR_SAFETY_LOW,
                               RAND_TYPE_MAX_VARIATION | RAND_TYPE_CAN_BE_UNDERWATER | RAND_TYPE_THI_A3_ABOVE_MESH
-                                  | RAND_TYPE_SPAWN_BOTTOM_OF_SLIDE | RAND_TYPE_LIMITED_BBH_HMC_SPAWNS
-                                  | RAND_TYPE_CREATE_AVOIDANCE_POINT);
+                                  | RAND_TYPE_SPAWN_BOTTOM_OF_SLIDE | RAND_TYPE_LIMITED_BBH_HMC_SPAWNS);
+    sMovingSurfaces = gDynamicSurfacePartition;
+    sNumDynamicPoints = numPoints;
     if (gRandoDumping) rando_dump_spot(star, id, pos[0], pos[1], pos[2], tries);
     if (tries <= RANDO_MAX_TRIES) {
         star->oHomeX = pos[0];

@@ -11,8 +11,11 @@
 
 /* Replaces what's in memory with the slot's file, if it belongs to the current run's seed. */
 void rando_progress_load(int slot);
-/* Saves to the current run's slot if anything was added since the last time. */
+/* Saves to the current run's slot if anything was added since the last time.
+   The writing happens beside the game, so a slow disk doesn't hold it up. Call this on every step. */
 void rando_progress_flush(void);
+/* Waits until everything is saved, for when the game closes. */
+void rando_progress_finish(void);
 /* Forgets everything in a slot. Returns false when its files couldn't be removed. */
 bool rando_progress_clear(int slot);
 

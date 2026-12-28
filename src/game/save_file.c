@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <ultra64.h>
 #include "sm64.h"
 #include "game_init.h"
@@ -11,7 +12,10 @@
 #include "course_table.h"
 #include "thread6.h"
 #include "macros.h"
+#include "pc/fs/fs.h"
 #include "pc/ini.h"
+#include "rando/rando_launch.h"
+#include "rando/rando_stars.h"
 
 #define MENU_DATA_MAGIC 0x4849
 #define SAVE_FILE_MAGIC 0x4441
@@ -87,30 +91,6 @@ static inline void bswap_savefile(struct SaveFile *data) {
     data->capPos[2] = BSWAP16(data->capPos[2]);
     data->flags = BSWAP32(data->flags);
     bswap_signature(&data->signature);
-}
-
-/**
- * Read from EEPROM to a given address.
- * The EEPROM address is computed using the offset of the destination address from gSaveBuffer.
- * Try at most 4 times, and return 0 on success. On failure, return the status returned from
- * osEepromLongRead. It also returns 0 if EEPROM isn't loaded correctly in the system.
- */
-static s32 read_eeprom_data(void *buffer, s32 size) {
-    s32 status = 0;
-
-    if (gEepromProbe != 0) {
-        s32 triesLeft = 4;
-        u32 offset = (u32)((u8 *) buffer - (u8 *) &gSaveBuffer) / 8;
-
-        do {
-            block_until_rumble_pak_free();
-            triesLeft--;
-            status = osEepromLongRead(&gSIEventMesgQueue, offset, buffer, size);
-            release_rumble_pak_control();
-        } while (triesLeft > 0 && status != 0);
-    }
-
-    return status;
 }
 
 /**
@@ -341,8 +321,19 @@ static void save_file_bswap(struct SaveBuffer *buf) {
     }
 }
 
+#define RETRY_STEPS 60
+static s32 sFileToRetry; // counts from 1, or 0
+static s32 sStepsToRetry;
+
+/**
+ * The demos on the title screen play in the player's file, and mustn't change it.
+ */
+static s32 is_demo(void) {
+    return gCurrDemoInput != NULL;
+}
+
 void save_file_do_save(s32 fileIndex) {
-    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES)
+    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || is_demo())
         return;
 
     if (gSaveFileModified)
@@ -364,12 +355,31 @@ void save_file_do_save(s32 fileIndex) {
               sizeof(gSaveBuffer.files[fileIndex][1]));
 
         // Write to EEPROM
-        write_eeprom_savefile(fileIndex, 0, 2);
-        
-        gSaveFileModified = FALSE;
+        if (write_eeprom_savefile(fileIndex, 0, 2) == 0) {
+            gSaveFileModified = FALSE;
+            sFileToRetry = 0;
+        } else {
+            fprintf(stderr, "Couldn't save the stars\n");
+            sFileToRetry = fileIndex + 1;
+            sStepsToRetry = RETRY_STEPS;
+        }
     }
     save_main_menu_data();
 #endif
+}
+
+/**
+ * Called on every step of the game, and once more (now) when it closes. Repeats a save that failed until it works.
+ */
+void save_file_retry(s32 now) {
+    if (sFileToRetry != 0 && (--sStepsToRetry <= 0 || now)) {
+        gSaveFileModified = TRUE;
+        save_file_do_save(sFileToRetry - 1);
+    }
+}
+
+s32 save_file_is_unsaved(void) {
+    return sFileToRetry != 0;
 }
 
 void save_file_erase(s32 fileIndex) {
@@ -395,6 +405,31 @@ BAD_RETURN(s32) save_file_copy(s32 srcFileIndex, s32 destFileIndex) {
     gSaveFileModified = TRUE;
     save_file_do_save(destFileIndex);
 }
+#ifndef TEXTSAVES
+/**
+ * Takes one file's stars from the backup of the whole save. Returns whether it had them.
+ */
+static s32 restore_from_backup(s32 file) {
+    static struct SaveBuffer backup;
+    s32 copy;
+
+    if (!rando_stars_read_backup((u8 *) &backup)) {
+        return FALSE;
+    }
+    if (save_file_need_bswap(&backup)) {
+        save_file_bswap(&backup);
+    }
+    for (copy = 0; copy < 2; copy++) {
+        if (verify_save_block_signature(&backup.files[file][copy], sizeof(backup.files[file][copy]), SAVE_FILE_MAGIC)) {
+            gSaveBuffer.files[file][0] = backup.files[file][copy];
+            gSaveFileModified = TRUE;
+            save_file_do_save(file);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
 
 void save_file_load_all(void) {
     s32 file;
@@ -412,7 +447,11 @@ void save_file_load_all(void) {
     gMainMenuDataModified = TRUE;
 #else
     s32 validSlots;
-    read_eeprom_data(&gSaveBuffer, sizeof(gSaveBuffer));
+    enum RandoStarsFile found = rando_stars_load((u8 *) &gSaveBuffer);
+    if (found == RANDO_STARS_UNREADABLE) {
+        rando_refuse("The file with your stars can't be read, so the game stopped before changing it. It may be damaged, "
+                     "or another program may be using it. Try again in a moment.\n\n%s", fs_get_write_path(SAVE_FILENAME));
+    }
 
     if (save_file_need_bswap(&gSaveBuffer))
         save_file_bswap(&gSaveBuffer);
@@ -438,6 +477,12 @@ void save_file_load_all(void) {
         validSlots |= verify_save_block_signature(&gSaveBuffer.files[file][1], sizeof(gSaveBuffer.files[file][1]), SAVE_FILE_MAGIC) << 1;
         switch (validSlots) {
             case 0: // Neither copy is correct
+                if (found == RANDO_STARS_READY) {
+                    if (restore_from_backup(file)) {
+                        break;
+                    }
+                    rando_stars_put_aside();
+                }
                 save_file_erase(file);
                 break;
             case 1: // Slot 0 is correct and slot 1 is incorrect
@@ -448,6 +493,7 @@ void save_file_load_all(void) {
                 break;
         }
     }
+    rando_stars_are_good();
 #endif // TEXTSAVES
     stub_save_file_1();
 }
@@ -479,6 +525,10 @@ void save_file_collect_star_or_key(s16 coinScore, s16 starIndex) {
 
     s32 starFlag = 1 << starIndex;
     UNUSED s32 flags = save_file_get_flags();
+
+    if (is_demo()) {
+        return;
+    }
 
     gLastCompletedCourseNum = courseIndex + 1;
     gLastCompletedStarNum = starIndex + 1;
@@ -583,11 +633,17 @@ s32 save_file_get_total_star_count(s32 fileIndex, s32 minCourse, s32 maxCourse) 
 }
 
 void save_file_set_flags(u32 flags) {
+    if (is_demo()) {
+        return;
+    }
     gSaveBuffer.files[gCurrSaveFileNum - 1][0].flags |= (flags | SAVE_FLAG_FILE_EXISTS);
     gSaveFileModified = TRUE;
 }
 
 void save_file_clear_flags(u32 flags) {
+    if (is_demo()) {
+        return;
+    }
     gSaveBuffer.files[gCurrSaveFileNum - 1][0].flags &= ~flags;
     gSaveBuffer.files[gCurrSaveFileNum - 1][0].flags |= SAVE_FLAG_FILE_EXISTS;
     gSaveFileModified = TRUE;
@@ -627,6 +683,9 @@ u32 save_file_get_cannon_flags(s32 fileIndex, s32 courseIndex) {
  * If course is -1, add to the bitset of obtained castle secret stars.
  */
 void save_file_set_star_flags(s32 fileIndex, s32 courseIndex, u32 starFlags) {
+    if (is_demo()) {
+        return;
+    }
     if (courseIndex == -1) {
         gSaveBuffer.files[fileIndex][0].flags |= starFlags << 24;
     } else {
@@ -652,14 +711,21 @@ s32 save_file_is_cannon_unlocked(void) {
  * Sets the cannon status to unlocked in the current course.
  */
 void save_file_set_cannon_unlocked(void) {
+    if (is_demo()) {
+        return;
+    }
     gSaveBuffer.files[gCurrSaveFileNum - 1][0].courseStars[gCurrCourseNum] |= 0x80;
     gSaveBuffer.files[gCurrSaveFileNum - 1][0].flags |= SAVE_FLAG_FILE_EXISTS;
     gSaveFileModified = TRUE;
+    save_file_do_save(gCurrSaveFileNum - 1);
 }
 
 void save_file_set_cap_pos(s16 x, s16 y, s16 z) {
     struct SaveFile *saveFile = &gSaveBuffer.files[gCurrSaveFileNum - 1][0];
 
+    if (is_demo()) {
+        return;
+    }
     saveFile->capLevel = gCurrLevelNum;
     saveFile->capArea = gCurrAreaIndex;
     vec3s_set(saveFile->capPos, x, y, z);

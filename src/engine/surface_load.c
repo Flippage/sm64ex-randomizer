@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <PR/ultratypes.h>
 
 #include "prevent_bss_reordering.h"
@@ -7,6 +8,7 @@
 #include "graph_node.h"
 #include "behavior_script.h"
 #include "behavior_data.h"
+#include "game/area.h"
 #include "game/memory.h"
 #include "game/object_helpers.h"
 #include "game/macro_special_objects.h"
@@ -34,26 +36,36 @@ struct SurfaceNode *sSurfaceNodePool;
 struct Surface *sSurfacePool;
 
 /**
- * The size of the surface pool (2300).
+ * How many surfaces and nodes fit. Moved objects need more than the original game's 2300 and 7000:
+ * Tick Tock Clock and Hazy Maze Cave went past those. The randomizer for the N64 has 3500 and 9000.
  */
-s16 sSurfacePoolSize;
+s32 gSurfacePoolSize = 4500;
+s32 gSurfaceNodePoolSize = 14000;
 
 u8 unused8038EEA8[0x30];
 
+static void say_pool_is_full(const char *what) {
+    static s32 saidInLevel;
+    if (saidInLevel != gCurrLevelNum) {
+        saidInLevel = gCurrLevelNum;
+        fprintf(stderr, "level %d has too many %s, so some are left out\n", gCurrLevelNum, what);
+    }
+}
+
 /**
- * Allocate the part of the surface node pool to contain a surface node.
+ * Allocate the part of the surface node pool to contain a surface node. NULL when it's full.
  */
 static struct SurfaceNode *alloc_surface_node(void) {
-    struct SurfaceNode *node = &sSurfaceNodePool[gSurfaceNodesAllocated];
+    struct SurfaceNode *node;
+
+    if (gSurfaceNodesAllocated >= gSurfaceNodePoolSize) {
+        say_pool_is_full("surface nodes");
+        return NULL;
+    }
+    node = &sSurfaceNodePool[gSurfaceNodesAllocated];
     gSurfaceNodesAllocated++;
 
     node->next = NULL;
-
-    //! A bounds check! If there's more surface nodes than 7000 allowed,
-    //  we, um...
-    // Perhaps originally just debug feedback?
-    if (gSurfaceNodesAllocated >= 7000) {
-    }
 
     return node;
 }
@@ -63,15 +75,14 @@ static struct SurfaceNode *alloc_surface_node(void) {
  * initialize the surface.
  */
 static struct Surface *alloc_surface(void) {
+    struct Surface *surface;
 
-    struct Surface *surface = &sSurfacePool[gSurfacesAllocated];
-    gSurfacesAllocated++;
-
-    //! A bounds check! If there's more surfaces than the 2300 allowed,
-    //  we, um...
-    // Perhaps originally just debug feedback?
-    if (gSurfacesAllocated >= sSurfacePoolSize) {
+    if (gSurfacesAllocated >= gSurfacePoolSize) {
+        say_pool_is_full("surfaces");
+        return NULL;
     }
+    surface = &sSurfacePool[gSurfacesAllocated];
+    gSurfacesAllocated++;
 
     surface->type = 0;
     surface->force = 0;
@@ -118,6 +129,10 @@ static void add_surface_to_cell(s16 dynamic, s16 cellX, s16 cellZ, struct Surfac
     s16 priority;
     s16 sortDir;
     s16 listIndex;
+
+    if (newNode == NULL) {
+        return;
+    }
 
     if (surface->normal.y > 0.01) {
         listIndex = SPATIAL_PARTITION_FLOORS;
@@ -361,6 +376,9 @@ static struct Surface *read_surface_data(s16 *vertexData, s16 **vertexIndices) {
     nz *= mag;
 
     surface = alloc_surface();
+    if (surface == NULL) {
+        return NULL;
+    }
 
     vec3s_copy(surface->prevVertex1, surface->vertex1);
     vec3s_copy(surface->prevVertex2, surface->vertex2);
@@ -529,12 +547,11 @@ static void load_environmental_regions(s16 **data) {
 }
 
 /**
- * Allocate some of the main pool for surfaces (2300 surf) and for surface nodes (7000 nodes).
+ * Allocate some of the main pool for surfaces and for surface nodes.
  */
 void alloc_surface_pools(void) {
-    sSurfacePoolSize = 2300;
-    sSurfaceNodePool = main_pool_alloc(7000 * sizeof(struct SurfaceNode), MEMORY_POOL_LEFT);
-    sSurfacePool = main_pool_alloc(sSurfacePoolSize * sizeof(struct Surface), MEMORY_POOL_LEFT);
+    sSurfaceNodePool = main_pool_alloc(gSurfaceNodePoolSize * sizeof(struct SurfaceNode), MEMORY_POOL_LEFT);
+    sSurfacePool = main_pool_alloc(gSurfacePoolSize * sizeof(struct Surface), MEMORY_POOL_LEFT);
 
     gCCMEnteredSlide = 0;
     reset_red_coins_collected();

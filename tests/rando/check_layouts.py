@@ -52,6 +52,9 @@ def dump(folder, name, code, first, last, levels, *more):
         raise AssertionError(f'{name}: the game stopped early (exit {run.returncode}): {run.stdout[-400:]!r}')
     if b'without a number' in run.stdout:
         raise AssertionError(f'{name}: {run.stdout[-400:]!r}')
+    moved = re.findall(rb'star moved: [^\r\n]*', run.stdout)
+    if moved:
+        raise AssertionError(f'{name}: {len(moved)} released stars depend on where Mario is, such as {moved[:3]}')
     return lines[:-2]
 
 

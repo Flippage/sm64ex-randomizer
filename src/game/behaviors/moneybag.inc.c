@@ -180,6 +180,13 @@ void moneybag_act_death(void) {
 }
 
 void bhv_moneybag_loop(void) {
+    if ((o->oAction == MONEYBAG_ACT_MOVE_AROUND || o->oAction == MONEYBAG_ACT_RETURN_HOME) && cur_obj_is_lost()) {
+        // Its coins fall after it, so they're collected.
+        obj_spawn_yellow_coins(o, 5);
+        o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
+        return;
+    }
+
     switch (o->oAction) {
         case MONEYBAG_ACT_APPEAR:
         case MONEYBAG_ACT_UNUSED_APPEAR:

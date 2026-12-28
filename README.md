@@ -41,10 +41,12 @@ Buttons can be changed in the game: pause, then R, then Controls. Saves are in `
 
 ## Building
 
-The game contains parts of Super Mario 64, so **don't share the built game**. Share this source folder instead, without
-`baserom.us.z64`, `build` and `dist`. Everyone builds it from their own original USA ROM.
+The game contains parts of Super Mario 64, so **don't share the built game, or a copy of this folder**: building puts
+pictures, sounds and levels from the ROM in between the source files. To share it, right-click `share.ps1` and choose
+**Run with PowerShell**. It makes `sm64-rando-pc.zip` next to this folder, with only the source. Everyone builds it from
+their own original USA ROM:
 
-1. Put this folder somewhere without spaces in its path, such as `C:\sm64-rando-pc`.
+1. Unpack the zip somewhere without spaces in its path, such as `C:\sm64-rando-pc`.
    With git: `git clone -c core.autocrlf=false -c core.eol=lf <address> C:\sm64-rando-pc`
 2. Right-click `build-from-rom.ps1` and choose **Run with PowerShell**. It asks for the ROM, and before installing
    anything.

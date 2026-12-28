@@ -35,6 +35,8 @@
           <Border x:Name="Shade" CornerRadius="28" Background="Black" Opacity="0"/>
           <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
         <ControlTemplate.Triggers>
+          <Trigger Property="Tag" Value="main"><Setter Property="Background" Value="{DynamicResource Red}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Red}"/><Setter Property="Foreground" Value="White"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shade" Property="Opacity" Value="0.08"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shade" Property="Opacity" Value="0.18"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="Transparent"/>
@@ -52,7 +54,7 @@
     </Style>
 
     <Style x:Key="File" TargetType="RadioButton">
-      <Setter Property="GroupName" Value="Files"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,24,0"/>
+      <Setter Property="GroupName" Value="Files"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,24,10"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
         <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="0,0,0,7"><ContentPresenter/></Border>
@@ -129,11 +131,11 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
       <Grid Margin="40,30,28,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <StackPanel x:Name="Files" Orientation="Horizontal"/>
+        <WrapPanel x:Name="Files" Margin="0,0,0,-10"/>
         <StackPanel Grid.Row="2" Margin="0,24">
           <Label x:Name="SeedLabel" Content="_Seed" Padding="0" Foreground="{DynamicResource Ink}" Target="{Binding ElementName=Seed}"/>
           <StackPanel Orientation="Horizontal">
-            <TextBox x:Name="Seed" FontSize="112" FontWeight="Light" MaxLength="5" Width="296" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent"
+            <TextBox x:Name="Seed" FontSize="104" FontWeight="Light" MaxLength="5" Width="296" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent"
                      Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}" Padding="-6,0,0,0" InputMethod.IsInputMethodEnabled="False" AutomationProperties.Name="Seed"/>
             <Button x:Name="RandomSeed" Style="{StaticResource Pill}" Content="Random" AutomationProperties.Name="Random seed" VerticalAlignment="Bottom" Margin="8,0,0,22"/>
           </StackPanel>
@@ -149,7 +151,7 @@
     </ScrollViewer>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="40,14,28,34">
           <Button x:Name="NewRun" Style="{StaticResource Go}"/>
-          <Button x:Name="Continue" Style="{StaticResource Go}" Content="Continue" Background="{DynamicResource Red}" BorderBrush="{DynamicResource Red}" Foreground="White"/>
+          <Button x:Name="Continue" Style="{StaticResource Go}" Content="Continue"/>
         </StackPanel>
     </Grid>
     <Border Grid.Column="1" Background="{DynamicResource Panel}">
@@ -170,7 +172,7 @@
           <TextBlock x:Name="AskText" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Soft}" Margin="0,12,0,28"/>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="AskNo" Style="{StaticResource Go}" Content="Cancel" IsDefault="True" IsCancel="True"/>
-            <Button x:Name="AskYes" Style="{StaticResource Go}" Content="Erase and start" Background="{DynamicResource Red}" BorderBrush="{DynamicResource Red}" Foreground="White" Margin="0"/>
+            <Button x:Name="AskYes" Style="{StaticResource Go}" Content="Erase and start" Tag="main" Margin="0"/>
           </StackPanel>
         </StackPanel>
       </Border>

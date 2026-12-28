@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
-Add-Type @'
+Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase @'
 using System; using System.Runtime.InteropServices;
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
@@ -12,6 +12,13 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+}
+public static class Spoken { // what a screen reader is told without asking
+  public static string All = "";
+  public static void Listen(System.Windows.Automation.AutomationElement window) {
+    System.Windows.Automation.Automation.AddAutomationEventHandler(System.Windows.Automation.AutomationElementIdentifiers.LiveRegionChangedEvent, window,
+      System.Windows.Automation.TreeScope.Subtree, (s, e) => { lock (All) All += "|" + ((System.Windows.Automation.AutomationElement)s).Current.Name; });
+  }
 }
 '@
 [void][Win]::SetProcessDPIAware()
@@ -49,6 +56,11 @@ function Corner { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).pn
 function Title-Light { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).png"); $most = 0
   foreach ($x in 48..84) { foreach ($y in 62..76) { $most = [Math]::Max($most, $b.GetPixel($x, $y).GetBrightness()) } }; $b.Dispose(); [int][Math]::Floor($most * 10) }
 function Wait-Game($running) { for ($i = 0; $i -lt 150; $i++) { $g = Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue; if ([bool]$g -eq $running) { return $g }; Start-Sleep -Milliseconds 100 } throw "game running is not $running" }
+# The red button is the one that Enter presses
+function Red($name) { Shot 'red'; $b = New-Object Drawing.Bitmap (Join-Path $Out 'red.png'); $r = New-Object Win+R; [void][Win]::GetWindowRect($h, [ref]$r)
+  $at = (Get-Item2 $name Button).Current.BoundingRectangle; $c = $b.GetPixel([int]($at.Left + 24 - $r.L), [int]($at.Top + $at.Height / 2 - $r.T)); $b.Dispose()
+  $c.R -gt 150 -and $c.G -lt 90 }
+function Press($key) { [void][Win]::PostMessage($h, 0x100, [IntPtr]$key, [IntPtr]::Zero); Start-Sleep -Milliseconds 500 }
 function Read-Run($n) { (Get-Content (Join-Path $save "slot$n.run")) -join ';' }
 
 if (Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
@@ -58,6 +70,7 @@ $clip = [Windows.Forms.Clipboard]::GetDataObject(); $keep = if ([Windows.Forms.C
 try {
   Open-Launcher
   Is (Chosen) 'Default' 'starts on Default'
+  [Spoken]::Listen($w)
   Shot '1-start'
   Is "$(State 'Dark mode') $(Corner '1-start')" 'Off light' 'starts light'
   foreach ($about in 'Random: songs are swapped*', 'Stars: only stars*', '*moneybags*', '*after getting a star*', '*chases Mario*') {
@@ -92,6 +105,7 @@ try {
   Pick-File 1
   [Windows.Forms.Clipboard]::SetText('hello'); Push-Button 'Paste'
   Is (Get-Text 'Note').Substring(0, 39) "That doesn't look like a share code. Co" 'a wrong code'
+  Start-Sleep -Milliseconds 500; Is ([Spoken]::All -like "*That doesn't look like a share code*") 'True' 'which a screen reader says'
   [Windows.Forms.Clipboard]::SetText('SMR1-00777-222580-65'); Push-Button 'Paste'
   Is "$(Get-Text 'Seed') $(State 'Keep progress') $(State 'Extended Moveset') $(State 'Respawning Koopa Shell blocks')" '777 Off On On' 'a pasted code'
   Set-Seed '54321'; Push-Button 'Copy'
@@ -102,12 +116,18 @@ try {
   Is ([Win]::IsIconic($h)) 'True' 'the launcher steps aside'
   Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'the game started that run'
   Is (Get-Item2 'Continue' Button).Current.IsEnabled '' 'nothing to continue meanwhile'
+  $running = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $running.SetWindowVisualState('Normal'); Start-Sleep 1
+  Is (Red 'Start new run') 'False' 'Start is not red while the game runs'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   Is ([Win]::IsIconic($h)) 'False' 'and comes back'
   Is (File-Name 1) 'File 1, Seed 54321, 0 stars, Custom' 'with the new run in its file'
   Push-Button 'Extreme'
   Is (Get-Text 'Note').Substring(0, 32) 'Your changes are for a new run. ' 'changes are for a new run'
   Shot '3-changed'
+  Is "$(Red 'New run') $(Red 'Continue')" 'True False' 'so New run is the red button'
+  (Get-Item2 'Seed' Edit).SetFocus(); Press 0x0D
+  Is "$([bool](Get-Item2 'Erase and start' Button)) $([bool](Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue))" 'True False' 'and Enter asks before it erases, instead of playing the old run'
+  if (Get-Item2 'Cancel' Button) { Push-Button 'Cancel' }
   Push-Button 'Continue'
   $g = Wait-Game $true; Start-Sleep 5
   Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'Continue keeps the run as it was'
@@ -115,6 +135,8 @@ try {
   # A new run on a used file asks first. Cancel is the default.
   Push-Button 'New run'
   $said = "$(Get-Text 'AskTitle') $(Get-Text 'AskText')"
+  Is ([Spoken]::All -like '*Start over in file 1?*') 'True' 'a screen reader hears the question'
+  Is (Get-Item2 'Cancel' Button).Current.HelpText 'Start over in file 1? This erases your run on seed 54321 and its 0 stars.' 'and what Cancel is about'
   Is $said 'Start over in file 1? This erases your run on seed 54321 and its 0 stars.' 'it asks before erasing'
   Is $A::FocusedElement.Current.Name 'Cancel' 'with Cancel chosen'
   Is (Get-Item2 'Continue' Button).Current.IsEnabled 'False' 'and nothing behind it can be pressed'
@@ -139,6 +161,15 @@ try {
   $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize(960, 540)
   Is (Get-Item2 'Start new run' Button).Current.IsOffscreen 'False' 'Start stays in view in a small window'
   Shot '4-small'
+  # Four used files, with the longest texts there are
+  [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
+  foreach ($n in 1..4) { [IO.File]::WriteAllText((Join-Path $save "slot$n.run"), "layout=1`nseed=88888`nsettings=74606`nextras=127`nlooks=1,1,1,1,1`nvisits=`n") }
+  Open-Launcher; Shot '6-four-files'
+  foreach ($size in 1180, 960) {
+    $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($size, 700); Start-Sleep -Milliseconds 500
+    $edge = (Get-Item2 'Extended Moveset' CheckBox).Current.BoundingRectangle.Left - 200
+    foreach ($n in 1..4) { $one = $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))[$n - 1].Current
+      $text = $one.BoundingRectangle; Is "$($one.IsOffscreen) $($text.Width -gt 60 -and $text.Right -lt $edge)" 'False True' "File $n is in view at width $size" } }
 } finally {
   if ($keep) { [Windows.Forms.Clipboard]::SetText($keep) }
   if ($p -and -not $p.HasExited) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(3000)) { $p.Kill() } }

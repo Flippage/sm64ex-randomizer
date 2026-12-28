@@ -25,6 +25,7 @@ static const struct { const BehaviorScript *behavior; u8 coins; } sCoins[] = {
     { bhvScuttlebug, 3 },      { bhvScuttlebugNoRando, 3 }, { bhvSkeeter, 3 },           { bhvSmallBully, 1 },
     { bhvSmallChillBully, 1 }, { bhvSmallWhomp, 10 },       { bhvSnufit, 2 },            { bhvSpindrift, 3 },
     { bhvSwoop, 1 },           { bhvLllBowserPuzzle, 5 },
+    { bhvBobombRespawn, 1 },   { bhvBreakableBoxSmallRespawn, 3 },
 };
 
 /* What gives the star that its first parameter names. */
@@ -97,6 +98,11 @@ bool rando_spent(struct Object *obj) {
     if (!rando_keep()) return false;
     for (s32 depth = 0; depth < 3 && obj->parentObj != NULL && any(obj, sParts, LENGTH(sParts)); depth++) {
         obj = obj->parentObj;
+    }
+
+    /* Two coins each, and a star for all five. */
+    if (IS(bhvFirePiranhaPlantStar)) {
+        return obj->coinSource != 0 && rando_coin_mask(obj, 2) == 3 && has_star(gCurrCourseNum, obj->oBehParams >> 24 & 0xFF);
     }
 
     s32 coins = coins_of(obj), star = star_of(obj);

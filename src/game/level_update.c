@@ -1343,6 +1343,11 @@ s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
         return 0;
     }
 
+    // Before anything in the level is made, because where Mario starts depends on it.
+    if (cameFrom != LEVEL_COTMC || gCurrLevelNum != LEVEL_HMC) {
+        rando_run_count_visit(gCurrLevelNum);
+    }
+
     if (gCurrLevelNum != LEVEL_BOWSER_1 && gCurrLevelNum != LEVEL_BOWSER_2
         && gCurrLevelNum != LEVEL_BOWSER_3) {
         gMarioState->numCoins = 0;

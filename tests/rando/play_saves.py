@@ -1,0 +1,147 @@
+"""Plays with saving going wrong: locked, cut short and damaged files, and the title screen's demos.
+
+Usage: python tests/rando/play_saves.py <folder for pictures and saves> [test names]
+"""
+import concurrent.futures as F
+import contextlib, ctypes as C, os, shutil, struct, sys, time
+import drive, play_basics as P, play_extras as X, play_keep as K, play_run as R
+
+WF = (24, 2)
+CANNON_OPEN = 0x80
+drive.k32.CreateFileW.restype = C.c_void_p
+
+
+def stars_file(save, ending='bin'): return os.path.join(save, f'sm64_save_file.{ending}')
+
+
+@contextlib.contextmanager
+def locked(path):
+    """Nobody else can open the file meanwhile, as when another program is busy with it."""
+    h = drive.k32.CreateFileW(C.c_wchar_p(path), 0x80000000, 0, None, 3, 0, None)
+    P.expect(h not in (None, C.c_void_p(-1).value), "couldn't lock the file")
+    try: yield
+    finally: drive.k32.CloseHandle(C.c_void_p(h))
+
+
+def with_stars(name):
+    """A folder where files 1 and 2 have a run and a star each."""
+    save = R.folder(name)
+    for slot in '12': R.play(save, ['--slot', slot, '--new', R.CODE], 2)
+    R.add_star(save, 1); R.add_star(save, 2)
+    return save
+
+
+def stars(save, slot):
+    seen = []
+    R.play(save, ['--slot', str(slot), '--continue'], 2, lambda g: seen.append(g.mario('numStars', 'h')))
+    return seen[0]
+
+
+def locked_at_the_start():
+    save = with_stars('locked')
+    before = open(stars_file(save), 'rb').read()
+    with locked(stars_file(save)):
+        said, code = drive.refused(save, ['--slot', '1', '--continue'], timeout=12)
+    P.expect(code == 2 and 'stars' in said, f'exit {code}, said {said!r}')
+    P.expect(open(stars_file(save), 'rb').read() == before, 'the file was changed')
+    P.expect(stars(save, 1) == 1, 'the star is gone afterwards')
+    return "a star file that can't be read is left alone, and the game says so"
+
+
+def damaged_files():
+    save = with_stars('damaged')
+    good = open(stars_file(save), 'rb').read()
+    broken = bytearray(good); broken[112:224] = b'\x55' * 112  # both copies of file 2
+    for what, data in (('cut short', good[:100]), ('empty', b''), ('missing', None), ('file 2 damaged', bytes(broken))):
+        open(stars_file(save, 'bak'), 'wb').write(good)
+        if data is None: os.remove(stars_file(save))
+        else: open(stars_file(save), 'wb').write(data)
+        P.expect((stars(save, 1), stars(save, 2)) == (1, 1), f'{what}: stars were lost')
+    os.remove(stars_file(save, 'bak'))
+    open(stars_file(save), 'wb').write(bytes(broken))
+    P.expect(stars(save, 1) == 1, "file 1 lost its star to file 2's damage")
+    P.expect(open(stars_file(save, 'old'), 'rb').read() == bytes(broken), 'the damaged file was not kept')
+    open(stars_file(save), 'wb').write(b'short'); os.path.exists(stars_file(save, 'bak')) and os.remove(stars_file(save, 'bak'))
+    said, code = drive.refused(save, ['--slot', '1', '--continue'], timeout=12)
+    P.expect(code == 2 and 'stars' in said and open(stars_file(save), 'rb').read() == b'short', f'exit {code}, said {said!r}')
+    return 'damaged and missing star files come back from the backup'
+
+
+def cannon_byte(save):
+    try: return open(stars_file(save), 'rb').read()[12 + WF[1]] & CANNON_OPEN
+    except PermissionError: return 0
+
+
+def open_cannon(g):
+    K.go(g, 1, *WF)
+    buddy = X.first(g, 'bhvBobombBuddyOpensCannon')
+    x, y, z = g.obj(buddy, 'oPosX', '3f')
+    g.place(x, y, z + 130, -0x8000); time.sleep(0.6)
+    g.press('b')
+    end = time.time() + 45
+    while not X.first(g, 'bhvCannon'):
+        P.expect(time.time() < end, 'the cannon never opened')
+        if g.r('gDialogID', 'h') != -1: g.press('a', after=0.15)
+        time.sleep(0.02)
+
+
+def cannon_is_saved():
+    g = X.game('cannon_saved', 0, X.SKIP_CANNON)
+    try:
+        open_cannon(g)
+        g.wait(lambda: cannon_byte(g.save), 3, 'the open cannon to be saved')
+        P.expect(os.path.getsize(stars_file(g.save, 'bak')) == 512, 'no backup')
+    finally: g.close()
+    return 'an opened cannon is saved at once, with a backup of the file before it'
+
+
+def saves_again():
+    g = X.game('saves_again', 1, X.SKIP_CANNON)
+    try:
+        with locked(stars_file(g.save)):
+            open_cannon(g); time.sleep(3)
+        g.wait(lambda: cannon_byte(g.save), 8, 'the save to be tried again')
+    finally: g.close()
+    return 'a save that fails is tried again until it works'
+
+
+def watch_demos(name, x, demos):
+    """Lets the title screen's demos take coins and stars. Returns what they took."""
+    g = drive.Game(R.folder(name), size=(320, 180), args=['--slot', '1', '--new', R.CODE], pos=(x, 60))
+    try:
+        g.wait(lambda: g.r('D_U_801A7C34', 'h') == 0, 30, 'the title screen')
+        before, took = (g.saved(), open(stars_file(g.save), 'rb').read()), []
+        def demo_over(): g.wait(lambda: not g.r('gCurrDemoInput', 'Q'), 60, 'the end of the demo')
+        for demo in demos:
+            time.sleep(4)  # the title screen fades in
+            g.w('gDemoInputListID', 'H', demo); g.w('gDemoCountdown', 'H', 790)
+            g.wait(lambda: g.r('gCurrDemoInput', 'Q'), 25, f'demo {demo}')
+            time.sleep(1.5)
+            g.wait(lambda: any(g.objects('bhvMario')), 10, f'Mario in demo {demo}')
+            for bhv in ('bhvYellowCoin', 'bhvRedCoin', 'bhvCoinFormationSpawn', 'bhvStar'):
+                for at in list(g.objects(bhv))[:2]:
+                    x, y, z = g.obj(at, 'oPosX', '3f')
+                    for _ in range(6):
+                        if not g.r('gCurrDemoInput', 'Q') or not g.obj(at, 'activeFlags', 'h') & 1: break
+                        g.place(x, y - 40, z); time.sleep(0.05)
+                    if not g.obj(at, 'activeFlags', 'h') & 1: took.append(bhv)
+            demo_over()
+        time.sleep(2)
+        P.expect((g.saved(), open(stars_file(g.save), 'rb').read()) == before, f'stars: {before[0]} became {g.saved()}')
+        P.expect(not K.read_progress(g.save), f'{len(K.read_progress(g.save))} coins saved')
+        P.expect(R.run(g.save, 1)['visits'] == '', f"visits {R.run(g.save, 1)['visits']}")
+    finally: g.close()
+    return took
+
+
+def demos_save_nothing():
+    with F.ThreadPoolExecutor(3) as ex:
+        took = sum(ex.map(watch_demos, ('demos_a', 'demos_b', 'demos_c'), (100, 450, 800), ((0, 1), (2, 3), (4, 5, 6))), [])
+    P.expect({'bhvStar'} < set(took), f'the test took only {set(took)}')
+    return f'seven demos took {len(took)} coins and stars, and nothing was saved'
+
+
+TESTS = [locked_at_the_start, damaged_files, cannon_is_saved, saves_again, demos_save_nothing]
+if __name__ == '__main__':
+    os.makedirs(R.OUT, exist_ok=True)
+    sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

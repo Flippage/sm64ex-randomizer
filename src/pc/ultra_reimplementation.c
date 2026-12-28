@@ -4,7 +4,7 @@
 #include "macros.h"
 #include "platform.h"
 #include "fs/fs.h"
-#include "rando/rando_run.h"
+#include "rando/rando_stars.h"
 
 #ifdef TARGET_WEB
 #include <emscripten.h>
@@ -149,27 +149,22 @@ s32 osEepromLongRead(UNUSED OSMesgQueue *mq, u8 address, u8 *buffer, int nbytes)
         ret = 0;
     }
 #else
-    fs_file_t *fp = fs_open(SAVE_FILENAME);
-    if (fp == NULL) {
-        return -1;
-    }
-    if (fs_read(fp, content, 512) == 512) {
+    if (rando_stars_load(content) == RANDO_STARS_READY) {
         memcpy(buffer, content + address * 8, nbytes);
         ret = 0;
     }
-    fs_close(fp);
 #endif
     return ret;
 }
 
 s32 osEepromLongWrite(UNUSED OSMesgQueue *mq, u8 address, u8 *buffer, int nbytes) {
+#ifdef TARGET_WEB
     u8 content[512] = {0};
     if (address != 0 || nbytes != 512) {
         osEepromLongRead(mq, 0, content, 512);
     }
     memcpy(content + address * 8, buffer, nbytes);
 
-#ifdef TARGET_WEB
     EM_ASM({
         var str = "";
         for (var i = 0; i < 512; i++) {
@@ -177,9 +172,8 @@ s32 osEepromLongWrite(UNUSED OSMesgQueue *mq, u8 address, u8 *buffer, int nbytes
         }
         localStorage.sm64_save_file = btoa(str);
     }, content);
-    s32 ret = 0;
+    return 0;
 #else
-    s32 ret = rando_write_atomic(fs_get_write_path(SAVE_FILENAME), content, 512) ? 0 : -1;
+    return rando_stars_write(address * 8, buffer, nbytes) ? 0 : -1;
 #endif
-    return ret;
 }

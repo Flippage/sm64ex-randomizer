@@ -39,6 +39,11 @@ def kinds(coins): return dict(collections.Counter('grey' if c.spent else 'gold' 
 def saved_from(g, source): return sum(r[3] for r in K.read_progress(g.save) if r[0] == source)
 
 
+def saved_in_all(g):
+    """Everything taken so far. Mario may start on top of coins."""
+    return sum(r[3] for r in K.read_progress(g.save))
+
+
 def two_grey_three_gold():
     g = begin('five', 0, WDW)
     try:
@@ -49,20 +54,20 @@ def two_grey_three_gold():
         P.expect(len(coins) == 5, f'{len(coins)} of 5 coins left after 17 seconds, {saved_from(g, source)} saved, Mario at {g.mario("pos", "3f")}, coins {[g.obj(c.at, "oPosX", "3f") for c in coins]}')
         # Take exactly two, though they lie close together.
         for c in coins[2:]: g.set_obj(c.at, 'oIntangibleTimer', 'i', -1)
-        for c in coins[:2]: K.grab(g, c.at)
+        for c in coins[:2]: K.grab(g, c.at, untouchable=[o.at for o in coins[2:]])
         P.expect(saved_from(g, source) == 2, f'{saved_from(g, source)} taken instead of 2')
         K.die(g)
         K.go(g, 1, *WDW)
         source2 = five_from_chuckya(g)
         coins = loose(g, source2)
         P.expect(source2 == source and kinds(coins) == {'grey': 2, 'gold': 3}, f'the second time: {kinds(coins)}')
-        time.sleep(4)  # once they lie still they stay untouchable when told
+        time.sleep(4)  # they bounce at first
         x, y, z = g.obj(coins[0].at, 'oPosX', '3f')
         g.place(x, y, z + 700, -0x8000); time.sleep(0.5); P.pic(g, '2_grey_3_gold')
         for c in sorted(coins, key=lambda c: not c.spent):  # the grey ones first
             for other in loose(g, source): g.set_obj(other.at, 'oIntangibleTimer', 'i', 0 if other.at == c.at else -1)
-            K.grab(g, c.at, counts=not c.spent)
-        P.expect(saved_from(g, source) == 5 == K.count(g), f'{K.count(g)} coins from an enemy with five')
+            K.grab(g, c.at, counts=not c.spent, untouchable=[o.at for o in loose(g, source) if o.at != c.at])
+        P.expect(saved_from(g, source) == 5 and K.count(g) == saved_in_all(g), f'{K.count(g)} coins from an enemy with five')
     finally: g.close()
     return 'two taken, three left: the enemy then drops 2 grey and 3 gold, five in all'
 
@@ -96,7 +101,7 @@ def lost_down_a_hole():
             drop_at(g, loose(g, source), (4000, 0, 4000))
             g.wait(lambda: not loose(g, source), 10, 'the coins to fall')
             time.sleep(0.3)
-            P.expect(K.count(g) == 5 and saved_from(g, source) == 5, f'visit {visit}: {K.count(g)} coins, {saved_from(g, source)} saved')
+            P.expect(K.count(g) == saved_in_all(g) and saved_from(g, source) == 5, f'visit {visit}: {K.count(g)} coins, {saved_from(g, source)} saved')
             if visit == 0: K.die(g); K.go(g, 1, *RR)
     finally: g.close()
     return 'coins that fall out of the level are collected, once'
@@ -115,7 +120,7 @@ def lost_in_lava():
         drop_at(g, loose(g, source), lava)
         g.wait(lambda: not loose(g, source), 12, 'the coins to land in lava')
         time.sleep(0.3)
-        P.expect(saved_from(g, source) == held == K.count(g), f'{held} coins in lava, {saved_from(g, source)} saved, {K.count(g)} counted')
+        P.expect(saved_from(g, source) == held and K.count(g) == saved_in_all(g), f'{held} coins in lava, {saved_from(g, source)} saved, {K.count(g)} counted')
         # A bully's coin is another kind. The first stays, the second is lost.
         for i, lose in enumerate((False, True)):
             bully = list(g.objects('bhvSmallBully'))[i]
@@ -165,21 +170,37 @@ def enemies_that_fall():
     g = begin('enemies_fall', 0, RR)
     try:
         for visit in range(2):
-            total = 0
             for bhv, value in (('bhvGoomba', 1), ('bhvBobomb', 1), ('bhvChuckya', 5)):
                 source = fall(g, bhv, (4000, 0, 4000))
-                total += value
                 g.wait(lambda: saved_from(g, source) == value, 5, f'the coins of {bhv}, {saved_from(g, source)} saved')
                 time.sleep(0.5)
-                P.expect(K.count(g) == (total if visit == 0 else 7), f'visit {visit}, {bhv}: {K.count(g)} coins')
+                P.expect(K.count(g) == saved_in_all(g), f'visit {visit}, {bhv}: {K.count(g)} coins')
             if visit == 0: K.die(g); K.go(g, 1, *RR)
     finally: g.close()
     g = begin('box_falls', 0, WF)
     try:
         source = fall(g, 'bhvBreakableBoxSmall', (7000, 0, 7000))
-        g.wait(lambda: saved_from(g, source) == 3 == K.count(g), 5, "the box's coins")
+        g.wait(lambda: saved_from(g, source) == 3 and K.count(g) == saved_in_all(g), 5, "the box's coins")
     finally: g.close()
     return 'enemies and boxes that fall out of the level give their coins, once'
+
+
+def moneybag_that_falls():
+    g = begin('moneybag_falls', 1, RR)
+    try:
+        hidden = next(g.objects('bhvRedCoin'))  # a coin turns into a moneybag by getting its behavior
+        g.set_obj(hidden, 'coinValue', 'B', 0)
+        g.set_obj(hidden, 'curBhvCommand', 'Q', g._addr('bhvMoneybagHidden')); g.set_obj(hidden, 'behavior', 'Q', g._addr('bhvMoneybagHidden'))
+        time.sleep(0.2)
+        source = g.obj(hidden, 'coinSource', 'Q')
+        x, y, z = g.obj(hidden, 'oPosX', '3f')
+        g.wait(lambda: (K.settle(g), g.place(x + 200, y + 60, z), any(g.objects('bhvMoneybag')))[2], 8, 'the moneybag')
+        bag = next(g.objects('bhvMoneybag'))
+        g.wait(lambda: (K.settle(g), g.place(x + 700, y + 300, z), g.obj(bag, 'oAction', 'i') != 0)[2], 5, 'the moneybag to move')
+        g.set_obj(bag, 'oPosX', '3f', 4000, 0, 4000)
+        g.wait(lambda: (K.settle(g), g.place(x + 700, y + 300, z), saved_from(g, source) == 5 and K.count(g) == saved_in_all(g))[2], 12, "the moneybag's coins")
+    finally: g.close()
+    return 'a moneybag that falls out of the level gives its coins'
 
 
 def a_ledge_is_not_a_hole():
@@ -200,6 +221,6 @@ def a_ledge_is_not_a_hole():
     return 'enemies that land lower in the level stay, with their coins'
 
 
-TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava, enemies_that_fall, a_ledge_is_not_a_hole]
+TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava, enemies_that_fall, moneybag_that_falls, a_ledge_is_not_a_hole]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

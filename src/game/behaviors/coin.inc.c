@@ -110,8 +110,9 @@ void bhv_coin_formation_spawn_loop(void) {
         bhv_init_room();
         if (o->oCoinUnkF8) {
             o->oPosY += 300.0f;
-            cur_obj_update_floor_height();
-            if (o->oPosY < o->oFloorHeight || o->oFloorHeight < -10000.0f)
+            struct Surface *floor = cur_obj_update_floor_height_and_get_floor();
+            if (o->oPosY < o->oFloorHeight || o->oFloorHeight < -10000.0f
+                || (floor != NULL && floor->type == SURFACE_DEATH_PLANE))
                 obj_mark_for_deletion(o);
             else
                 o->oPosY = o->oFloorHeight;

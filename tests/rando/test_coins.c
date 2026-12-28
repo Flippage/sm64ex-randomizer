@@ -15,6 +15,7 @@ struct Object gObjectPool[OBJECT_POOL_CAPACITY];
 static struct GraphNode sNodes[256];
 struct GraphNode *sNodePointers[256];
 struct GraphNode **gLoadedGraphNodes = sNodePointers;
+struct DemoInput *gCurrDemoInput;
 struct MarioState gMarioStates[1], *gMarioState = gMarioStates;
 struct HudDisplay gHudDisplay;
 s16 gCurrCourseNum = COURSE_BOB, gCurrLevelNum = 9;
@@ -180,6 +181,22 @@ static void red_coins_counted(void) {
     gCurrCourseNum = COURSE_BOB;
 }
 
+/* The title screen's demos show the player's file, but it isn't the player who collects. */
+static void demos_save_nothing(void) {
+    fresh();
+    struct Object *coin = placed(1, 0);
+    rando_coin_mark(coin, 1);
+    gCurrDemoInput = (struct DemoInput *) &gCurrDemoInput;
+    coin->oDamageOrCoinValue = 1;
+    CHECK(rando_coin_collect(coin));
+    rando_secret_collect(coin);
+    gCurrDemoInput = NULL;
+    CHECK_EQ(rando_coin_total(gCurrCourseNum), 0);
+    CHECK_EQ(rando_secret_count(gCurrCourseNum, 0), 0);
+    CHECK(rando_coin_collect(coin));
+    CHECK_EQ(rando_coin_total(gCurrCourseNum), 1);
+}
+
 static void counter_restored(void) {
     fresh();
     take(placed(1, 0), 5);
@@ -264,6 +281,7 @@ int main(void) {
     five_in_one();
     red_coins_counted();
     counter_restored();
+    demos_save_nothing();
     off_changes_nothing();
     secrets_kept();
     return check_report("coins");
