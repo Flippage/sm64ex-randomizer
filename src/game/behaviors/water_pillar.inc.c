@@ -1,5 +1,4 @@
 // water_pillar.c.inc
-#include "sm64ap.h"
 
 void water_level_pillar_undrained(void) {
     struct Object *sp1C;
@@ -29,7 +28,7 @@ void water_level_pillar_undrained(void) {
                 if (sp1C->oAction > 1) {
                     o->oAction++;
 
-                    SM64AP_SetMoatDrained();
+                    save_file_set_flags(SAVE_FLAG_MOAT_DRAINED);
                     play_puzzle_jingle();
                 }
             }
@@ -59,7 +58,7 @@ void water_level_pillar_drained(void) {
 }
 
 void bhv_water_level_pillar_init(void) {
-    if (SM64AP_MoatDrained())
+    if (save_file_get_flags() & SAVE_FLAG_MOAT_DRAINED)
         o->oWaterLevelPillarUnkF8 = 1;
 }
 

@@ -129,6 +129,5 @@ s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum);
 s32 lvl_play_the_end_screen_sound(UNUSED s16 arg0, UNUSED s32 arg1);
 s32 credits_end_wait_for_reset();
 void basic_update(UNUSED s16 *arg);
-struct WarpNode *get_painting_warp_node(void);
 
 #endif // LEVEL_UPDATE_H

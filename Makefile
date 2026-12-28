@@ -292,7 +292,6 @@ EXE := $(BUILD_DIR)/$(TARGET).html
 	else
 	ifeq ($(WINDOWS_BUILD),1)
 		EXE := $(BUILD_DIR)/$(TARGET).exe
-		CMAKE_WIN_BUILD_FLAG := -DMINGW=1 -DWIN32=1 -G"MSYS Makefiles"
 		else # Linux builds/binary namer
 		ifeq ($(TARGET_RPI),1)
 			EXE := $(BUILD_DIR)/$(TARGET).arm
@@ -464,7 +463,7 @@ DEP_FILES := $(O_FILES:.o=.d) $(ULTRA_O_FILES:.o=.d) $(GODDARD_O_FILES:.o=.d) $(
 SEG_FILES := $(SEGMENT_ELF_FILES) $(ACTOR_ELF_FILES) $(LEVEL_ELF_FILES)
 
 ##################### Compiler Options #######################
-INCLUDE_CFLAGS := -I include -I lib/APCpp -I $(BUILD_DIR) -I $(BUILD_DIR)/include -I src -I .
+INCLUDE_CFLAGS := -I include -I $(BUILD_DIR) -I $(BUILD_DIR)/include -I src -I .
 ENDIAN_BITWIDTH := $(BUILD_DIR)/endian-and-bitwidth
 
 # Huge deleted N64 section was here
@@ -752,7 +751,6 @@ endif
 
 clean:
 	$(RM) -r $(BUILD_DIR_BASE)
-	$(RM) -r lib/APCpp/build
 
 cleantools:
 	$(MAKE) -s -C tools clean
@@ -1026,33 +1024,10 @@ $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
 $(BUILD_DIR)/%.o: %.s
 	$(AS) $(ASFLAGS) -MD $(BUILD_DIR)/$*.d -o $@ $<
 
-APCPP_LIB:=lib/APCpp/build/libAPCpp
 LDFLAGS_STATIC:=-static-libgcc -static-libstdc++
-ifeq ($(WINDOWS_BUILD),1)
-  APCPP_LIB:=$(APCPP_LIB).dll
-else ifeq ($(OSX_BUILD),1)
-  APCPP_LIB:=$(APCPP_LIB).dylib
-else
-  APCPP_LIB:=$(APCPP_LIB).so
-  ifeq ($(IS_FLATPAK),1)
-    LDFLAGS_STATIC=""
-  endif
-endif
 
-CMAKE_CFLAGS:="-fzero-init-padding-bits=unions"
-# Check if gcc<15 is being used, set gcc flags appropriately
-GCC_MAJORVERSION:=$(shell gcc -dumpversion)
-GCC_MAJORVERSION_BELOW15:=$(shell expr $(GCC_MAJORVERSION) \< 15)
-ifeq ($(GCC_MAJORVERSION_BELOW15),1)
-  CMAKE_CFLAGS:=""
-endif
-
-$(APCPP_LIB): lib/APCpp/Archipelago.cpp lib/APCpp/Archipelago.h
-	cd lib/APCpp && mkdir -p build && cd build && CXX=$(CXX) cmake .. $(CMAKE_WIN_BUILD_FLAG) -DMBEDTLS_FATAL_WARNINGS=OFF -DCMAKE_C_FLAGS=$(CMAKE_CFLAGS) && CXX=$(CXX) cmake --build .
-
-$(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(if $(RPC_LIBS),$(BUILD_DIR)/$(RPC_LIBS),) $(APCPP_LIB)
-	$(LD) $(LDFLAGS_STATIC) -L $(BUILD_DIR) -o $@ $(O_FILES) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(LDFLAGS) $(APCPP_LIB) -Wl,-rpath,.
-	cp $(APCPP_LIB) $(BUILD_DIR)
+$(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(if $(RPC_LIBS),$(BUILD_DIR)/$(RPC_LIBS),)
+	$(LD) $(LDFLAGS_STATIC) -L $(BUILD_DIR) -o $@ $(O_FILES) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(LDFLAGS)
 
 .PHONY: all clean distclean default diff test load libultra res
 .PRECIOUS: $(BUILD_DIR)/bin/%.elf $(SOUND_BIN_DIR)/%.ctl $(SOUND_BIN_DIR)/%.tbl $(SOUND_SAMPLE_TABLES) $(SOUND_BIN_DIR)/%.s $(BUILD_DIR)/%

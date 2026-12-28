@@ -1,7 +1,5 @@
 #include <PR/ultratypes.h>
 
-#include "sm64ap.h"
-
 #include "sm64.h"
 #include "area.h"
 #include "audio/external.h"
@@ -191,19 +189,19 @@ void bhv_toad_message_init(void) {
     switch (dialogId) {
         case TOAD_STAR_1_DIALOG:
             enoughStars = (starCount >= TOAD_STAR_1_REQUIREMENT);
-            if (SM64AP_CheckedLoc(SM64AP_LOCATIONID_BASEMENTTOAD)) {
+            if (saveFlags & (1 << 24)) {
                 dialogId = TOAD_STAR_1_DIALOG_AFTER;
             }
             break;
         case TOAD_STAR_2_DIALOG:
             enoughStars = (starCount >= TOAD_STAR_2_REQUIREMENT);
-            if (SM64AP_CheckedLoc(SM64AP_LOCATIONID_SECONDFLOORTOAD)) {
+            if (saveFlags & (1 << 25)) {
                 dialogId = TOAD_STAR_2_DIALOG_AFTER;
             }
             break;
         case TOAD_STAR_3_DIALOG:
             enoughStars = (starCount >= TOAD_STAR_3_REQUIREMENT);
-            if (SM64AP_CheckedLoc(SM64AP_LOCATIONID_THIRDFLOORTOAD)) {
+            if (saveFlags & (1 << 26)) {
                 dialogId = TOAD_STAR_3_DIALOG_AFTER;
             }
             break;
