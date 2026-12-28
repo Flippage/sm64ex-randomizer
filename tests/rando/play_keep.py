@@ -8,6 +8,7 @@ import drive, play_basics as P, play_modes as M, play_run as R
 SEED = 12345
 KEEP, RESET = f'SMR1-{SEED}-74606-2', f'SMR1-{SEED}-74606-0'
 BOB, COURSE, GROUNDS = 9, 1, 16
+WDW, WDW_COURSE = 11, 11
 WF, WF_COURSE = 24, 2  # Bob-omb Battlefield has no blue coins
 IDLE = 0x0C400201
 Coin = collections.namedtuple('Coin', 'source pos value spent at slot')
@@ -251,6 +252,40 @@ def red_star():
     return 'with all 8 red coins, their star waits where it appeared and can be taken'
 
 
+def secrets():
+    g = start('secrets', 2)
+    try:
+        go(g, 1, WDW, WDW_COURSE)
+        for i in range(5):
+            if i == 3:
+                P.expect(star_of_secrets(g) == 3, f'{star_of_secrets(g)} secrets after 3')
+                die(g)
+                go(g, 1, WDW, WDW_COURSE)
+                P.expect(star_of_secrets(g) == 3, f'{star_of_secrets(g)} secrets after dying')
+                P.expect(len(list(g.objects('bhvHiddenStarTrigger'))) == 5, 'a collected secret is missing, so others may move')
+                g.place(*done[0]); time.sleep(0.5)
+                P.expect(star_of_secrets(g) == 3 and len(read_progress(g.save)) == 3, 'a secret counted twice')
+            if i == 0: done, spots = [], [g.obj(o, 'oPosX', '3f') for o in g.objects('bhvHiddenStarTrigger')]
+            for _ in range(30):
+                if len([r for r in read_progress(g.save) if r[4] == 2]) > i: break
+                settle(g); g.place(*spots[i]); time.sleep(0.07)
+            else: raise RuntimeError(f'secret {i + 1} could not be collected')
+            done.append(spots[i])
+        g.wait(lambda: any(g.objects('bhvStarSpawnCoordinates')), 6, 'the star')
+        time.sleep(6)
+        die(g)
+        go(g, 1, WDW, WDW_COURSE)
+        P.expect(len(list(g.objects('bhvStarNoRandom'))) == 1, 'the star is not waiting')
+        x, y, z = g.obj(next(g.objects('bhvStarNoRandom')), 'oPosX', '3f')
+        g.place(x, y - 60, z + 400, -0x8000); time.sleep(0.4); P.pic(g, '1_waiting')
+    finally: g.close()
+    return 'star secrets stay collected, count on after dying, and their star waits'
+
+
+def star_of_secrets(g):
+    return g.obj(next(g.objects('bhvHiddenStar')), 'oHiddenStarTriggerCounter', 'i')
+
+
 def enemies():
     g = start('enemies', 1)
     try:
@@ -300,6 +335,6 @@ def slots_and_off():
     return 'with Keep progress off levels reset, and a new run clears only its own slot'
 
 
-TESTS = [survives, leaving, hundred, red_star, enemies, slots_and_off]
+TESTS = [survives, leaving, hundred, red_star, secrets, enemies, slots_and_off]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

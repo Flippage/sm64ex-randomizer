@@ -41,4 +41,9 @@ void rando_coin_restore_count(void);
 void rando_coin_pretend_all(void);
 s32 rando_red_coins_collected(void); /* 0 to 8, in this course */
 
+/* Star secrets: bhvHiddenStarTrigger. A collected one is still there but can't be touched. */
+bool rando_secret_collected(struct Object *trigger);
+void rando_secret_collect(struct Object *trigger);
+s32 rando_secrets_count(s32 course, s32 area); /* 0 to 5 */
+
 #endif

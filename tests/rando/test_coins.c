@@ -18,7 +18,7 @@ struct GraphNode **gLoadedGraphNodes = sNodePointers;
 struct MarioState gMarioStates[1], *gMarioState = gMarioStates;
 struct HudDisplay gHudDisplay;
 s16 gCurrCourseNum = COURSE_BOB, gCurrLevelNum = 9;
-const BehaviorScript bhvThreeCoinsSpawn[1], bhvTenCoinsSpawn[1], bhvGoomba[1];
+const BehaviorScript bhvThreeCoinsSpawn[1], bhvTenCoinsSpawn[1], bhvGoomba[1], bhvHiddenStarTrigger[1];
 
 void *segmented_to_virtual(const void *addr) { return (void *) addr; }
 
@@ -214,6 +214,44 @@ static void off_changes_nothing(void) {
     CHECK_EQ(rando_coin_total(COURSE_BOB), 5);
 }
 
+static struct Object *trigger(u32 id, s16 area) {
+    struct Object *obj = make();
+    obj->behavior = bhvHiddenStarTrigger;
+    obj->randoId = id;
+    obj->header.gfx.unk18 = area;
+    return obj;
+}
+
+static void secrets_kept(void) {
+    fresh();
+    for (u32 id = 1; id <= 3; id++) {
+        struct Object *secret = trigger(id, 1);
+        CHECK(!rando_secret_collected(secret) && !rando_coin_stays(secret));
+        rando_secret_collect(secret);
+        CHECK(rando_secret_collected(secret) && rando_coin_stays(secret));
+        CHECK_EQ(rando_secrets_count(COURSE_BOB, 1), id);
+    }
+    rando_secret_collect(trigger(3, 1)); /* again */
+    CHECK_EQ(rando_secrets_count(COURSE_BOB, 1), 3);
+    rando_secret_collect(trigger(4, 2));
+    CHECK_EQ(rando_secrets_count(COURSE_BOB, 1), 3);
+    CHECK_EQ(rando_secrets_count(COURSE_BOB, 2), 1);
+    CHECK_EQ(rando_secrets_count(COURSE_WF, 1), 0);
+    CHECK_EQ(rando_coin_total(COURSE_BOB), 0);
+    CHECK_EQ(rando_red_coin_count(COURSE_BOB), 0);
+    rando_record_add(50, 1, COURSE_BOB, 1, 0); /* a coin isn't a secret */
+    CHECK_EQ(rando_secrets_count(COURSE_BOB, 1), 3);
+    reload();
+    CHECK(rando_secret_collected(trigger(2, 1)) && !rando_secret_collected(trigger(5, 1)));
+
+    start(0);
+    rando_progress_clear(1);
+    struct Object *secret = trigger(1, 1);
+    rando_secret_collect(secret);
+    CHECK(!rando_secret_collected(secret) && !rando_coin_stays(secret));
+    CHECK_EQ(rando_secrets_count(COURSE_BOB, 1), 0);
+}
+
 int main(void) {
     gRandoRun.slot = 1;
     rando_run_set_folder("no such folder");
@@ -227,5 +265,6 @@ int main(void) {
     red_coins_counted();
     counter_restored();
     off_changes_nothing();
+    secrets_kept();
     return check_report("coins");
 }

@@ -23,5 +23,7 @@ bool rando_record_add(u64 source, u8 slot, u8 course, u8 value, u8 flags);
 /* What the collected coins in a course are worth. */
 s32 rando_coin_total(s32 course);
 s32 rando_red_coin_count(s32 course);
+/* How many of a course's star secrets are collected in one of its areas, which is their slot. */
+s32 rando_secret_count(s32 course, s32 area);
 
 #endif

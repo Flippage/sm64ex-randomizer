@@ -84,6 +84,15 @@ s32 rando_red_coin_count(s32 course) {
     return course >= 0 && course < NUM_COURSES ? sRedCoins[course] : 0;
 }
 
+s32 rando_secret_count(s32 course, s32 area) {
+    s32 count = 0;
+    for (u32 i = 0; i < sFile.header.count; i++) {
+        const struct Record *r = &sFile.records[i];
+        count += (r->flags & RANDO_RECORD_SECRET) && r->course == course && r->slot == area;
+    }
+    return count;
+}
+
 static void forget_all(void) {
     sFile.header.count = 0;
     memset(sTable, 0, sizeof(sTable));

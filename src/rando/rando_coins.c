@@ -129,7 +129,8 @@ bool rando_coin_collect(struct Object *coin) {
 }
 
 bool rando_coin_stays(struct Object *obj) {
-    return obj->coinValue != 0 && obj->coinSource != 0 && collected(obj->coinSource, obj->coinSlot);
+    return (obj->coinValue != 0 && obj->coinSource != 0 && collected(obj->coinSource, obj->coinSlot))
+           || (obj->behavior == segmented_to_virtual(bhvHiddenStarTrigger) && rando_secret_collected(obj));
 }
 
 void rando_coin_restore_count(void) {
@@ -148,4 +149,18 @@ void rando_coin_pretend_all(void) {
 s32 rando_red_coins_collected(void) {
     s32 count = sPretendAll ? 8 : rando_red_coin_count(gCurrCourseNum);
     return count < 8 ? count : 8;
+}
+
+bool rando_secret_collected(struct Object *trigger) {
+    return rando_keep() && collected(trigger->randoId, trigger->header.gfx.unk18);
+}
+
+void rando_secret_collect(struct Object *trigger) {
+    if (!rando_keep()) return;
+    rando_record_add(trigger->randoId, trigger->header.gfx.unk18, gCurrCourseNum, 0, RANDO_RECORD_SECRET);
+}
+
+s32 rando_secrets_count(s32 course, s32 area) {
+    s32 count = sPretendAll ? 5 : rando_secret_count(course, area);
+    return count < 5 ? count : 5;
 }

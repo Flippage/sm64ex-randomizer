@@ -4,7 +4,8 @@ void bhv_hidden_star_init(void) {
     s16 sp36;
     struct Object *sp30;
 
-    sp36 = count_objects_with_behavior(bhvHiddenStarTrigger);
+    sp36 = rando_keep() ? 5 - rando_secrets_count(gCurrCourseNum, o->header.gfx.unk18)
+                        : count_objects_with_behavior(bhvHiddenStarTrigger);
     if (sp36 == 0) {
         sp30 =
             spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStarNoRandom, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
@@ -35,14 +36,22 @@ void bhv_hidden_star_loop(void) {
 /* TODO: this is likely not a checkpoint but a Secret */
 void bhv_hidden_star_trigger_loop(void) {
     struct Object *hiddenStar;
+    if (rando_secret_collected(o)) {
+        return;
+    }
     // The spot isn't the usual one, so show it.
     if (gGlobalTimer % 5 == 0) {
         spawn_marker_sparkle(50.0f, -50.0f, 50.0f);
     }
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
+        rando_secret_collect(o);
         hiddenStar = cur_obj_nearest_object_with_behavior(bhvHiddenStar);
         if (hiddenStar != NULL) {
-            hiddenStar->oHiddenStarTriggerCounter++;
+            if (rando_keep()) {
+                hiddenStar->oHiddenStarTriggerCounter = rando_secrets_count(gCurrCourseNum, o->header.gfx.unk18);
+            } else {
+                hiddenStar->oHiddenStarTriggerCounter++;
+            }
             if (hiddenStar->oHiddenStarTriggerCounter != 5) {
                 spawn_orange_number(hiddenStar->oHiddenStarTriggerCounter, 0, 0, 0);
             }
