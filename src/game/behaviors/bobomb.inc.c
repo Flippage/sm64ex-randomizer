@@ -243,7 +243,9 @@ void bhv_bobomb_loop(void) {
         bobomb_free_loop();
         return;
     }
-    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 4000) != 0) {
+    // Far away they stop, but not halfway down.
+    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 4000) != 0
+        || (o->oHeldState == HELD_FREE && (o->oVelY < 0.0f || o->oPosY < o->oHomeY - 100.0f))) {
         switch (o->oHeldState) {
             case HELD_FREE:
                 bobomb_free_loop();

@@ -65,7 +65,7 @@ struct SamplerState {
     GLuint tex;
 };
 
-static struct ShaderProgram shader_program_pool[64];
+static struct ShaderProgram shader_program_pool[128];
 static uint8_t shader_program_pool_size;
 static struct ShaderProgram *cur_shader = NULL;
 

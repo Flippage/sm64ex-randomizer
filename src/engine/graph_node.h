@@ -124,6 +124,7 @@ struct DisplayListNode
     void *displayList;
     void *displayListInterpolated;
     struct DisplayListNode *next;
+    u8 grey; // see rando_spent.h
 };
 
 /** GraphNode that manages the 8 top-level display lists that will be drawn

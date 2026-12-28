@@ -211,6 +211,7 @@ struct Object
     u8 coinValue; // 0 unless it's a coin
     u8 coinInherited; // got its source from its maker and isn't one of its coins yet
     u8 coinSpent; // collected before, so it's grey
+    u8 spent; // an object with nothing left to give, so it's grey. See rando_spent.h
     /*0x1CC*/ const BehaviorScript *curBhvCommand;
     /*0x1D0*/ u32 bhvStackIndex;
     /*0x1D4*/ uintptr_t bhvStack[8];

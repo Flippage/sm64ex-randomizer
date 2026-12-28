@@ -4770,6 +4770,8 @@ typedef union {
 #define	gsDPLoadSync()		gsDPNoParam(G_RDPLOADSYNC)
 #define	gDPNoOp(pkt)		gDPNoParam(pkt, G_NOOP)
 #define	gsDPNoOp()		gsDPNoParam(G_NOOP)
+/* Turns grey drawing on (plus 1) or off. Only gfx_pc.c knows it. */
+#define G_GREY_TAG 0x47524500
 #define	gDPNoOpTag(pkt, tag)	gDPParam(pkt, G_NOOP, tag)
 #define	gsDPNoOpTag(tag)	gsDPParam(G_NOOP, tag)
 

@@ -182,6 +182,24 @@ def enemies_that_fall():
     return 'enemies and boxes that fall out of the level give their coins, once'
 
 
-TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava, enemies_that_fall]
+def a_ledge_is_not_a_hole():
+    """An enemy that lands lower in the level stays there with its coins."""
+    g = begin('ledge', 1, (9, 1))
+    try:
+        for bhv in ('bhvGoomba', 'bhvBobomb'):
+            enemy = next(g.objects(bhv))
+            source = g.obj(enemy, 'coinSource', 'Q')
+            x, y, z = g.obj(enemy, 'oPosX', '3f')
+            g.place(x, y + 100, z + 1500); time.sleep(0.3)
+            g.set_obj(enemy, 'oPosX', '3f', x, y + 1800, z)
+            g.wait(lambda: g.obj(enemy, 'oPosX', '3f')[1] < y + 300, 8, f'{bhv} to land')
+            time.sleep(1.5)
+            P.expect(enemy in list(g.objects(bhv)) and g.obj(enemy, 'coinSource', 'Q') == source, f'{bhv} is gone')
+            P.expect(saved_from(g, source) == 0 == K.count(g), f'{bhv} gave its coins')
+    finally: g.close()
+    return 'enemies that land lower in the level stay, with their coins'
+
+
+TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava, enemies_that_fall, a_ledge_is_not_a_hole]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

@@ -61,7 +61,7 @@ struct GLTexture {
     bool filter;
 };
 
-static struct ShaderProgram shader_program_pool[64];
+static struct ShaderProgram shader_program_pool[128];
 static uint8_t shader_program_pool_size;
 static GLuint opengl_vbo;
 
@@ -239,7 +239,7 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
     bool color_alpha_same = (shader_id & 0xfff) == ((shader_id >> 12) & 0xfff);
 
     char vs_buf[1024];
-    char fs_buf[2048];
+    char fs_buf[2304];
     size_t vs_len = 0;
     size_t fs_len = 0;
     size_t num_floats = 4;
@@ -367,6 +367,9 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
 
     if (opt_texture_edge && opt_alpha) {
         append_line(fs_buf, &fs_len, "if (texel.a > 0.3) texel.a = 1.0; else discard;");
+    }
+    if (shader_id & SHADER_OPT_GREY) {
+        append_line(fs_buf, &fs_len, "texel.rgb = vec3(dot(texel.rgb, vec3(0.299, 0.587, 0.114)));");
     }
     // TODO discard if alpha is 0?
     if (opt_fog) {

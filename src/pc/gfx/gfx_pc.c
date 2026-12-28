@@ -98,8 +98,9 @@ struct ColorCombiner {
     uint8_t shader_input_mapping[2][4];
 };
 
-static struct ColorCombiner color_combiner_pool[64];
+static struct ColorCombiner color_combiner_pool[128];
 static uint8_t color_combiner_pool_size;
+static bool drawing_grey; // see G_GREY_TAG
 
 static struct RSP {
     float modelview_matrix_stack[11][4][4];
@@ -945,6 +946,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     if (use_fog) cc_id |= SHADER_OPT_FOG;
     if (texture_edge) cc_id |= SHADER_OPT_TEXTURE_EDGE;
     if (use_noise) cc_id |= SHADER_OPT_NOISE;
+    if (drawing_grey) cc_id |= SHADER_OPT_GREY;
     
     if (!use_alpha) {
         cc_id &= ~0xfff000;
@@ -1509,6 +1511,11 @@ static void gfx_run_dl(Gfx* cmd) {
         uint32_t opcode = cmd->words.w0 >> 24;
         
         switch (opcode) {
+            case (uint8_t)G_NOOP:
+                if ((cmd->words.w1 & ~(uintptr_t) 1) == G_GREY_TAG) {
+                    drawing_grey = cmd->words.w1 & 1;
+                }
+                break;
             // RSP commands:
             case G_MTX:
 #ifdef F3DEX_GBI_2

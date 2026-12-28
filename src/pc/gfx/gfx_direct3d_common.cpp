@@ -15,6 +15,7 @@ void get_cc_features(uint32_t shader_id, CCFeatures *cc_features) {
     cc_features->opt_fog = (shader_id & SHADER_OPT_FOG) != 0;
     cc_features->opt_texture_edge = (shader_id & SHADER_OPT_TEXTURE_EDGE) != 0;
     cc_features->opt_noise = (shader_id & SHADER_OPT_NOISE) != 0;
+    cc_features->opt_grey = (shader_id & SHADER_OPT_GREY) != 0;
 
     cc_features->used_textures[0] = false;
     cc_features->used_textures[1] = false;
@@ -287,6 +288,9 @@ void gfx_direct3d_common_build_shader(char buf[4096], size_t& len, size_t& num_f
 
     if (cc_features.opt_texture_edge && cc_features.opt_alpha) {
         append_line(buf, &len, "    if (texel.a > 0.3) texel.a = 1.0; else discard;");
+    }
+    if (cc_features.opt_grey) {
+        append_line(buf, &len, "    texel.rgb = dot(texel.rgb, float3(0.299, 0.587, 0.114)).xxx;");
     }
     // TODO discard if alpha is 0?
     if (cc_features.opt_fog) {

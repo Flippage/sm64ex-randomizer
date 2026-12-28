@@ -1810,23 +1810,23 @@ void cur_obj_update_floor_and_walls(void) {
     cur_obj_update_floor_and_resolve_wall_collisions(60);
 }
 
-/* Whether an enemy fell out of the level or into quicksand that kills at once. High up it only counts once
-   it's far below where it started, because enemies far from Mario stop falling. */
+/* Whether an enemy fell out of the level or into quicksand that kills at once: where Mario would be lost too,
+   see check_death_barrier. Landing somewhere lower in the level doesn't count. */
 s32 cur_obj_is_lost(void) {
     struct Surface *floor;
     f32 floorHeight = find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor);
 
-    if (floor == NULL || o->oVelY > 0) {
+    if (floor == NULL) {
         return FALSE;
     }
 
     switch (floor->type) {
         case SURFACE_DEATH_PLANE:
         case SURFACE_VERTICAL_WIND:
-            return o->oPosY < floorHeight + 100.0f || o->oPosY < o->oHomeY - 1000.0f;
+            return o->oPosY < floorHeight + 2048.0f;
         case SURFACE_INSTANT_QUICKSAND:
         case SURFACE_INSTANT_MOVING_QUICKSAND:
-            return o->oPosY < floorHeight + 10.0f;
+            return o->oPosY <= floorHeight;
     }
 
     return FALSE;

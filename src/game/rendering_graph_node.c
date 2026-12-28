@@ -11,6 +11,8 @@
 #include "memory.h"
 #include "print.h"
 #include "rendering_graph_node.h"
+#include "mario_misc.h"
+#include "rando/rando_spent.h"
 #include "shadow.h"
 #include "sm64.h"
 
@@ -176,11 +178,21 @@ void mtx_patch_interpolated(void) {
     sViewportPos = NULL;
 }
 
+/* Whether what's being drawn belongs to an object with nothing left to give. */
+static u8 current_object_is_grey(void) {
+    struct Object *obj = (struct Object *) gCurGraphNodeObject;
+    if (gCurGraphNodeHeldObject != NULL) {
+        obj = gCurGraphNodeHeldObject->objNode;
+    }
+    return obj != NULL && obj != &gMirrorMario && obj->spent;
+}
+
 /**
  * Process a master list node.
  */
 static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
     struct DisplayListNode *currList;
+    u8 grey = FALSE;
     s32 i;
     s32 enableZBuffer = (node->node.flags & GRAPH_RENDER_Z_BUFFER) != 0;
     struct RenderModeContainer *modeList = &renderModeTable_1Cycle[enableZBuffer];
@@ -203,6 +215,10 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
         if ((currList = node->listHeads[i]) != NULL) {
             gDPSetRenderMode(gDisplayListHead++, modeList->modes[i], mode2List->modes[i]);
             while (currList != NULL) {
+                if (currList->grey != grey) {
+                    grey = currList->grey;
+                    gDPNoOpTag(gDisplayListHead++, G_GREY_TAG | grey);
+                }
                 if ((u32) gMtxTblSize < sizeof(gMtxTbl) / sizeof(gMtxTbl[0])) {
                     gMtxTbl[gMtxTblSize].pos = gDisplayListHead;
                     gMtxTbl[gMtxTblSize].mtx = currList->transform;
@@ -214,6 +230,9 @@ static void geo_process_master_list_sub(struct GraphNodeMasterList *node) {
                 currList = currList->next;
             }
         }
+    }
+    if (grey) {
+        gDPNoOpTag(gDisplayListHead++, G_GREY_TAG);
     }
     if (enableZBuffer != 0) {
         gDPPipeSync(gDisplayListHead++);
@@ -240,6 +259,7 @@ static void geo_append_display_list2(void *displayList, void *displayListInterpo
         listNode->displayList = displayList;
         listNode->displayListInterpolated = displayListInterpolated;
         listNode->next = 0;
+        listNode->grey = current_object_is_grey();
         if (gCurGraphNodeMasterList->listHeads[layer] == 0) {
             gCurGraphNodeMasterList->listHeads[layer] = listNode;
         } else {
@@ -1172,6 +1192,9 @@ static void geo_process_object(struct Object *node) {
             mtxf_to_mtx(mtxInterpolated, gMatStackInterpolated[gMatStackIndex]);
             gMatStackInterpolatedFixed[gMatStackIndex] = mtxInterpolated;
             if (node->header.gfx.sharedChild != NULL) {
+                if (node != &gMirrorMario) {
+                    node->spent = rando_spent(node);
+                }
                 gCurGraphNodeObject = (struct GraphNodeObject *) node;
                 node->header.gfx.sharedChild->parent = &node->header.gfx.node;
                 geo_process_node_and_siblings(node->header.gfx.sharedChild);
@@ -1275,6 +1298,7 @@ void geo_process_held_object(struct GraphNodeHeldObject *node) {
         gGeoTempState.prevFrame = gPrevAnimFrame;
         gCurAnimType = 0;
         gCurGraphNodeHeldObject = (void *) node;
+        node->objNode->spent = rando_spent(node->objNode);
         if (node->objNode->header.gfx.unk38.curAnim != NULL) {
             geo_set_animation_globals(&node->objNode->header.gfx.unk38, hasAnimation);
         }
