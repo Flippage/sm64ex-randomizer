@@ -169,17 +169,27 @@ def no_coins_over_pits():
     try:
         K.go(g, 1, *RR)
         time.sleep(0.5)
-        row = X.first(g, 'bhvCoinFormation', lambda o: g.obj(o, 'oAction', 'i') == 0)
-        def around(x, z): return [o for o in g.objects('bhvYellowCoin') if abs(g.obj(o, 'oPosX', '3f')[0] - x) < 900 and abs(g.obj(o, 'oPosX', '3f')[2] - z) < 900]
-        P.expect(not around(4000, 4000), 'coins there before')
+        # With --draw-far every row has its coins already, so a row is moved and told to start again.
+        row = X.first(g, 'bhvCoinFormation', lambda o: g.obj(o, 'oAction', 'i') == 0) or X.first(g, 'bhvCoinFormation', lambda o: True)
+        home = g.obj(row, 'oPosX', '3f')
         g.set_obj(row, 'oBehParams2ndByte', 'i', 0)
-        g.set_obj(row, 'oPosX', '3f', 4000, 0, 4000)
-        end = time.time() + 4
-        while time.time() < end and g.obj(row, 'oAction', 'i') == 0:
-            K.settle(g); g.place(4000, 1500, 3000); time.sleep(0.02)
-        P.expect(g.obj(row, 'oAction', 'i') == 1, 'the row never appeared')
-        time.sleep(0.15)
-        P.expect(not around(4000, 4000), f'{len(around(4000, 4000))} coins over the pit')
+
+        def new_coins(x, y, z):
+            def around(): return {o for o in g.objects('bhvYellowCoin') if abs(g.obj(o, 'oPosX', '3f')[0] - x) < 900 and abs(g.obj(o, 'oPosX', '3f')[2] - z) < 900}
+            g.set_obj(row, 'oAction', 'i', 1)
+            g.set_obj(row, 'oPosX', '3f', x, y, z)
+            before = around()
+            g.set_obj(row, 'oAction', 'i', 0)
+            end = time.time() + 4
+            while time.time() < end and g.obj(row, 'oAction', 'i') == 0:
+                K.settle(g); g.place(x, y + 1500, z - 1000); time.sleep(0.02)
+            P.expect(g.obj(row, 'oAction', 'i') != 0, 'the row never appeared')
+            time.sleep(0.15)
+            return len(around() - before)
+
+        over_pit = new_coins(4000, 0, 4000)
+        P.expect(over_pit == 0, f'{over_pit} coins over the pit')
+        P.expect(new_coins(*home) > 0, 'no coins over solid ground either')
     finally: g.close()
     return 'rows of coins leave out the ones over a deadly drop'
 
