@@ -60,8 +60,10 @@ def enter_act(g, level, course, act):
     """Goes into a course through its star screen, choosing an act even when the save hasn't reached it."""
     slot = g.r('gCurrSaveFileNum', 'h') - 1
     at = slot * 2 * g.i['SaveFile.size'] + g.i['SaveFile.courseStars'] + course - 1
-    g.w('gSaveBuffer', 'B', g.r('gSaveBuffer', 'B', at) | 0x3F, off=at)
+    real = g.r('gSaveBuffer', 'B', at)
+    g.w('gSaveBuffer', 'B', real | 0x3F, off=at)
     enter(g, level)
+    g.w('gSaveBuffer', 'B', real, off=at)  # the star screen has read it, and the level must see the real stars
     g.w('sSelectableStarIndex', 'b', act - 1)
     time.sleep(0.2)
     g.w('sSelectedActIndex', 'b', act - 1)

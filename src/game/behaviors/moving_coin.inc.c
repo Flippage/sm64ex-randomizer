@@ -29,7 +29,7 @@ static struct ObjectHitbox sMovingBlueCoinHitbox = {
 s32 coin_step(s16 *collisionFlagsPtr) {
     *collisionFlagsPtr = object_step();
 
-    obj_check_floor_death(*collisionFlagsPtr, sObjFloor);
+    cur_obj_collect_lost_coin();
 
     if ((*collisionFlagsPtr & 0x1) != 0 && (*collisionFlagsPtr & 0x8) == 0) /* bit 0, bit 3 */
     {
@@ -38,13 +38,6 @@ s32 coin_step(s16 *collisionFlagsPtr) {
     }
 
     return 0;
-}
-
-void moving_coin_flicker(void) {
-    s16 collisionFlags;
-
-    coin_step(&collisionFlags);
-    obj_flicker_and_disappear(o, 0);
 }
 
 void coin_collected(void) {
@@ -66,31 +59,12 @@ void bhv_moving_yellow_coin_init(void) {
 
 void bhv_moving_yellow_coin_loop(void) {
     s16 collisionFlags;
-    switch (o->oAction) {
-        case MOV_YCOIN_ACT_IDLE:
-            coin_step(&collisionFlags);
 
-            if (o->oTimer < 10)
-                cur_obj_become_intangible();
-            else
-                cur_obj_become_tangible();
-
-            if (o->oTimer >= 301)
-                o->oAction = 1;
-            break;
-
-        case MOV_YCOIN_ACT_BLINKING:
-            moving_coin_flicker();
-            break;
-
-        case MOV_YCOIN_ACT_LAVA_DEATH:
-            o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
-            break;
-
-        case MOV_YCOIN_ACT_DEATH_PLANE_DEATH:
-            o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
-            break;
-    }
+    coin_step(&collisionFlags);
+    if (o->oTimer < 10)
+        cur_obj_become_intangible();
+    else
+        cur_obj_become_tangible();
 
     if ((o->oInteractStatus & INT_STATUS_INTERACTED) != 0) /* bit 15 */
     {
@@ -126,6 +100,7 @@ void bhv_moving_blue_coin_loop(void) {
 
         case MOV_BCOIN_ACT_MOVING:
             collisionFlags = object_step();
+            cur_obj_collect_lost_coin();
             if ((collisionFlags & OBJ_COL_FLAG_GROUNDED)) /* bit 0 */
             {
                 o->oForwardVel += 25.0f;
@@ -136,8 +111,6 @@ void bhv_moving_blue_coin_loop(void) {
 
             if (o->oForwardVel > 75.0)
                 o->oForwardVel = 75.0f;
-
-            obj_flicker_and_disappear(o, 600);
             break;
     }
 
@@ -182,9 +155,6 @@ void blue_coin_sliding_slow_down(void) {
 
     if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 500) == 1)
         o->oAction = 1;
-
-    if (o->oTimer >= 151)
-        o->oAction = 3;
 }
 
 void bhv_blue_coin_sliding_loop(void) {
@@ -209,20 +179,6 @@ void bhv_blue_coin_sliding_loop(void) {
 
         case 3:
             coin_step(&collisionFlags);
-            if (o->oTimer >= 61)
-                o->oAction = 4;
-            break;
-
-        case 4:
-            moving_coin_flicker();
-            break;
-
-        case 100:
-            o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
-            break;
-
-        case 101:
-            o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
             break;
     }
 
@@ -244,6 +200,7 @@ void bhv_blue_coin_jumping_loop(void) {
             }
 
             object_step();
+            cur_obj_collect_lost_coin();
 
             if (o->oTimer == 15) {
                 cur_obj_become_tangible();
@@ -262,12 +219,6 @@ void bhv_blue_coin_jumping_loop(void) {
 
         case 3:
             coin_step(&collisionFlags);
-            if (o->oTimer >= 61)
-                o->oAction = 4;
-            break;
-
-        case 4:
-            moving_coin_flicker();
             break;
     }
 

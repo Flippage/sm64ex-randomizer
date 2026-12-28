@@ -820,6 +820,8 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
 
         starIndex = (o->oBehParams >> 24) & 0x1F;
         save_file_collect_star_or_key(m->numCoins, starIndex);
+        // Saved at once, like coins, rather than when the menu after the level asks.
+        save_file_do_save(gCurrSaveFileNum - 1);
 
         m->numStars =
             save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
@@ -840,8 +842,6 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
         }
 
         if (nonstop == 2) {
-            // Mario just carries on, so nothing asks whether to save.
-            save_file_do_save(gCurrSaveFileNum - 1);
             // Inside the sunken ship he still stops, as the star is what raises the ship.
             if (gCurrLevelNum != LEVEL_JRB || gCurrAreaIndex != 2) {
                 return FALSE;

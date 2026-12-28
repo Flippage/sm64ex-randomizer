@@ -104,10 +104,19 @@ send it to anyone. Your friend builds it from their own ROM with one script.
 - Star secrets are invisible in SM64, so a collected one simply stops responding.
 - Red coins and secrets keep their count. When all are collected, their star is
   waiting.
-- Stars already save in SM64 and keep their usual "collected" look.
+- An enemy or box with several coins remembers each one: take 2 of 5, and next time
+  it drops 2 grey and 3 gold.
+- Stars keep their usual "collected" look, and are saved the moment you touch them,
+  not when the menu after the level asks.
 - 1-Ups, enemies and boxes still come back, so lives and healing don't run out.
 - Each slot is separate. A new run clears only that slot.
 - With Keep progress off, levels reset as they do in the ROM.
+
+With Keep progress on or off:
+
+- Coins never blink away. They stay until you take them or leave.
+- Coins that land in lava or instant quicksand, or fall out of the level, are
+  collected for you.
 
 Spicy Mycena already has the coin tracking and greying, so we move that code over.
 It saves to an Archipelago server, so we replace that part with a file on your PC.

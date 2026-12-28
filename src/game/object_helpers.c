@@ -2185,6 +2185,36 @@ s32 absi(s32 a0) {
     }
 }
 
+/**
+ * Gives Mario the current coin if he can't get it any more: it landed in lava or instant quicksand, or it's
+ * falling out of the level. Its own loop then removes it, as if he had touched it.
+ */
+void cur_obj_collect_lost_coin(void) {
+    struct Surface *floor;
+    f32 floorHeight = find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor);
+    bool lost = false;
+
+    if (floor == NULL || o->oVelY > 0 || (o->oInteractStatus & INT_STATUS_INTERACTED)) {
+        return;
+    }
+
+    switch (floor->type) {
+        case SURFACE_DEATH_PLANE:
+        case SURFACE_VERTICAL_WIND:
+            lost = o->oPosY < floorHeight + 2048.0f; // as for Mario, see check_death_barrier
+            break;
+        case SURFACE_BURNING:
+        case SURFACE_INSTANT_QUICKSAND:
+        case SURFACE_INSTANT_MOVING_QUICKSAND:
+            lost = o->oPosY < floorHeight + 10.0f;
+            break;
+    }
+
+    if (lost) {
+        interact_coin(gMarioState, INTERACT_COIN, o);
+    }
+}
+
 s32 cur_obj_wait_then_blink(s32 timeUntilBlinking, s32 numBlinks) {
     s32 done = FALSE;
     s32 timeBlinking;

@@ -44,8 +44,6 @@ void bhv_yellow_coin_loop(void) {
 
 void bhv_temp_coin_loop(void) {
     o->oAnimState++;
-    if (cur_obj_wait_then_blink(200, 20))
-        obj_mark_for_deletion(o);
     bhv_coin_sparkles_init();
 }
 
@@ -91,14 +89,7 @@ void bhv_coin_loop(void) {
 #endif
     if (o->oVelY < 0)
         cur_obj_become_tangible();
-    if (o->oMoveFlags & OBJ_MOVE_LANDED) {
-#ifndef VERSION_JP
-        if (o->oMoveFlags & (OBJ_MOVE_ABOVE_DEATH_BARRIER | OBJ_MOVE_ABOVE_LAVA))
-#else
-        if (o->oMoveFlags & OBJ_MOVE_ABOVE_LAVA)
-#endif
-            obj_mark_for_deletion(o);
-    }
+    cur_obj_collect_lost_coin();
 #ifndef VERSION_JP
     if (o->oMoveFlags & OBJ_MOVE_BOUNCE) {
         if (o->oCoinUnk1B0 < 5)
@@ -109,8 +100,6 @@ void bhv_coin_loop(void) {
     if (o->oMoveFlags & OBJ_MOVE_BOUNCE)
         cur_obj_play_sound_2(SOUND_GENERAL_COIN_DROP);
 #endif
-    if (cur_obj_wait_then_blink(400, 20))
-        obj_mark_for_deletion(o);
     bhv_coin_sparkles_init();
 }
 
@@ -233,11 +222,11 @@ void coin_inside_boo_act_1(void) {
         cur_obj_set_behavior(bhvYellowCoin);
     }
     cur_obj_move_standard(-30);
-    bhv_coin_sparkles_init();
     if (cur_obj_has_model(MODEL_BLUE_COIN) || o->coinValue == 5)
         o->oDamageOrCoinValue = 5;
-    if (cur_obj_wait_then_blink(400, 20))
-        obj_mark_for_deletion(o);
+    if (o->oDamageOrCoinValue != 0)
+        cur_obj_collect_lost_coin();
+    bhv_coin_sparkles_init();
 }
 
 void coin_inside_boo_act_0(void) {

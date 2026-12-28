@@ -1377,7 +1377,7 @@ void bowser_flame_despawn(void) {
     obj_mark_for_deletion(o);
     spawn_object_with_scale(o, MODEL_NONE, bhvBlackSmokeUpward, 1.0f);
     if (random_float() < 0.1)
-        spawn_object(o, MODEL_YELLOW_COIN, bhvTemporaryYellowCoin);
+        spawn_object(o, MODEL_YELLOW_COIN, bhvTemporaryYellowCoin)->coinSource = 0; // by chance, so not kept
 }
 
 s32 bowser_flame_should_despawn(s32 maxTime) {
