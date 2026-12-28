@@ -41,6 +41,7 @@ sealed class Launcher {
     RunPlan draft = new RunPlan(); // your own choices, kept while you look at files that have a run
     int slot;                      // 0 to 3
     string problem;                // shown until the next change
+    string askedArguments;         // what the erase question would start, or null
     bool filling, gameRunning;
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
@@ -120,6 +121,12 @@ sealed class Launcher {
         Find<Button>("PasteCode").Click += (s, e) => UseCode(ReadClipboard());
         newRun.Click += (s, e) => StartNew();
         continueRun.Click += (s, e) => Start("--slot " + (slot + 1) + " --continue");
+        Find<Button>("AskNo").Click += (s, e) => CloseAsk();
+        Find<Button>("AskYes").Click += (s, e) => {
+            string arguments = askedArguments;
+            CloseAsk();
+            if (arguments != null) Start(arguments);
+        };
         window.Closing += (s, e) => Remember();
         window.Activated += (s, e) => { if (!gameRunning) ReadFiles(); };
 
@@ -388,10 +395,29 @@ sealed class Launcher {
         if (file.State != SlotState.Empty) {
             string erased = file.State == SlotState.Run ? "your run on seed " + file.Plan.Seed + " and its " + CountStars(file.Stars)
                           : file.Stars > 0 ? CountStars(file.Stars) : "what's in it";
-            if (MessageBox.Show(window, "Start over in file " + (slot + 1) + "?\n\nThis erases " + erased + ".", window.Title,
-                                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            Ask("Start over in file " + (slot + 1) + "?", "This erases " + erased + ".", plan.NewArguments(slot + 1));
+            return;
         }
         Start(plan.NewArguments(slot + 1));
+    }
+
+    /* Asks over the window. What it starts is settled now, whatever changes behind it. */
+    void Ask(string title, string text, string arguments) {
+        Find<TextBlock>("AskTitle").Text = title;
+        Find<TextBlock>("AskText").Text = text;
+        askedArguments = arguments;
+        Find<UIElement>("Main").IsEnabled = false;
+        Find<UIElement>("Ask").Visibility = Visibility.Visible;
+        window.UpdateLayout();
+        Find<Button>("AskNo").Focus(); // so Enter doesn't erase
+    }
+
+    void CloseAsk() {
+        if (askedArguments == null) return;
+        askedArguments = null;
+        Find<UIElement>("Ask").Visibility = Visibility.Collapsed;
+        Find<UIElement>("Main").IsEnabled = true;
+        newRun.Focus();
     }
 
     void Start(string arguments) {
@@ -424,6 +450,7 @@ sealed class Launcher {
         bool running = IsGameRunning();
         if (running == gameRunning) return;
         gameRunning = running;
+        CloseAsk(); // the files may have changed
         fullscreenRead = running;
         ReadFiles();
         if (running) return;

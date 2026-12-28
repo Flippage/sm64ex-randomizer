@@ -112,17 +112,27 @@ try {
   $g = Wait-Game $true; Start-Sleep 5
   Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'Continue keeps the run as it was'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
-  # A new run on a used file asks first. No is the default.
-  $b = (Get-Item2 'New run' Button).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $b.Invoke(); Start-Sleep 1
-  $q = $w.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)))
-  $said = ($q.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join '|'
-  Is ($said -like '*This erases your run on seed 54321 and its 0 stars.*') 'True' 'it asks before erasing'
-  [void][Win]::PostMessage([IntPtr]$q.Current.NativeWindowHandle, 0x111, [IntPtr]7, [IntPtr]::Zero); Start-Sleep 1
-  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=54321' 'No keeps the run'
+  # A new run on a used file asks first. Cancel is the default.
+  Push-Button 'New run'
+  $said = "$(Get-Text 'AskTitle') $(Get-Text 'AskText')"
+  Is $said 'Start over in file 1? This erases your run on seed 54321 and its 0 stars.' 'it asks before erasing'
+  Is $A::FocusedElement.Current.Name 'Cancel' 'with Cancel chosen'
+  Is (Get-Item2 'Continue' Button).Current.IsEnabled 'False' 'and nothing behind it can be pressed'
+  Shot '5-ask-dark'
+  Push-Button 'Cancel'
+  Is "$([bool](Get-Item2 'Erase and start' Button)) $((Get-Item2 'Continue' Button).Current.IsEnabled)" 'False True' 'Cancel closes it'
+  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=54321' 'and keeps the run'
+  Flip 'Dark mode'; Push-Button 'New run'; Shot '5-ask-light'
+  $key = [Win]::PostMessage($h, 0x100, [IntPtr]0x1B, [IntPtr]::Zero); Start-Sleep -Milliseconds 400
+  Is ([bool](Get-Item2 'Erase and start' Button)) 'False' 'Escape closes it too'
+  Flip 'Dark mode'; Set-Seed '11111'; Push-Button 'New run'; Push-Button 'Erase and start'
+  $g = Wait-Game $true; Start-Sleep 5
+  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=11111' 'Erase and start starts the new run'
+  $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   Pick-File 3; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
   [IO.File]::WriteAllText((Join-Path $save 'sm64config.txt'), "fullscreen true`n")
   Open-Launcher
-  Is "$(Get-Text 'Seed') $(Chosen)" '54321 Extreme' 'it remembers your last choices'
+  Is "$(Get-Text 'Seed') $(Chosen)" '11111 Custom' 'it remembers your last choices'
   Is (State 'Fullscreen') 'On' 'and the game''s own fullscreen choice'
   Shot '4-dark'
   Is "$(State 'Dark mode') $(Corner '4-dark')" 'On dark' 'and dark mode'
