@@ -1,30 +1,60 @@
-# sm64ex
-Fork of [sm64-port/sm64-port](https://github.com/sm64-port/sm64-port) with additional features. 
+# SM64 Randomizer for PC
 
-Feel free to report bugs and contribute, but remember, there must be **no upload of any copyrighted asset**. 
-Run `./extract_assets.py --clean && make clean` or `make distclean` to remove ROM-originated content.
+Super Mario 64 Randomizer 1.1.2 as a Windows game: widescreen, 60 fps, progress that stays collected, and a launcher
+for the seed, options and save file.
 
-Please contribute **first** to the [nightly branch](https://github.com/sm64pc/sm64ex/tree/nightly/). New functionality will be merged to master once they're considered to be well-tested.
+## Playing
 
-*Read this in other languages: [Español](README_es_ES.md), [Português](README_pt_BR.md), [简体中文](README_zh_CN.md) or [Bahasa Melayu](README_ms_MY.md).*
+Open `SM64 Randomizer.exe`, pick a file, seed and options, and press Start. The game starts in that file.
 
-## New features
+**Same seed as a friend:** send them the code under the seed (like `SMR1-12345-74606-3`). It holds the seed, the
+options and the extras. Colors, music and sky aren't in it, so each of you can choose your own.
 
- * Options menu with various settings, including button remapping.
- * Optional external data loading (so far only textures and assembled soundbanks), providing support for custom texture packs.
- * Optional analog camera and mouse look (using [Puppycam](https://github.com/FazanaJ/puppycam)).
- * Optional OpenGL1.3-based renderer for older machines, as well as the original GL2.1, D3D11 and D3D12 renderers from Emill's [n64-fast3d-engine](https://github.com/Emill/n64-fast3d-engine/).
- * Option to disable drawing distances.
- * Optional model and texture fixes (e.g. the smoke texture).
- * Skip introductory Peach & Lakitu cutscenes with the `--skip-intro` CLI option
- * Cheats menu in Options (activate with `--cheats` or by pressing L thrice in the pause menu).
- * Support for both little-endian and big-endian save files (meaning you can use save files from both sm64-port and most emulators), as well as an optional text-based save format.
+Extras are part of a run, and are chosen when you start it:
 
-Recent changes in Nightly have moved the save and configuration file path to `%HOMEPATH%\AppData\Roaming\sm64ex` on Windows and `$HOME/.local/share/sm64ex` on Linux. This behaviour can be changed with the `--savepath` CLI option.
-For example `--savepath .` will read saves from the current directory (which not always matches the exe directory, but most of the time it does);
-   `--savepath '!'` will read saves from the executable directory.
+| Extra | What it does |
+| --- | --- |
+| Keep progress | Coins, red coins and star secrets stay collected when you leave, die or quit. Things with nothing left to give turn grey. |
+| Extended Moveset | The moves below. |
+| Easy airborne coins | Coins and star secrets are collected from further away while flying or shot from a cannon. |
+| Skip star spawn animations | Stars appear at once, and the camera stays with Mario. |
+| Skip cannon animations | The camera stays with Mario when a cannon opens. |
+| Skip popups | Bosses, races and cap switches have no text boxes, and don't wait for you to come and talk. |
+| Respawning Koopa Shell blocks | A shell or cap block comes back once what was in it is gone. |
+
+### Extended Moveset
+
+| Move | How |
+| --- | --- |
+| Spin jump | Turn the stick around quickly and press A, or do it in the air. Z then does a spin pound. |
+| Roll | Hold Z to crouch or slide, then press R. Keep pressing R to speed up. Holding Z as you land from a dive also rolls. A leaves with a long jump. |
+| Ground pound jump | Press A just as a ground pound lands. |
+| Ground pound dive | Press B during a ground pound. |
+| Dive hop | Press B while sliding after a dive. |
+| Wall slide | Jump at a wall at speed and Mario slides down it. Press A to jump off. |
+| Ledge jump | Press B just as you grab a ledge at speed. |
+| Underwater ground pound | Press Z while swimming. A turns it into a swimming stroke, or a high jump once Mario lands. |
+
+R rolls, so the camera button moves to the right of the D-pad (Q on the keyboard).
+
+Buttons can be changed in the game: pause, then R, then Controls. Saves are in `%APPDATA%\sm64-rando-pc`.
 
 ## Building
-For building instructions, please refer to the [wiki](https://github.com/sm64pc/sm64ex/wiki).
 
-**Make sure you have MXE first before attempting to compile for Windows on Linux and WSL. Follow the guide on the wiki.**
+The game contains parts of Super Mario 64, so **don't share the built game**. Share this source folder instead, without
+`baserom.us.z64`, `build` and `dist`. Everyone builds it from their own original USA ROM.
+
+1. Put this folder somewhere without spaces in its path, such as `C:\sm64-rando-pc`.
+   With git: `git clone -c core.autocrlf=false <address> C:\sm64-rando-pc`
+2. Right-click `build-from-rom.ps1` and choose **Run with PowerShell**. It asks for the ROM, and before installing
+   anything.
+3. The finished game is in `dist\SM64 Randomizer`. That folder can be moved anywhere.
+
+Tests are in `tests/rando`; each file says at the top how to run it.
+
+## Credits
+
+Based on [N00byKing's sm64ex](https://github.com/N00byKing/sm64ex) and the sm64ex project, whose readme covers the
+engine. The randomizer is by Arthurtilly and contributors. Progress that stays and grey objects follow Alchav's Spicy
+Mycena 64. The extras come from Loonie's patches, including the
+Extended Moveset.

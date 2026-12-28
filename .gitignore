@@ -84,3 +84,7 @@ sm64config.txt
 
 .cache/
 compile_commands.json
+
+# Finished game, from tools/package.sh
+/dist/
+/build.log
