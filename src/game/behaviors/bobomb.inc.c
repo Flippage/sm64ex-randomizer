@@ -123,11 +123,14 @@ void generic_bobomb_free_loop(void) {
             break;
 
         case BOBOMB_ACT_LAVA_DEATH:
-            if (obj_lava_death() == 1)
+            if (obj_lava_death() == 1) {
+                bobomb_spawn_coin();
                 create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
+            }
             break;
 
         case BOBOMB_ACT_DEATH_PLANE_DEATH:
+            bobomb_spawn_coin();
             o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
             create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
@@ -150,11 +153,14 @@ void stationary_bobomb_free_loop(void) {
             break;
 
         case BOBOMB_ACT_LAVA_DEATH:
-            if (obj_lava_death() == 1)
+            if (obj_lava_death() == 1) {
+                bobomb_spawn_coin();
                 create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
+            }
             break;
 
         case BOBOMB_ACT_DEATH_PLANE_DEATH:
+            bobomb_spawn_coin();
             o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
             create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
@@ -232,6 +238,11 @@ void curr_obj_random_blink(s32 *blinkTimer) {
 
 void bhv_bobomb_loop(void) {
     s8 dustPeriodMinus1;
+    if (o->oHeldState == HELD_FREE && o->oAction != BOBOMB_ACT_EXPLODE && cur_obj_is_lost()) {
+        o->oAction = BOBOMB_ACT_DEATH_PLANE_DEATH;
+        bobomb_free_loop();
+        return;
+    }
     if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 4000) != 0) {
         switch (o->oHeldState) {
             case HELD_FREE:

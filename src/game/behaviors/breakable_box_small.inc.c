@@ -50,6 +50,8 @@ void small_breakable_box_act_move(void) {
     }
 
     obj_check_floor_death(sp1E, sObjFloor);
+    if (o->activeFlags != ACTIVE_FLAG_DEACTIVATED && cur_obj_is_lost())
+        o->oAction = 101;
 }
 
 void breakable_box_small_released_loop(void) {
@@ -77,10 +79,12 @@ void breakable_box_small_idle_loop(void) {
             break;
 
         case 100:
-            obj_lava_death();
+            if (obj_lava_death() == 1)
+                obj_spawn_yellow_coins(o, 3);
             break;
 
         case 101:
+            obj_spawn_yellow_coins(o, 3);
             o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
             create_respawner(MODEL_BREAKABLE_BOX_SMALL, bhvBreakableBoxSmallRespawn, 3000);
             break;

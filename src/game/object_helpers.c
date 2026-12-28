@@ -1810,6 +1810,43 @@ void cur_obj_update_floor_and_walls(void) {
     cur_obj_update_floor_and_resolve_wall_collisions(60);
 }
 
+/* Whether an enemy fell out of the level or into quicksand that kills at once. High up it only counts once
+   it's far below where it started, because enemies far from Mario stop falling. */
+s32 cur_obj_is_lost(void) {
+    struct Surface *floor;
+    f32 floorHeight = find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor);
+
+    if (floor == NULL || o->oVelY > 0) {
+        return FALSE;
+    }
+
+    switch (floor->type) {
+        case SURFACE_DEATH_PLANE:
+        case SURFACE_VERTICAL_WIND:
+            return o->oPosY < floorHeight + 100.0f || o->oPosY < o->oHomeY - 1000.0f;
+        case SURFACE_INSTANT_QUICKSAND:
+        case SURFACE_INSTANT_MOVING_QUICKSAND:
+            return o->oPosY < floorHeight + 10.0f;
+    }
+
+    return FALSE;
+}
+
+/* A lost enemy is gone. Its coins fall after it, so they're collected. See cur_obj_collect_lost_coin. */
+static void cur_obj_give_loot_if_lost(void) {
+    if (o->oNumLootCoins == 0 || o->oGravity >= 0 || !(o->activeFlags & ACTIVE_FLAG_ACTIVE)
+        || cur_obj_has_behavior(bhvBowser) || cur_obj_has_behavior(bhvKoopaShell)
+        || cur_obj_has_behavior(bhvPokeyBodyPart)
+        || (cur_obj_has_behavior(bhvKoopa) && o->oBehParams2ndByte >= 2)) { // Koopa the Quick
+        return;
+    }
+
+    if (cur_obj_is_lost()) {
+        cur_obj_spawn_loot();
+        obj_mark_for_deletion(o);
+    }
+}
+
 void cur_obj_move_standard(s16 steepSlopeAngleDegrees) {
     f32 gravity = o->oGravity;
     f32 bounciness = o->oBounciness;
@@ -1839,6 +1876,7 @@ void cur_obj_move_standard(s16 steepSlopeAngleDegrees) {
 
         cur_obj_move_xz(steepSlopeNormalY, careAboutEdgesAndSteepSlopes);
         cur_obj_move_y(gravity, bounciness, buoyancy);
+        cur_obj_give_loot_if_lost();
 
         if (o->oForwardVel < 0) {
             negativeSpeed = TRUE;

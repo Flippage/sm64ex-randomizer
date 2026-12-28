@@ -46,7 +46,7 @@ def two_grey_three_gold():
         P.expect(kinds(loose(g, source)) == {'gold': 5}, f'the first time: {kinds(loose(g, source))}')
         time.sleep(17)  # they used to vanish after 15 seconds
         coins = loose(g, source)
-        P.expect(len(coins) == 5, f'{len(coins)} of 5 coins left after 17 seconds')
+        P.expect(len(coins) == 5, f'{len(coins)} of 5 coins left after 17 seconds, {saved_from(g, source)} saved, Mario at {g.mario("pos", "3f")}, coins {[g.obj(c.at, "oPosX", "3f") for c in coins]}')
         # Take exactly two, though they lie close together.
         for c in coins[2:]: g.set_obj(c.at, 'oIntangibleTimer', 'i', -1)
         for c in coins[:2]: K.grab(g, c.at)
@@ -56,13 +56,13 @@ def two_grey_three_gold():
         source2 = five_from_chuckya(g)
         coins = loose(g, source2)
         P.expect(source2 == source and kinds(coins) == {'grey': 2, 'gold': 3}, f'the second time: {kinds(coins)}')
-        time.sleep(1.5)
+        time.sleep(4)  # once they lie still they stay untouchable when told
         x, y, z = g.obj(coins[0].at, 'oPosX', '3f')
         g.place(x, y, z + 700, -0x8000); time.sleep(0.5); P.pic(g, '2_grey_3_gold')
         for c in sorted(coins, key=lambda c: not c.spent):  # the grey ones first
             for other in loose(g, source): g.set_obj(other.at, 'oIntangibleTimer', 'i', 0 if other.at == c.at else -1)
             K.grab(g, c.at, counts=not c.spent)
-        P.expect(saved_from(g, source) == 5 and K.count(g) == 5, f'{K.count(g)} coins from an enemy with five')
+        P.expect(saved_from(g, source) == 5 == K.count(g), f'{K.count(g)} coins from an enemy with five')
     finally: g.close()
     return 'two taken, three left: the enemy then drops 2 grey and 3 gold, five in all'
 
@@ -137,6 +137,51 @@ def lost_in_lava():
     return 'coins that land in lava are collected'
 
 
-TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava]
+def fall(g, bhv, spot):
+    """Moves an enemy out over the hole and waits until it's gone. Returns its coins' source."""
+    enemy = next(g.objects(bhv))
+    source, alive = g.obj(enemy, 'coinSource', 'Q'), lambda: enemy in list(g.objects(bhv)) and g.obj(enemy, 'coinSource', 'Q') == source
+    home = g.mario('pos', '3f')
+    x, y, z = g.obj(enemy, 'oPosX', '3f')
+    g.place(x, y + 150, z + 600); time.sleep(0.3)
+    g.set_obj(enemy, 'oPosX', '3f', *spot)
+    for _ in range(100):  # stay close, as enemies far from Mario stand still
+        if not alive(): break
+        settle_near(g, enemy)
+        time.sleep(0.05)
+    else: raise RuntimeError(f"{bhv} never fell: {g.obj(enemy, 'oPosX', '3f')}")
+    g.place(*home)
+    return source
+
+
+def settle_near(g, enemy):
+    x, y, z = g.obj(enemy, 'oPosX', '3f')
+    K.settle(g)
+    g.set_mario('pos', '3f', x + 700, max(y, -3000) + 700, z)
+    g.set_mario('vel', '3f', 0, 0, 0)
+
+
+def enemies_that_fall():
+    g = begin('enemies_fall', 0, RR)
+    try:
+        for visit in range(2):
+            total = 0
+            for bhv, value in (('bhvGoomba', 1), ('bhvBobomb', 1), ('bhvChuckya', 5)):
+                source = fall(g, bhv, (4000, 0, 4000))
+                total += value
+                g.wait(lambda: saved_from(g, source) == value, 5, f'the coins of {bhv}, {saved_from(g, source)} saved')
+                time.sleep(0.5)
+                P.expect(K.count(g) == (total if visit == 0 else 7), f'visit {visit}, {bhv}: {K.count(g)} coins')
+            if visit == 0: K.die(g); K.go(g, 1, *RR)
+    finally: g.close()
+    g = begin('box_falls', 0, WF)
+    try:
+        source = fall(g, 'bhvBreakableBoxSmall', (7000, 0, 7000))
+        g.wait(lambda: saved_from(g, source) == 3 == K.count(g), 5, "the box's coins")
+    finally: g.close()
+    return 'enemies and boxes that fall out of the level give their coins, once'
+
+
+TESTS = [two_grey_three_gold, blue_coins_stay, lost_down_a_hole, lost_in_lava, enemies_that_fall]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

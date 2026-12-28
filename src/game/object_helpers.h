@@ -197,6 +197,8 @@ s32 cur_obj_advance_looping_anim(void);
 s32 cur_obj_resolve_wall_collisions(void);
 void cur_obj_update_floor_and_walls(void);
 void cur_obj_move_standard(s16 steepSlopeAngleDegrees);
+s32 cur_obj_is_lost(void);
+void cur_obj_spawn_loot(void);
 void cur_obj_move_using_vel_and_gravity(void);
 void cur_obj_move_using_fvel_and_gravity(void);
 s16 cur_obj_angle_to_home(void);

@@ -619,6 +619,30 @@ static s32 obj_resolve_collisions_and_turn(s16 targetYaw, s16 turnSpeed) {
     }
 }
 
+/* All the coins the enemy gives when it dies. */
+void cur_obj_spawn_loot(void) {
+    if ((s32)o->oNumLootCoins < 0) {
+        // A huge goomba gives one yellow coin or, ground pounded, a blue one. Those are worth five
+        // coins in all, so with some of them collected the rest come as yellow coins.
+        bool huge = o->oGoombaSize == GOOMBA_SIZE_HUGE
+                    && (obj_has_behavior(o, bhvGoomba) || obj_has_behavior(o, bhvGoombaTriplet));
+        u32 collected = huge ? rando_coin_mask(o, 5) : 0;
+        if (collected != 0 && collected != 0x1F) {
+            o->oNumLootCoins = 5;
+            obj_spawn_loot_yellow_coins(o, 5, 20.0f);
+        } else {
+            struct Object *coin = spawn_object(o, MODEL_BLUE_COIN, bhvMrIBlueCoin);
+            if (huge) {
+                rando_coin_drop_five(o, coin);
+            } else {
+                rando_coin_drop(o, coin, 5, 1);
+            }
+        }
+    } else {
+        obj_spawn_loot_yellow_coins(o, o->oNumLootCoins, 20.0f);
+    }
+}
+
 static void obj_die_if_health_non_positive(void) {
     if (o->oHealth <= 0) {
         if (o->oDeathSound == 0) {
@@ -629,26 +653,7 @@ static void obj_die_if_health_non_positive(void) {
             spawn_mist_particles();
         }
 
-        if ((s32)o->oNumLootCoins < 0) {
-            // A huge goomba gives one yellow coin or, ground pounded, a blue one. Those are worth five
-            // coins in all, so with some of them collected the rest come as yellow coins.
-            bool huge = o->oGoombaSize == GOOMBA_SIZE_HUGE
-                        && (obj_has_behavior(o, bhvGoomba) || obj_has_behavior(o, bhvGoombaTriplet));
-            u32 collected = huge ? rando_coin_mask(o, 5) : 0;
-            if (collected != 0 && collected != 0x1F) {
-                o->oNumLootCoins = 5;
-                obj_spawn_loot_yellow_coins(o, 5, 20.0f);
-            } else {
-                struct Object *coin = spawn_object(o, MODEL_BLUE_COIN, bhvMrIBlueCoin);
-                if (huge) {
-                    rando_coin_drop_five(o, coin);
-                } else {
-                    rando_coin_drop(o, coin, 5, 1);
-                }
-            }
-        } else {
-            obj_spawn_loot_yellow_coins(o, o->oNumLootCoins, 20.0f);
-        }
+        cur_obj_spawn_loot();
         // This doesn't do anything
         obj_spawn_loot_yellow_coins(o, o->oNumLootCoins, 20.0f);
 

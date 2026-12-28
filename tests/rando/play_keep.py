@@ -61,7 +61,7 @@ def grab(g, at, counts=True):
         time.sleep(0.07)
     else: raise RuntimeError(f"couldn't collect a coin at {(x, y, z)}")
     time.sleep(0.2)
-    new = read_progress(g.save)[len(saved):]
+    new = [r for r in read_progress(g.save)[len(saved):] if not r[4] & 2]  # not a star secret that lay in the way
     P.expect(bool(new) == counts and count(g) == before + sum(r[3] for r in new), f'{before} coins became {count(g)}, saving {new}')
 
 
