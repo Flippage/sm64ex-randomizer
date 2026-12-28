@@ -25,7 +25,7 @@ def apart(a, b): return max(abs(p - q) for p, q in zip(a, b)) > 100
 def two_players(play):
     """Two games with the same code, at the same time."""
     def one(n):
-        g = X.game(f'{play.__name__}{n}', n, X.SKIP_POPUPS)
+        g = X.game(f'{play.__name__}{n}', n, X.SKIP_POPUPS, K.RANDOM_STARTS)
         try: return play(g)
         finally: g.close()
     with F.ThreadPoolExecutor(2) as ex: return list(ex.map(one, (0, 1)))
@@ -135,7 +135,7 @@ def clock_speeds():
 
 
 def cap_cave_start():
-    g = K.start('cave', 1)
+    g = X.game('cave', 1, 0, K.RANDOM_STARTS)
     try:
         found = []
         for _ in range(3):

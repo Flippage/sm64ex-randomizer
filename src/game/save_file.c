@@ -332,10 +332,7 @@ static s32 is_demo(void) {
     return gCurrDemoInput != NULL;
 }
 
-void save_file_do_save(s32 fileIndex) {
-    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || is_demo())
-        return;
-
+static void write_save(s32 fileIndex) {
     if (gSaveFileModified)
 #ifdef TEXTSAVES
     {
@@ -368,13 +365,21 @@ void save_file_do_save(s32 fileIndex) {
 #endif
 }
 
+void save_file_do_save(s32 fileIndex) {
+    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || is_demo())
+        return;
+
+    write_save(fileIndex);
+}
+
 /**
- * Called on every step of the game, and once more (now) when it closes. Repeats a save that failed until it works.
+ * Called on every step of the game, and once more (now) when it closes. Repeats a save that failed until it works,
+ * also during a demo, as a demo can't have changed what is saved.
  */
 void save_file_retry(s32 now) {
     if (sFileToRetry != 0 && (--sStepsToRetry <= 0 || now)) {
         gSaveFileModified = TRUE;
-        save_file_do_save(sFileToRetry - 1);
+        write_save(sFileToRetry - 1);
     }
 }
 

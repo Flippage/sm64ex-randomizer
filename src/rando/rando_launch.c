@@ -127,3 +127,21 @@ void rando_launch_begin(void) {
     rando_looks_apply();
     rando_loose_init(any_number());
 }
+
+static bool save_the_rest(void) {
+    bool saved = rando_progress_finish();
+    save_file_retry(TRUE);
+    return saved && !save_file_is_unsaved();
+}
+
+void rando_save_before_closing(void) {
+    do {
+        /* Virus scanners and backup programs are done with a file in a moment. */
+        for (int i = 0; i < 10; i++) {
+            if (save_the_rest()) return;
+            Sleep(100);
+        }
+    } while (MessageBoxW(NULL, L"The last things you collected can't be saved, because another program is using the save files, "
+                               L"or the disk is full.\n\nChoose Retry to try again. If you cancel, they are lost.",
+                         L"SM64 Randomizer", MB_RETRYCANCEL | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) == IDRETRY);
+}

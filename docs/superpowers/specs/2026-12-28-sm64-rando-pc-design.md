@@ -89,7 +89,7 @@ send it to anyone. Your friend builds it from their own ROM with one script.
 
 - Yellow, blue and red coins, coins from enemies and boxes, and star secrets are
   saved the moment you collect them.
-- They stay collected through death, leaving the level, a game over or closing the
+- They stay collected through death, leaving the level or closing the
   game. They count in every act of that level.
 - Collected coins appear greyed out. They still heal you, but don't count twice.
 - The coin counter starts at what you've already collected. If you have 100 coins
@@ -101,7 +101,11 @@ send it to anyone. Your friend builds it from their own ROM with one script.
   it drops 2 grey and 3 gold.
 - Stars keep their usual "collected" look, and are saved the moment you touch them,
   not when the menu after the level asks.
-- 1-Ups, enemies and boxes still come back, so lives and healing don't run out.
+- 1-Ups, enemies and boxes still come back, so healing doesn't run out.
+- Lives are unlimited, as in Spicy Mycena 64 (added 2026-12-29): no life is lost, there's
+  no game over, and the counter isn't shown.
+- A busy save file never stops the game while it's played. It keeps trying, and asks when
+  closing if it still can't save.
 - Each slot is separate. A new run clears only that slot.
 - With Keep progress off, levels reset as they do in the ROM.
 

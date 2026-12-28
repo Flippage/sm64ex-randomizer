@@ -121,6 +121,72 @@ def saves_again():
     return 'a save that fails is tried again until it works'
 
 
+def take_a_coin(g):
+    coin = next(c for c in K.coins(g, 'bhvRedCoin').values() if not c.spent)
+    x, y, z = g.obj(coin.at, 'oPosX', '3f')
+    def on_it(): K.settle(g); g.place(x, y - 20, z); return g.obj(coin.at, 'coinSpent', 'B') or not g.obj(coin.at, 'activeFlags', 'h') & 1
+    g.wait(on_it, 5, 'a red coin to be taken')
+
+
+def coins_file(g):
+    path = os.path.join(g.save, 'slot1.progress')
+    if not os.path.exists(path): K.write_progress(g.save, [])
+    return path
+
+
+def busy_while_playing():
+    """Another program holds both files for ten seconds, while Mario takes coins and opens a cannon."""
+    g = X.game('busy_playing', 0, X.SKIP_CANNON)
+    try:
+        K.go(g, 1, *WF)
+        with locked(coins_file(g)), locked(stars_file(g.save)):
+            take_a_coin(g); take_a_coin(g); coins = K.count(g)
+            open_cannon(g)
+            for _ in range(20):
+                before = g.r('gGlobalTimer', 'I'); time.sleep(0.5)
+                P.expect(g.p.poll() is None and g.r('gGlobalTimer', 'I') - before > 10, 'the game closed or stopped')
+        P.expect(coins >= 2, f'{coins} coins')
+        g.wait(lambda: cannon_byte(g.save), 8, 'the cannon to be saved')
+        g.wait(lambda: sum(r[3] for r in K.read_progress(g.save)) >= coins, 8, 'the coins to be saved')
+    finally: g.close()
+    return 'the game keeps running while its files are busy, and saves everything afterwards'
+
+
+def box_of(g):
+    found = []
+    @C.WINFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
+    def look(h, _):
+        pid, name = C.c_ulong(), C.create_unicode_buffer(20)
+        drive.u32.GetWindowThreadProcessId(C.c_void_p(h), C.byref(pid)); drive.u32.GetClassNameW(C.c_void_p(h), name, 20)
+        if pid.value == g.p.pid and name.value == '#32770': found.append(h)
+        return True
+    drive.u32.EnumWindows(look, 0)
+    return found
+
+
+def busy_when_closing():
+    """A coin taken just before closing, with its file busy for a moment, and for longer."""
+    for long in (False, True):
+        g = X.game(f'busy_closing_{long}', 0, 0)
+        try:
+            K.go(g, 1, *WF)
+            with locked(coins_file(g)):
+                take_a_coin(g); coins = K.count(g)
+                drive.u32.PostMessageW(C.c_void_p(g.wnd), 0x10, 0, 0)
+                if long:
+                    end = time.time() + 8
+                    while not box_of(g):
+                        P.expect(g.p.poll() is None and time.time() < end, 'the game closed without saving or saying so')
+                        time.sleep(0.05)
+                else: time.sleep(0.5)
+            if long: drive.u32.PostMessageW(C.c_void_p(box_of(g)[0]), 0x111, 4, 0)  # Retry
+            P.expect(g.p.wait(8) == 0, f'exit {g.p.returncode}')
+            saved = sum(r[3] for r in K.read_progress(g.save))
+            P.expect(saved == coins > 0, f'{saved} of {coins} coins saved')
+        finally: g.close()
+    return 'closing waits for a busy file, then asks, and the last coin is saved'
+
+
 def watch_demos(name, x, demos):
     """Lets the title screen's demos take coins and stars. Returns what they took."""
     g = drive.Game(R.folder(name), size=(320, 180), args=['--slot', '1', '--new', R.CODE], pos=(x, 60))
@@ -156,7 +222,29 @@ def demos_save_nothing():
     return f'seven demos took {len(took)} coins and stars, and nothing was saved'
 
 
-TESTS = [locked_at_the_start, coins_locked_at_the_start, damaged_files, cannon_is_saved, saves_again, demos_save_nothing]
+def closed_in_a_demo():
+    """A star that couldn't be saved yet, when the game is closed while the title screen plays a demo."""
+    g = drive.Game(R.folder('closed_in_a_demo'), size=(320, 180), args=['--slot', '1', '--new', R.CODE], pos=(450, 260))
+    try:
+        g.wait(lambda: g.r('D_U_801A7C34', 'h') == 0, 30, 'the title screen')
+        time.sleep(4)
+        g.w('gDemoCountdown', 'H', 790)
+        g.wait(lambda: g.r('gCurrDemoInput', 'Q'), 25, 'a demo')
+        time.sleep(1.5)
+        g.w('gSaveBuffer', 'B', 1 << 5, off=12 + 1)  # a star in course 2, as after a save that failed
+        g.w('sFileToRetry', 'i', 1)
+        P.expect(g.r('gCurrDemoInput', 'Q'), 'the demo is over already')
+        drive.u32.PostMessageW(C.c_void_p(g.wnd), 0x10, 0, 0)
+        end = time.time() + 8
+        while g.p.poll() is None:
+            P.expect(not box_of(g) and time.time() < end, "the star can't be saved")
+            time.sleep(0.05)
+        with open(stars_file(g.save), 'rb') as f: P.expect(f.read()[12 + 1] == 1 << 5, 'the star is not in the file')
+    finally: g.close()
+    return 'a star still waiting to be saved is saved when the game closes during a demo'
+
+
+TESTS = [locked_at_the_start, coins_locked_at_the_start, damaged_files, cannon_is_saved, saves_again, busy_while_playing, busy_when_closing, demos_save_nothing, closed_in_a_demo]
 if __name__ == '__main__':
     os.makedirs(R.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

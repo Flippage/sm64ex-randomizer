@@ -228,9 +228,9 @@ def green_demon():
         P.pic(g, 'demon')
         g.wait(lambda: g.mario('health', 'h') <= 0xFF, 40, 'the demon to catch Mario')
         P.expect(g.mario('numLives', 'b') <= lives, 'the demon gave a life')
-        P.press_until(g, lambda: g.level() != WF, 20, 'Mario to lose his life')
+        P.press_until(g, lambda: g.level() != WF, 20, 'Mario to leave the level')
     finally: g.close()
-    return 'it appears once Mario moves, chases him and takes a life'
+    return 'it appears once Mario moves, chases him and kills him'
 
 
 if __name__ == '__main__':

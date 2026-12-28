@@ -243,6 +243,24 @@ static void busy_is_not_damaged(void) {
     CHECK(rando_progress_load(1)); /* nothing there is fine */
 }
 
+/* A busy file can't be replaced, but it's still good. If the next save goes wrong too, it must be the backup. */
+static void busy_file_becomes_the_backup(void) {
+    clean();
+    for (int i = 1; i <= 3; i++) {
+        coin(i, 0, 1, 1);
+        save();
+    }
+    HANDLE f = lock("progress");
+    coin(4, 0, 1, 1);
+    save();
+    CloseHandle(f);
+    sWritesToFail = 1;
+    save();
+    CHECK_EQ(sWritesToFail, 0);
+    rando_progress_load(1); /* as if the PC stopped here */
+    CHECK_EQ(rando_coin_total(1), 3);
+}
+
 static void leftover_temp_ignored(void) {
     two_saves();
     write_file(1, "progress.tmp", "half a file", 11);
@@ -317,6 +335,7 @@ int main(int argc, char **argv) {
     damaged_uses_backup();
     missing_uses_backup();
     busy_is_not_damaged();
+    busy_file_becomes_the_backup();
     leftover_temp_ignored();
     other_seed_left_alone();
     clears_one_slot();

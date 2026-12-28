@@ -7,7 +7,7 @@ Usage: python tests/rando/play_moves.py <folder for pictures and saves> [test na
 import math, os, random, struct, sys, time
 import drive, play_basics as P, play_keep as K, play_run as R
 
-OFF, ON = f'SMR1-{K.SEED}-74606-2', f'SMR1-{K.SEED}-74606-3'
+OFF, ON = f'SMR1-{K.SEED}-{K.USUAL_STARTS}-2', f'SMR1-{K.SEED}-{K.USUAL_STARTS}-3'
 A, B, Z, START, RT = 0x8000, 0x4000, 0x2000, 0x1000, 0x0010
 BEFORE = None
 

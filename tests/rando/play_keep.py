@@ -6,11 +6,14 @@ import collections, os, struct, sys, time, zlib
 import drive, play_basics as P, play_modes as M, play_run as R
 
 SEED = 12345
-KEEP, RESET = f'SMR1-{SEED}-74606-2', f'SMR1-{SEED}-74606-0'
+# The Default options. Without random starting spots, tests know what's around Mario when he comes in.
+RANDOM_STARTS, USUAL_STARTS = 74606, 74574
+KEEP, RESET = f'SMR1-{SEED}-{USUAL_STARTS}-2', f'SMR1-{SEED}-{USUAL_STARTS}-0'
 BOB, COURSE, GROUNDS = 9, 1, 16
 WDW, WDW_COURSE = 11, 11
 WF, WF_COURSE = 24, 2  # Bob-omb Battlefield has no blue coins
 IDLE = 0x0C400201
+CASTLE = 6
 Coin = collections.namedtuple('Coin', 'source pos value spent at slot')
 
 
@@ -111,21 +114,39 @@ def collect_some(g):
     grab(g, next(iter(look('bhvHiddenBlueCoin').values())).at)
     saved = read_progress(g.save)
     P.expect(count(g) == sum(r[3] for r in saved) >= 10 + 5 + 4, f'{count(g)} coins')
-    return [seen[r[:2]] for r in saved]
+    return [seen[r[:2]] for r in saved if r[:2] in seen]  # not one that Mario started on
+
+
+def saved_coins(g, value=None):
+    """What everything taken in this level so far is worth, or how many of one value. Mario may start on top of a coin."""
+    here = g.r('gCurrCourseNum', 'h')
+    got = [r[3] for r in read_progress(g.save) if r[2] == here and not r[4] & 2]
+    return sum(got) if value is None else got.count(value)
 
 
 def check_kept(g, taken):
-    total = sum(c.value for c in taken)
+    total, m = saved_coins(g), g.mario('pos', '3f')
+    P.expect({(c.source, c.slot) for c in taken} <= {r[:2] for r in read_progress(g.save)}, 'a coin is missing from the file')
     P.expect(count(g) == total and g.r('gHudDisplay', 'h', 2) == total, f"{count(g)} coins, {g.r('gHudDisplay', 'h', 2)} on screen, not {total}")
-    P.expect(g.r('gRedCoinsCollected', 'b') == 2, f"{g.r('gRedCoinsCollected', 'b')} red coins")
+    P.expect(g.r('gRedCoinsCollected', 'b') == saved_coins(g, 2) >= 2, f"{g.r('gRedCoinsCollected', 'b')} red coins")
+    # He may start on a grey one, which then vanishes until the next visit.
+    taken = [c for c in taken if max(abs(p - q) for p, q in zip(c.pos, m)) > 200]
+    P.expect(len(taken) >= 8, f'Mario started on too many coins, at {m}')
     seen = {}
     for c in taken:
-        if g.r('gDialogID', 'h') != -1: P.read_messages(g)
-        if c.value == 1: g.place(c.pos[0], c.pos[1] + 200, c.pos[2]); time.sleep(0.3)
-        for bhv in ('bhvYellowCoin', 'bhvRedCoin', 'bhvHiddenBlueCoin'): seen.update(coins(g, bhv))
+        start = time.time()
+        while (c.source, c.slot) not in seen and time.time() < start + 8:
+            if g.r('gDialogID', 'h') != -1: P.read_messages(g)
+            # Rows of coins only appear near Mario. He stays high above, as a grey coin vanishes when he touches it.
+            # One isn't there if a platform was just passing over its place, so now and then he goes away and comes back.
+            away = 4000 if (time.time() - start) % 0.7 > 0.5 else 0
+            if c.value == 1: settle(g); g.place(c.pos[0] - away, c.pos[1] + 700, c.pos[2])
+            time.sleep(0.05)
+            for bhv in ('bhvYellowCoin', 'bhvRedCoin', 'bhvHiddenBlueCoin'): seen.update({(o.source, o.slot): o for o in coins(g, bhv).values()})
     for c in taken:
-        now = seen.get((c.source, c.pos))
-        P.expect(now is not None, f'{c} is not where it was')
+        now = seen.get((c.source, c.slot))
+        # Not its height, as a platform may be passing under it
+        P.expect(now is not None and now.pos[::2] == c.pos[::2], f'{c} is not where it was, but {now}, and Mario started at {m}')
         P.expect(now.spent, f'{c} came back')
     settle(g)
 
@@ -148,18 +169,19 @@ def survives():
         for _ in range(30):
             if g.mario('health', 'h') > 0x300: break
             g.place(x, y - 20, z); time.sleep(0.07)
-        P.expect(g.mario('health', 'h') > 0x300 and count(g) == sum(c.value for c in taken), f"health {g.mario('health', 'h'):#x}, {count(g)} coins")
+        P.expect(g.mario('health', 'h') > 0x300 and count(g) == saved_coins(g), f"health {g.mario('health', 'h'):#x}, {count(g)} coins")
         settle(g)
         fresh = [c for c in coins(g, 'bhvRedCoin').values() if not c.spent][0]
+        reds = g.r('gRedCoinsCollected', 'b')
         grab(g, fresh.at)
-        P.expect(g.r('gRedCoinsCollected', 'b') == 3, 'the third red coin was not the third')
+        P.expect(g.r('gRedCoinsCollected', 'b') == reds + 1 == saved_coins(g, 2), 'the red coin was not counted')
         taken.append(fresh)
         g.p.kill()  # as from Task Manager
         g.p.wait(5)
         g.out.close()
         g = start('survives', 0, None, fresh=False)
         go(g, 2, WF, WF_COURSE)
-        P.expect(count(g) == sum(c.value for c in taken) and g.r('gRedCoinsCollected', 'b') == 3, f'{count(g)} coins after the game was ended')
+        P.expect(count(g) == saved_coins(g) and g.r('gRedCoinsCollected', 'b') == saved_coins(g, 2) >= 3, f'{count(g)} coins after the game was ended')
         g.place(x, y - 20, z + 300, -0x8000); time.sleep(0.4); P.pic(g, '2_after_kill')
         P.expect(any(c.source == fresh.source and c.spent for c in coins(g, 'bhvRedCoin').values()), 'the last coin before the end came back')
     finally: g.close()
@@ -175,15 +197,21 @@ def leaving():
         gone(g)
         go(g, 1, WF, WF_COURSE)
         check_kept(g, taken)
-        # Run out of lives.
+        # Dying costs no life, and there is no game over, as in Spicy Mycena 64.
         g.set_mario('numLives', 'b', 0)
-        g.set_mario('health', 'h', 0)
-        P.press_until(g, lambda: g.level() == GROUNDS and g.mario('action', 'I') == IDLE, 60, 'a new start after the game over', 'start')
-        time.sleep(1)
+        die(g)
+        P.press_until(g, lambda: g.mario('action', 'I') == IDLE, 20, 'Mario to land in the castle')
+        P.expect(g.level() == CASTLE and g.mario('numLives', 'b') == 0, f"level {g.level()}, {g.mario('numLives', 'b')} lives")
+        go(g, 1, WF, WF_COURSE)
+        check_kept(g, taken)
+        g.set_mario('pos', '3f', 7000, -2000, 7000)  # out of the level
+        gone(g)
+        P.press_until(g, lambda: g.mario('action', 'I') == IDLE, 20, 'Mario to land outside')
+        P.expect(g.level() == CASTLE and g.mario('numLives', 'b') == 0, f"after a fall: level {g.level()}, {g.mario('numLives', 'b')} lives")
         go(g, 1, WF, WF_COURSE)
         check_kept(g, taken)
     finally: g.close()
-    return 'coins stay collected after Exit course and a game over'
+    return 'coins stay collected after Exit course, dying with no lives left and falling out'
 
 
 def star_of(g, bhv, number):

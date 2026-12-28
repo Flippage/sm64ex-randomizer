@@ -14,6 +14,8 @@ A few things differ for each player and each time, as in the original randomizer
 star lands when a boss or something like it releases it, how enemies move, and the size Tiny-Huge Island has when you
 enter it with shuffled entrances. The rest is in the same place for both of you.
 
+Lives are unlimited: dying never ends the game, so there is no counter for them.
+
 Extras are part of a run, and are chosen when you start it:
 
 | Extra | What it does |

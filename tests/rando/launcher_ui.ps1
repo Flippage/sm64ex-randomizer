@@ -31,7 +31,11 @@ $script:bad = 0
 function Is($got, $want, $what) { if ("$got" -ceq "$want") { "ok   $what" } else { $script:bad++; "FAIL $what`: got <$got>, not <$want>" } }
 function Open-Launcher { $script:p = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru
   for ($i = 0; $i -lt 100; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break } }
-  $script:h = $p.MainWindowHandle; $script:w = $A::FromHandle($h); Start-Sleep -Milliseconds 500 }
+  # The window can be there before what's in it
+  $seed = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, 'Seed')
+  for ($i = 0; $i -lt 50; $i++) { $p.Refresh(); $script:h = $p.MainWindowHandle; $script:w = $A::FromHandle($h)
+    if ($w.FindFirst($T::Descendants, $seed)) { Start-Sleep -Milliseconds 500; return }; Start-Sleep -Milliseconds 100 }
+  throw 'The launcher stayed empty.' }
 function Get-Item2($name, $type) { $c = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $name)
   if ($type) { $c = New-Object System.Windows.Automation.AndCondition($c, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::$type))) }
   $w.FindFirst($T::Descendants, $c) }

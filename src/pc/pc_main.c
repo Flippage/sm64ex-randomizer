@@ -154,8 +154,7 @@ void audio_shutdown(void) {
 }
 
 void game_deinit(void) {
-    rando_progress_finish();
-    save_file_retry(TRUE);
+    rando_save_before_closing();
 #ifdef DISCORDRPC
     discord_shutdown();
 #endif

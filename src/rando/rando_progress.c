@@ -179,7 +179,7 @@ static struct {
     char path[RANDO_PATH_LENGTH];
     wchar_t main[RANDO_PATH_LENGTH], aside[RANDO_PATH_LENGTH];
     size_t body;
-    bool ok;
+    bool moved, ok;
     typeof(sFile) file;
 } sJob;
 static HANDLE sWake, sDone; /* events */
@@ -190,7 +190,7 @@ static void write_job(void) {
     u32 crc = crc32_of(data, sJob.body);
     memcpy(data + sJob.body, &crc, sizeof(crc)); /* after the last record */
     /* If the PC stops after this, loading finds the backup. */
-    MoveFileExW(sJob.main, sJob.aside, MOVEFILE_REPLACE_EXISTING);
+    sJob.moved = MoveFileExW(sJob.main, sJob.aside, MOVEFILE_REPLACE_EXISTING);
     sJob.ok = rando_write_atomic(sJob.path, data, sJob.body + sizeof(crc));
 }
 
@@ -215,7 +215,8 @@ static bool have_thread(void) {
 }
 
 static void settled(void) {
-    sMainIsGood = sJob.ok;
+    /* A busy file stays where it is, as good as before. */
+    sMainIsGood = sJob.ok || (sMainIsGood && !sJob.moved);
     if (sJob.ok) return;
     fprintf(stderr, "Couldn't save %s\n", sJob.path);
     sChanged = true;
@@ -256,13 +257,14 @@ void rando_progress_flush(void) {
     }
 }
 
-void rando_progress_finish(void) {
+bool rando_progress_finish(void) {
     settle(INFINITE);
-    for (int i = 0; i < 3 && sChanged; i++) {
+    if (sChanged) {
         sWaitSteps = 0;
         rando_progress_flush();
         settle(INFINITE);
     }
+    return !sChanged;
 }
 
 bool rando_progress_clear(int slot) {
