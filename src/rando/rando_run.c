@@ -8,12 +8,10 @@
 
 #define PATH_LENGTH RANDO_PATH_LENGTH
 #define FILE_LENGTH 4096
-#define MAX_LEVELS 64
 
 struct RandoRun gRandoRun;
 
 static char sFolder[PATH_LENGTH - 20];
-static u32 sVisits[MAX_LEVELS];
 
 bool rando_wide_path(const char *path, wchar_t out[PATH_LENGTH]) {
     return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, PATH_LENGTH) != 0;
@@ -52,17 +50,9 @@ static bool write_run(void) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     const struct RandoLooks *l = &gRandoRun.looks;
     int n = snprintf(text, sizeof(text),
-                     "layout=1\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\nvisits=",
+                     "layout=1\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n",
                      (unsigned) gRandoRun.seed, (unsigned) rando_settings_pack(&gRandoRun.settings),
                      (unsigned) gRandoRun.extras, l->mario, l->music, l->sky, l->coins, l->stars);
-    const char *comma = "";
-    for (int i = 0; i < MAX_LEVELS; i++) {
-        if (sVisits[i] != 0) {
-            n += snprintf(text + n, sizeof(text) - n, "%s%d:%u", comma, i, (unsigned) sVisits[i]);
-            comma = ",";
-        }
-    }
-    n += snprintf(text + n, sizeof(text) - n, "\n");
     rando_slot_path(gRandoRun.slot, "run", path);
     return rando_write_atomic(path, text, n);
 }
@@ -98,22 +88,6 @@ bool rando_looks_parse(const char *text, struct RandoLooks *out) {
     return true;
 }
 
-static bool parse_visits(const char *text, u32 visits[MAX_LEVELS]) {
-    u32 level;
-    while (!at_end(text)) {
-        if (!read_number(&text, MAX_LEVELS - 1, &level) || *text++ != ':'
-            || !read_number(&text, 0xFFFFFFFE, &visits[level])) {
-            return false;
-        }
-        if (*text == ',') {
-            text++;
-        } else if (!at_end(text)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /* The text after "name=" at the start of a line, or NULL. */
 static const char *find_line(const char *text, const char *name) {
     size_t length = strlen(name);
@@ -132,7 +106,7 @@ static bool find_number(const char *text, const char *name, u32 max, u32 *out) {
     return value != NULL && read_number(&value, max, out) && at_end(value);
 }
 
-static enum RandoRunFile read_run(int slot, struct RandoRun *run, u32 visits[MAX_LEVELS]) {
+static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     wchar_t wide[PATH_LENGTH];
     rando_slot_path(slot, "run", path);
@@ -151,17 +125,15 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run, u32 visits[MAX
     text[n] = '\0';
 
     u32 layout, settings;
-    const char *looks = find_line(text, "looks"), *visitText = find_line(text, "visits");
+    const char *looks = find_line(text, "looks");
     memset(run, 0, sizeof(*run));
-    memset(visits, 0, sizeof(u32) * MAX_LEVELS);
     run->slot = slot;
     if (!find_number(text, "layout", 1, &layout) || layout != 1
         || !find_number(text, "seed", RANDO_SEED_MAX, &run->seed)
         || !find_number(text, "settings", 0xFFFFFFFF, &settings)
         || !rando_settings_unpack(settings, &run->settings)
         || !find_number(text, "extras", RANDO_EXTRAS_MAX, &run->extras)
-        || looks == NULL || !rando_looks_parse(looks, &run->looks)
-        || visitText == NULL || !parse_visits(visitText, visits)) {
+        || looks == NULL || !rando_looks_parse(looks, &run->looks)) {
         return RANDO_RUN_UNREADABLE;
     }
     return RANDO_RUN_READY;
@@ -169,38 +141,19 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run, u32 visits[MAX
 
 enum RandoRunFile rando_run_check(int slot) {
     struct RandoRun run;
-    u32 visits[MAX_LEVELS];
-    return read_run(slot, &run, visits);
+    return read_run(slot, &run);
 }
 
 bool rando_run_start(const struct RandoRun *run) {
     gRandoRun = *run;
-    memset(sVisits, 0, sizeof(sVisits));
     return write_run();
 }
 
 bool rando_run_continue(int slot) {
     struct RandoRun run;
-    u32 visits[MAX_LEVELS];
-    if (read_run(slot, &run, visits) != RANDO_RUN_READY) {
+    if (read_run(slot, &run) != RANDO_RUN_READY) {
         return false;
     }
     gRandoRun = run;
-    memcpy(sVisits, visits, sizeof(sVisits));
     return true;
-}
-
-u32 rando_run_visits(u32 level) {
-    return level < MAX_LEVELS ? sVisits[level] : 0;
-}
-
-u32 rando_run_count_visit(u32 level) {
-    if (level >= MAX_LEVELS) {
-        return 1;
-    }
-    sVisits[level]++;
-    if (!write_run()) {
-        fprintf(stderr, "Couldn't save slot%d.run\n", gRandoRun.slot);
-    }
-    return sVisits[level];
 }

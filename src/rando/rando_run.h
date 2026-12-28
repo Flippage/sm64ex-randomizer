@@ -30,9 +30,6 @@ enum RandoRunFile rando_run_check(int slot);
 bool rando_run_start(const struct RandoRun *run);
 /* Makes the slot's file the current run. When it returns false nothing has changed. */
 bool rando_run_continue(int slot);
-/* Counts one more visit to a level, saves it, and returns the count: 1 for the first. */
-u32 rando_run_count_visit(u32 level);
-u32 rando_run_visits(u32 level);
 bool rando_looks_parse(const char *text, struct RandoLooks *out);
 
 #define RANDO_PATH_LENGTH 1100

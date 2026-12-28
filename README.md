@@ -10,6 +10,9 @@ Open `SM64 Randomizer.exe`, pick a file, seed and options, and press Start. The 
 **Same seed as a friend:** send them the code under the seed (like `SMR1-12345-74606-3`). It holds the seed, the
 options and the extras. Colors, music and sky aren't in it, so each of you can choose your own.
 
+Two things differ for each player and each time, as in the original randomizer: where Mario starts in a level, and where
+a star lands when a boss or something like it releases it. Everything else is in the same place for both of you.
+
 Extras are part of a run, and are chosen when you start it:
 
 | Extra | What it does |

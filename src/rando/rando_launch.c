@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "rando_launch.h"
+#include "rando_place.h"
 #include "rando_progress.h"
 #include "rando_run.h"
 #include "rando_warps.h"
@@ -33,10 +34,10 @@ void rando_refuse(const char *fmt, ...) {
     exit(2);
 }
 
-static u32 random_seed(void) {
+static u32 any_number(void) {
     unsigned int value = 0;
     rand_s(&value);
-    return value % (RANDO_SEED_MAX + 1);
+    return value;
 }
 
 static void read_code(const char *code) {
@@ -76,7 +77,7 @@ void rando_launch_prepare(const char *saveFolder) {
                     rando_refuse("There's no run in slot %d to continue.", slot);
                 }
                 sIsNew = sKeepOldStars = true;
-                sNewRun.seed = random_seed();
+                sNewRun.seed = any_number() % (RANDO_SEED_MAX + 1);
                 sNewRun.settings = gRandoPresets[RANDO_PRESET_DEFAULT].settings;
                 sNewRun.looks = gRandoPresets[RANDO_PRESET_DEFAULT].looks;
                 sNewRun.extras = RANDO_EXTRAS_MAX;
@@ -123,4 +124,5 @@ void rando_launch_begin(void) {
     }
     rando_warps_init(gRandoRun.seed, &gRandoRun.settings);
     rando_looks_apply();
+    rando_loose_init(any_number());
 }

@@ -19,10 +19,6 @@ extern bool gIgnoreCollisionDistance;
 
 /* Call when an area loads, before its objects. */
 void rando_place_new_area(void);
-/* Call in an area's first step, once all its platforms are there, and again when the step is over.
-   Stars that appear later are placed by how things were then. */
-void rando_place_keep_platforms(void);
-void rando_place_area_ready(void);
 /* Keeps later objects away from a spot. */
 void create_dynamic_avoidance_point(Vec3f pos, f32 radius, f32 height, f32 downOffset);
 /* Finds a free spot minHeight to maxHeight above a floor. Returns the number of tries,
@@ -31,8 +27,12 @@ u32 get_safe_position(struct Object *obj, Vec3s pos, f32 minHeight, f32 maxHeigh
                       u8 floorSafety, u32 flags);
 /* Only uniform for floats. [min, max) */
 f32 get_val_in_range_uniform(f32 min, f32 max, tinymt32_t *random);
-/* Where a star that something releases ends up. Changes its home. The id is the releaser's. */
-void rando_place_star(struct Object *star, u32 id);
+/* Numbers that differ for everyone, whatever the run's seed. Start them from something random; only the layout
+   check starts them from a known number. */
+void rando_loose_init(u32 seed);
+u32 rando_loose_number(void);
+/* Where a star that something releases ends up, which differs each time. Changes its home. */
+void rando_place_star(struct Object *star);
 /* Where Mario comes into a level, which differs each time. */
 void rando_place_start(struct Object *warp, Vec3s pos);
 /* The RANDOMIZE_OBJ(flags) behavior command. */

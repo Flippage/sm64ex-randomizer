@@ -24,6 +24,7 @@
 #include "surface_load.h"
 #include "level_table.h"
 #include "rando/rando_rng.h"
+#include "rando/rando_place.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
 #include "rando/rando_colors.h"
@@ -482,10 +483,9 @@ static u8 shuffled_level(u8 destLevel) {
     return destLevel;
 }
 
-// Tiny-Huge Island can be entered at either size. This is chosen like the starting spot in a level,
-// so it can change with each visit but is the same for everyone with the seed.
+// Tiny-Huge Island can be entered at either size. Like the starting spot in a level, this doesn't follow the seed.
 static u8 tiny_huge_island_area(void) {
-    return rando_hash(rando_hash(gRandoRun.seed, LEVEL_THI), rando_run_visits(LEVEL_THI)) % 2 + 1;
+    return rando_loose_number() % 2 + 1;
 }
 
 static void level_cmd_create_warp_node(void) {

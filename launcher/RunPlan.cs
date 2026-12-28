@@ -35,7 +35,7 @@ public sealed class Option {
         Setting("Difficulty", "Objects", 9, "Difficulty", "Harder puts things higher up, on steeper slopes and closer to danger, and turns more coins into moneybags.", "Easy", "Normal", "Hard"),
         Setting("StarSpawns", "Objects", 8, "Stars that appear later", "Random: stars from bosses, boxes and secrets appear somewhere new.", "Original", "Random"),
         Setting("Doors", "Levels", 6, "Star doors", "How many stars the castle's doors ask for.", "Original", "Random", "No stars"),
-        Setting("Spawn", "Levels", 5, "Starting spot in levels", "Where Mario lands when he enters a level.", "Original", "Random"),
+        Setting("Spawn", "Levels", 5, "Starting spot in levels", "Random: Mario starts somewhere new each time, even with the same seed.", "Original", "Random"),
         Setting("Door", "Levels", 1, "Final door", "Stars needed to reach the last Bowser.",
                 "0 stars", "10 stars", "20 stars", "30 stars", "40 stars", "50 stars", "60 stars", "70 stars", "80 stars",
                 "90 stars", "100 stars", "110 stars", "119 stars"),

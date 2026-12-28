@@ -6,7 +6,7 @@ Usage: python tests/rando/check_layouts.py [--seeds 20] [--first 0] [--settings 
 Every seed is worked out twice, by separate launches that visit the levels in opposite orders. In the second one
 everything has been collected before, which must not move anything.
 """
-import argparse, collections, concurrent.futures as F, os, re, subprocess, sys, tempfile
+import argparse, collections, concurrent.futures as F, os, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 EXE = os.environ.get('RANDO_EXE') or os.path.join(ROOT, 'build', 'us_pc', 'sm64.us.f3dex2e.exe')
@@ -52,9 +52,6 @@ def dump(folder, name, code, first, last, levels, *more):
         raise AssertionError(f'{name}: the game stopped early (exit {run.returncode}): {run.stdout[-400:]!r}')
     if b'without a number' in run.stdout:
         raise AssertionError(f'{name}: {run.stdout[-400:]!r}')
-    moved = re.findall(rb'star moved: [^\r\n]*', run.stdout)
-    if moved:
-        raise AssertionError(f'{name}: {len(moved)} released stars depend on where Mario is, such as {moved[:3]}')
     return lines[:-2]
 
 

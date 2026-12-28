@@ -114,7 +114,7 @@ try {
   Push-Button 'Start new run'
   $g = Wait-Game $true; Start-Sleep 5
   Is ([Win]::IsIconic($h)) 'True' 'the launcher steps aside'
-  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'the game started that run'
+  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'the game started that run'
   Is (Get-Item2 'Continue' Button).Current.IsEnabled '' 'nothing to continue meanwhile'
   $running = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $running.SetWindowVisualState('Normal'); Start-Sleep 1
   Is (Red 'Start new run') 'False' 'Start is not red while the game runs'
@@ -130,7 +130,7 @@ try {
   if (Get-Item2 'Cancel' Button) { Push-Button 'Cancel' }
   Push-Button 'Continue'
   $g = Wait-Game $true; Start-Sleep 5
-  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'Continue keeps the run as it was'
+  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'Continue keeps the run as it was'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   # A new run on a used file asks first. Cancel is the default.
   Push-Button 'New run'

@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     struct RandoRun run = sample(1, 54321);
     CHECK(rando_run_start(&run));
     CHECK_EQ(gRandoRun.seed, 54321);
-    CHECK_STR(read_slot(1), "layout=1\nseed=54321\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\nvisits=\n");
+    CHECK_STR(read_slot(1), "layout=1\nseed=54321\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\n");
     memset(&gRandoRun, 0, sizeof(gRandoRun));
     CHECK_EQ(rando_run_check(1), RANDO_RUN_READY);
     CHECK_EQ(gRandoRun.slot, 0); /* checking doesn't load */
@@ -88,18 +88,6 @@ int main(int argc, char **argv) {
     CHECK_EQ(rando_settings_pack(&gRandoRun.settings), 222580);
     CHECK_EQ(gRandoRun.extras, 1);
     CHECK_EQ(memcmp(&gRandoRun.looks, &run.looks, sizeof(run.looks)), 0);
-
-    /* visits are remembered, and a new run forgets them */
-    CHECK_EQ(rando_run_count_visit(9), 1);
-    CHECK_EQ(rando_run_count_visit(9), 2);
-    CHECK_EQ(rando_run_visits(9), 2);
-    CHECK_EQ(rando_run_visits(10), 0);
-    CHECK_EQ(rando_run_count_visit(24), 1);
-    CHECK(rando_run_continue(1));
-    CHECK_EQ(rando_run_count_visit(9), 3);
-    CHECK_EQ(rando_run_count_visit(24), 2);
-    CHECK(rando_run_start(&run));
-    CHECK_EQ(rando_run_count_visit(9), 1);
 
     /* starting slot 2 leaves the others alone */
     for (int i = 3; i <= 4; i++) {
@@ -122,13 +110,11 @@ int main(int argc, char **argv) {
     refuses("bad extras", "layout=1\nseed=5\nsettings=74606\nextras=128\nlooks=0,0,0,0,0\nvisits=\n");
     refuses("bad looks", "layout=1\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,7\nvisits=\n");
     refuses("a cut off end", "layout=1\nseed=5\nsettings=74606\nextras=3\n");
-    refuses("bad visits", "layout=1\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=900:1\n");
 
-    /* Windows line endings, from someone's text editor */
+    /* Windows line endings, from someone's text editor, and the visits that older versions counted */
     write_slot(3, "layout=1\r\nseed=5\r\nsettings=74606\r\nextras=3\r\nlooks=0,0,0,0,0\r\nvisits=9:4\r\n");
     CHECK(rando_run_continue(3));
     CHECK_EQ(gRandoRun.seed, 5);
-    CHECK_EQ(rando_run_count_visit(9), 5);
 
     struct RandoLooks looks;
     CHECK(rando_looks_parse("2,2,1,1,3", &looks));

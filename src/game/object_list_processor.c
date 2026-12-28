@@ -642,7 +642,6 @@ static u16 unused_get_elapsed_time(u64 *cycleCounts, s32 index) {
  */
 void update_objects(UNUSED s32 unused) {
     s64 cycleCounts[30];
-    bool isFirstStep;
 
     cycleCounts[0] = get_current_clock();
 
@@ -664,12 +663,8 @@ void update_objects(UNUSED s32 unused) {
 
     // Update spawners and objects with surfaces
     cycleCounts[2] = get_clock_difference(cycleCounts[0]);
-    isFirstStep = gIgnoreCollisionDistance;
     update_terrain_objects();
     gIgnoreCollisionDistance = false;
-    if (isFirstStep) {
-        rando_place_keep_platforms();
-    }
 
     // If Mario was touching a moving platform at the end of last frame, apply
     // displacement now
@@ -684,9 +679,6 @@ void update_objects(UNUSED s32 unused) {
     // Update all other objects that haven't been updated yet
     cycleCounts[4] = get_clock_difference(cycleCounts[0]);
     update_non_terrain_objects();
-    if (isFirstStep) {
-        rando_place_area_ready();
-    }
 
     // Unload any objects that have been deactivated
     cycleCounts[5] = get_clock_difference(cycleCounts[0]);

@@ -129,7 +129,6 @@ def watch_demos(name, x, demos):
         time.sleep(2)
         P.expect((g.saved(), open(stars_file(g.save), 'rb').read()) == before, f'stars: {before[0]} became {g.saved()}')
         P.expect(not K.read_progress(g.save), f'{len(K.read_progress(g.save))} coins saved')
-        P.expect(R.run(g.save, 1)['visits'] == '', f"visits {R.run(g.save, 1)['visits']}")
     finally: g.close()
     return took
 

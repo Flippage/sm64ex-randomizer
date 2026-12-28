@@ -65,14 +65,15 @@ set. Looks (colors, music, skies) are personal, so they aren't in the code.
 - `<extras>` adds 1 for Extended Moveset and 2 for Keep progress.
 
 **What the code guarantees:** two PCs running this version get the same
-entrances, star doors, objects, coins, enemies and stars.
+entrances, star doors, objects, coins, enemies and stars, except for the spots in
+the table below that differ for each player.
 
 **Problems a straight port would have:**
 
 | Found in the randomizer | What we do |
 |---|---|
 | Each object's position comes from the seed plus its memory address. On PC those can change every launch. | Give each object a permanent number from its level, area and place in the level's list. |
-| Your starting spot in a level, and stars released by bosses and similar, ignore the seed. | Base both on the seed. Your starting spot still changes each visit, but your third visit matches your friend's third visit. |
+| Your starting spot in a level, the size Tiny-Huge Island is entered at, and where stars released by bosses and similar land ignore the seed. | Keep it that way (changed 2026-12-29): in 1.1.2 every player gets their own, each time. They come from a separate random generator, which also drives enemies' random moves and effects, so nothing seeded shifts. |
 | Different processor settings can round numbers differently. | Every build uses the same fixed 64-bit settings. |
 | Objects avoid each other, so removing a collected one could move others. | Collected things stay in the level, greyed out, so nothing shifts. |
 

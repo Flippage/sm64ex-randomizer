@@ -1,9 +1,9 @@
-"""Plays with levels: starting spots that change, room for big levels, and small repairs in some of them.
+"""Plays with levels: spots that differ for everyone, room for big levels, and small repairs in some of them.
 
 Usage: python tests/rando/play_levels.py <folder for pictures and saves> [test names]
 """
-import os, sys, time
-import play_basics as P, play_extras as X, play_keep as K, play_run as R
+import concurrent.futures as F, os, sys, time
+import play_basics as P, play_extras as X, play_keep as K
 
 WF, HMC, BBH, THI, TTC, RR, COTMC = (24, 2), (7, 6), (4, 5), (13, 13), (14, 14), (15, 15), 28
 PLACED = ('bhvYellowCoin', 'bhvRedCoin', 'bhvStar', 'bhvExclamationBox', 'bhvMessagePanel', 'bhvBlueCoinSwitch')
@@ -13,28 +13,88 @@ def landing(g):
     return tuple(round(v) for v in g.mario('pos', '3f'))[::2]
 
 
-def visits(g): return R.run(g.save, 1)['visits']
+def things(g):
+    """Where the seed put things."""
+    return {(b, g.obj(o, 'randoId', 'I')): tuple(round(v) for v in g.obj(o, 'oPosX', '3f'))[::2]
+            for b in PLACED for o in g.objects(b) if g.obj(o, 'randoId', 'I')}
 
 
-def starts_change():
-    def spots(n):
-        g = K.start(f'starts{n}', n)
-        try:
-            P.expect(visits(g) == '', f'the castle counts as {visits(g)}')
-            found = []
-            for _ in range(3):
-                P.enter_act(g, *WF, 1); found.append(landing(g)); K.die(g)
-            P.expect(visits(g) == '24:3', f'visits: {visits(g)}')
-            if n == 0:
-                P.enter_act(g, *THI, 1); time.sleep(1); g.change_area(2)
-                P.expect(visits(g) == '13:1,24:3', f'going to another part of the level: {visits(g)}')
-            return found
+def apart(a, b): return max(abs(p - q) for p, q in zip(a, b)) > 100
+
+
+def two_players(play):
+    """Two games with the same code, at the same time."""
+    def one(n):
+        g = X.game(f'{play.__name__}{n}', n, X.SKIP_POPUPS)
+        try: return play(g)
         finally: g.close()
-    mine, friend = spots(0), spots(1)
-    apart = lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])
-    P.expect(all(apart(a, b) > 100 for a, b in zip(mine, mine[1:])), f'the same spot again: {mine}')
-    P.expect(all(apart(a, b) < 60 for a, b in zip(mine, friend)), f'a friend starts elsewhere: {mine}, {friend}')
-    return f'each visit starts somewhere else, the same for a friend: {mine}'
+    with F.ThreadPoolExecutor(2) as ex: return list(ex.map(one, (0, 1)))
+
+
+def all_differ(what, mine, friend):
+    """As in 1.1.2: the seed doesn't decide these, so nobody gets the same ones."""
+    spots = mine + friend
+    same = [(a, b) for i, a in enumerate(spots) for b in spots[i + 1:] if not apart(a, b)]
+    P.expect(not same, f'the same {what} twice: {mine}, {friend}')
+
+
+def starts_and_stars():
+    def spots(g):
+        starts, stars, placed = [], [], []
+        for _ in range(3):
+            P.enter_act(g, *WF, 1); starts.append(landing(g))
+            P.read_messages(g)
+            placed.append(things(g))
+            king = X.first(g, 'bhvWhompKingBoss')
+            close = X.near(g, king)
+            g.wait(lambda: (close(), g.obj(king, 'oAction', 'i') == 2)[1], 15, 'the king to fight')
+            X.act(g, king, 8)
+            star = g.wait(lambda: X.first(g, 'bhvStarSpawnCoordinates'), 10, "the king's star")
+            g.wait(lambda: (K.settle(g), g.obj(star, 'oAction', 'i') == 3)[1], 15, 'the star to stop')
+            stars.append(tuple(round(v) for v in g.obj(star, 'oPosX', '3f')))
+            K.die(g)
+        return starts, stars, placed
+    (my_starts, my_stars, mine), (their_starts, their_stars, theirs) = two_players(spots)
+    for other in mine + theirs:
+        moved = [k for k in mine[0].keys() & other.keys() if mine[0][k] != other[k]]
+        P.expect(len(mine[0].keys() & other.keys()) > 10 and not moved, f'{len(moved)} things moved with the start: {moved[:3]}')
+    all_differ('start', my_starts, their_starts)
+    all_differ('star spot', my_stars, their_stars)
+    return f"with one seed, {len(mine[0])} things are the same for both, but each player starts at {my_starts} or {their_starts}, and the king's star goes to {my_stars} or {their_stars}"
+
+
+def island_size():
+    def sizes(g):
+        found = []
+        for _ in range(6):
+            g.warp(16, 1, 1); g.wait(lambda: g.level() == 16 and any(g.objects('bhvMario')), 10, 'the castle grounds')
+            g.warp(6, 1, 0); g.wait(lambda: g.level() == 6 and any(g.objects('bhvMario')), 10, 'the castle')
+            time.sleep(0.3)
+            areas, here = g._addr('gAreaData'), g.r('gCurrentArea', 'Q')
+            size = (here - areas) // g.r(here, 'b')
+            to = []
+            for area in (areas + size * i for i in (1, 2, 3)):
+                paint = g.r(area, 'Q', g.i['Area.paintingWarpNodes'])
+                parts = [g.r(paint, 'BBBB', 4 * i) for i in range(45)] if paint else []
+                to += [where for used, level, where, _ in parts if used == 1 and level == THI[0]]
+            P.expect(to, 'no painting of Tiny-Huge Island in the castle')
+            found.append(to)
+        return found
+    mine, friend = two_players(sizes)
+    P.expect({n for to in mine + friend for n in to} == {1, 2} and mine != friend, f'always the same size: {mine}, {friend}')
+    return f'Tiny-Huge Island is entered at either size, whatever the seed: {mine}, {friend}'
+
+
+def random_moves():
+    """Enemies and effects start from different random numbers in each game. The castle's flags show the first ones."""
+    def flags(g):
+        at = g.i['Object.header.gfx.unk38.animFrame']
+        frames = [g.r(o, 'h', at) for o in g.objects('bhvCastleFlagWaving')]
+        P.expect(len(frames) == 4, f'{len(frames)} flags')
+        return [(f - frames[0]) % 28 for f in frames]
+    mine, friend = two_players(flags)
+    P.expect(mine != friend, f'the same random moves in both games: {mine}')
+    return f'random moves differ from game to game: {mine}, {friend}'
 
 
 def room_for_levels():
@@ -66,8 +126,7 @@ def clock_speeds():
             g.w('gTTCSpeedSetting', 'h', speed)
             P.enter_act(g, *TTC, 1)
             P.expect(g.r('gTTCSpeedSetting', 'h') == speed, 'the clock was changed')
-            found.append({(b, g.obj(o, 'randoId', 'I')): tuple(round(v) for v in g.obj(o, 'oPosX', '3f'))[::2]
-                          for b in PLACED for o in g.objects(b) if g.obj(o, 'randoId', 'I')})
+            found.append(things(g))
         for speed in range(1, 4):
             off = {k: (v, found[speed][k]) for k, v in found[0].items() if k in found[speed] and found[speed][k] != v}
             P.expect(len(found[0]) > 10 and not off, f'speed {speed}: {len(off)} of {len(found[0])} elsewhere, such as {list(off.items())[:2]}')
@@ -125,7 +184,7 @@ def no_coins_over_pits():
     return 'rows of coins leave out the ones over a deadly drop'
 
 
-TESTS = [starts_change, room_for_levels, clock_speeds, cap_cave_start, one_staircase, no_coins_over_pits]
+TESTS = [starts_and_stars, island_size, random_moves, room_for_levels, clock_speeds, cap_cave_start, one_staircase, no_coins_over_pits]
 if __name__ == '__main__':
-    os.makedirs(R.OUT, exist_ok=True)
+    os.makedirs(P.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))
