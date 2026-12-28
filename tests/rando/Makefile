@@ -1,0 +1,18 @@
+# Unit tests for src/rando that run without the game. Use `make rando-test`.
+ROOT := ../..
+OUT := $(ROOT)/build/rando-test
+CFLAGS := -std=gnu11 -O1 -g -Wall -Wextra -Werror -march=x86-64 -mfpmath=sse -ffp-contract=off \
+          -DVERSION_US=1 -DNON_MATCHING=1 -DAVOID_UB=1 -D_LANGUAGE_C=1 \
+          -I$(ROOT)/include -I$(ROOT)/src -I.
+TESTS := settings
+
+run: $(TESTS:%=$(OUT)/test_%.exe)
+	@fail=0; for t in $^; do $$t $(OUT) || fail=1; done; exit $$fail
+
+$(OUT)/test_settings.exe: test_settings.c $(ROOT)/src/rando/rando_settings.c
+
+$(OUT)/test_%.exe: check.h Makefile $(wildcard $(ROOT)/src/rando/*.h)
+	@mkdir -p $(OUT)
+	gcc $(CFLAGS) $(filter %.c,$^) -o $@
+
+.PHONY: run
