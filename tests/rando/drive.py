@@ -12,14 +12,14 @@ u32.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 for f in (u32.GetDC, g32.CreateCompatibleDC, g32.CreateCompatibleBitmap, g32.SelectObject):
     f.restype = C.c_void_p
 k32.OpenProcess.restype = C.c_void_p
-KEYS = dict(a=0x26, b=0x33, start=0x39, z=0x25, r=0x36, up=0x11, down=0x1F, left=0x1E, right=0x20)
+KEYS = dict(dpad_right=0x10, a=0x26, b=0x33, start=0x39, z=0x25, r=0x36, up=0x11, down=0x1F, left=0x1E, right=0x20)
 BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0)
 
 
 class Game:
-    def __init__(self, save, size=(1280, 720), exe=None, args=(), pos=(60, 60)):
+    def __init__(self, save, size=(1280, 720), exe=None, args=(), pos=(60, 60), info=None):
         exe = exe or EXE
-        info = open(os.path.join(os.path.dirname(EXE), 'drive.txt')).read().split()
+        info = open(info or os.path.join(os.path.dirname(EXE), 'drive.txt')).read().split()
         self.i = {k: int(v) for k, v in (l.rsplit('=', 1) for l in info)}
         os.makedirs(save, exist_ok=True)
         self.save = save

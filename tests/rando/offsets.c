@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
     if (f == NULL) return 1;
 #define O(m) fprintf(f, "Object.%s=%u\n", #m, (unsigned) ((char *) &o->m - (char *) o))
     F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
-    F(MarioState, action); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
+    F(MarioState, action); F(MarioState, actionTimer); F(MarioState, waterLevel); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
     O(activeFlags); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
     F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);

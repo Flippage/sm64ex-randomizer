@@ -98,6 +98,7 @@ static void controller_sdl_bind(void) {
     controller_add_binds(R_CBUTTONS,   configKeyCRight);
     controller_add_binds(L_TRIG,       configKeyL);
     controller_add_binds(R_TRIG,       configKeyR);
+    controller_add_binds(R_JPAD,       configKeyDpadRight);
     controller_add_binds(START_BUTTON, configKeyStart);
 }
 

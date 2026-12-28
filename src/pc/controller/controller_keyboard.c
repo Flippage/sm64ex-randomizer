@@ -74,6 +74,7 @@ static void keyboard_bindkeys(void) {
     keyboard_add_binds(R_CBUTTONS,   configKeyCRight);
     keyboard_add_binds(L_TRIG,       configKeyL);
     keyboard_add_binds(R_TRIG,       configKeyR);
+    keyboard_add_binds(R_JPAD,       configKeyDpadRight);
     keyboard_add_binds(START_BUTTON, configKeyStart);
 }
 
