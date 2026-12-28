@@ -21,8 +21,7 @@ press Play, and you're in the game.
 **Not included**
 - Antialiasing or any other visual change beyond Spicy Mycena's look.
 - Archipelago or any other online feature.
-- Loonie's other patches. Easier airborne coins and skipping popups are good
-  candidates for later.
+- Loonie's other patches, beyond the extras listed under The launcher.
 - Matching the ROM's item positions (see "Playing the same seed").
 
 **It has failed if** a friend's identical code gives a different layout, a

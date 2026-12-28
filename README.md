@@ -45,7 +45,7 @@ The game contains parts of Super Mario 64, so **don't share the built game**. Sh
 `baserom.us.z64`, `build` and `dist`. Everyone builds it from their own original USA ROM.
 
 1. Put this folder somewhere without spaces in its path, such as `C:\sm64-rando-pc`.
-   With git: `git clone -c core.autocrlf=false <address> C:\sm64-rando-pc`
+   With git: `git clone -c core.autocrlf=false -c core.eol=lf <address> C:\sm64-rando-pc`
 2. Right-click `build-from-rom.ps1` and choose **Run with PowerShell**. It asks for the ROM, and before installing
    anything.
 3. The finished game is in `dist\SM64 Randomizer`. That folder can be moved anywhere.
