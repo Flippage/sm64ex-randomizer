@@ -4,9 +4,10 @@ Usage: python tests/rando/check_layouts.py [--seeds 20] [--first 0] [--settings 
                                            [--processes N] [--out FOLDER]
 
 Every seed is worked out twice, by separate launches that visit the levels in opposite orders. In the second one
-everything has been collected before, which must not move anything.
+everything has been collected before, and starting spots and released stars differ, as they do for every player.
+Neither may move anything that follows the seed.
 """
-import argparse, collections, concurrent.futures as F, os, subprocess, sys, tempfile
+import argparse, collections, concurrent.futures as F, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 EXE = os.environ.get('RANDO_EXE') or os.path.join(ROOT, 'build', 'us_pc', 'sm64.us.f3dex2e.exe')
@@ -24,7 +25,7 @@ SLACK = 500
 SLACK_Y = 900
 TIMEOUT = 300
 
-Line = collections.namedtuple('Line', 'seed level area act id x y z yaw tries floor behavior source')
+Line = collections.namedtuple('Line', 'seed level area act id x y z yaw tries floor behavior source kind')
 
 
 SKY = {29: (-2000, 2000, -1800, 1000, -2000, 2000), 31: (-4000, 4000, -2000, 4000, -4000, 4000)}
@@ -61,8 +62,9 @@ def check_chunk(job):
     lines = dump(folder, name + '_a', code, first, last, levels)
     again = dump(folder, name + '_b', code, first, last, levels[::-1], '--all-collected')
     problems, count = [], collections.Counter()
-    if sorted(lines) != sorted(again):
-        differ = sorted(set(lines) ^ set(again))
+    mine, theirs = ({l for l in ls if l.endswith(' seeded')} for ls in (lines, again))
+    if len(lines) != len(again) or not mine or mine != theirs:
+        differ = sorted(mine ^ theirs)
         problems.append(f'{name}: two launches differ on {len(differ)} lines, such as {differ[:4]}')
     seen, sources, placed = set(), {}, collections.Counter()
     for text in lines:

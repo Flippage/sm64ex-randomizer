@@ -112,9 +112,10 @@ s32 rando_dump_next_level(void) {
     return sLevels[sLevelIndex];
 }
 
-/* Starting spots and released stars differ each time in the game, but two checks must see the same ones. */
+/* Known numbers, so a problem can be found again. The two launches that are compared get different ones,
+   because nothing that follows the seed may depend on them. */
 static void known_loose_numbers(void) {
-    rando_loose_init(rando_hash(gRandoRun.seed, gCurrLevelNum * 8 + gMarioSpawnInfo->areaIndex));
+    rando_loose_init(rando_hash(gRandoRun.seed, gCurrLevelNum * 8 + gMarioSpawnInfo->areaIndex) + (gCLIOpts.DumpCollected ? 1 : 0));
 }
 
 /* Where stars could go if something in this area released them. */
@@ -150,16 +151,21 @@ s32 rando_dump_level(void) {
     return gCurrLevelNum;
 }
 
-void rando_dump_spot(struct Object *obj, u32 id, f32 x, f32 y, f32 z, u32 tries) {
+static void dump(struct Object *obj, u32 id, f32 x, f32 y, f32 z, u32 tries, const char *kind) {
     struct Surface *floor;
     char floorText[16] = "none";
     f32 height = find_floor(x, y, z, &floor);
     if (floor != NULL) snprintf(floorText, sizeof(floorText), "%d", (int) height);
-    fprintf(sOut, "%lu %d %d %d %u %d %d %d %d %u %s %llx %llx\n", sSeed, gCurrLevelNum, gCurrAreaIndex, gCurrActNum,
+    fprintf(sOut, "%lu %d %d %d %u %d %d %d %d %u %s %llx %llx %s\n", sSeed, gCurrLevelNum, gCurrAreaIndex, gCurrActNum,
             id, (int) x, (int) y, (int) z, (u16) obj->oFaceAngleYaw, tries,
-            floorText, (unsigned long long) (uintptr_t) obj->behavior, (unsigned long long) obj->coinSource);
+            floorText, (unsigned long long) (uintptr_t) obj->behavior, (unsigned long long) obj->coinSource,
+            kind);
+}
+
+void rando_dump_spot(struct Object *obj, u32 id, f32 x, f32 y, f32 z, u32 tries) {
+    dump(obj, id, x, y, z, tries, "unseeded");
 }
 
 void rando_dump_object(struct Object *obj, u32 tries) {
-    rando_dump_spot(obj, obj->randoId, obj->oPosX, obj->oPosY, obj->oPosZ, tries);
+    dump(obj, obj->randoId, obj->oPosX, obj->oPosY, obj->oPosZ, tries, "seeded");
 }
