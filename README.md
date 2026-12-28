@@ -6,9 +6,7 @@ for the seed, options and save file. Built on the sm64ex PC port.
 This repository has only source code. It has no ROM, and none of the game's pictures, sounds or levels, so there is no
 finished game to download: you build it from your own Super Mario 64 (USA) ROM, see [Building](#building).
 
-![An early sketch of the launcher](docs/launcher-previews/C-quick-start-options-open.png)
-
-*An early sketch of the launcher. The finished one follows it.*
+![The launcher, with the seed, presets and save files on the left and all options on the right](docs/launcher.png)
 
 ## Playing
 
