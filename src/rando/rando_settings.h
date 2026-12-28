@@ -16,7 +16,7 @@ struct RandoSettings {
     u8 nonstop;         /* 0 off, 1 stay in the level, 2 no star dance either */
     u8 spawnDifficulty; /* 0 easy, 1 normal, 2 hard */
     u8 starSpawns;      /* 1: released stars move too */
-    u8 starDoors;       /* 0 original, 1 shuffled, 2 fully random */
+    u8 starDoors;       /* 0 original, 1 random, 2 none need stars */
     u8 levelSpawn;      /* 1: random starting spot in a level */
     u8 bitsStars;       /* index into gRandoFinalDoorStars */
     u8 greenDemon;      /* 1: a green mushroom chases Mario */

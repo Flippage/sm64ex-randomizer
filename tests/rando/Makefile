@@ -3,8 +3,8 @@ ROOT := ../..
 OUT := $(ROOT)/build/rando-test
 CFLAGS := -std=gnu11 -O1 -g -Wall -Wextra -Werror -march=x86-64 -mfpmath=sse -ffp-contract=off \
           -DVERSION_US=1 -DNON_MATCHING=1 -DAVOID_UB=1 -D_LANGUAGE_C=1 \
-          -I$(ROOT)/include -I$(ROOT)/src -I.
-TESTS := settings run rng
+          -I$(ROOT)/include -I$(ROOT) -I$(ROOT)/src -I.
+TESTS := settings run rng warps
 
 run: $(TESTS:%=$(OUT)/test_%.exe)
 	@fail=0; for t in $^; do $$t $(OUT) || fail=1; done; exit $$fail
@@ -14,6 +14,8 @@ $(OUT)/test_settings.exe: test_settings.c $(ROOT)/src/rando/rando_settings.c
 $(OUT)/test_run.exe: test_run.c $(ROOT)/src/rando/rando_run.c $(ROOT)/src/rando/rando_settings.c
 
 $(OUT)/test_rng.exe: test_rng.c $(ROOT)/src/rando/rando_rng.c
+
+$(OUT)/test_warps.exe: test_warps.c $(ROOT)/src/rando/rando_warps.c $(ROOT)/src/rando/rando_rng.c $(ROOT)/src/rando/rando_settings.c
 
 $(OUT)/test_%.exe: check.h Makefile $(wildcard $(ROOT)/src/rando/*.h)
 	@mkdir -p $(OUT)
