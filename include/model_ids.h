@@ -442,7 +442,7 @@
 // group 16
 #define MODEL_CHILL_BULLY                 0x64        // chilly_chief_geo
 #define MODEL_BIG_CHILL_BULLY             0x65        // chilly_chief_big_geo
-#define MODEL_MONEYBAG                    0x66        // moneybag_geo
+#define MODEL_MONEYBAG                    0x7E        // moneybag_geo - loaded for the whole game, so it needs its own number
 
 // group 17
 #define MODEL_SWOOP                       0x64        // swoop_geo
