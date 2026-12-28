@@ -1,11 +1,42 @@
 // mushroom_1up.c.inc
 
+// The green demon is a 1-Up that chases Mario from area to area and kills him.
+static struct Object *green_demon(void) {
+    s32 i;
+    for (i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+        struct Object *obj = &gObjectPool[i];
+        if ((obj->activeFlags & ACTIVE_FLAG_ACTIVE) && obj_has_behavior(obj, bhvGreenDemon)) {
+            return obj;
+        }
+    }
+    return NULL;
+}
+
+s32 green_demon_exists(void) {
+    return green_demon() != NULL;
+}
+
+void green_demon_move(s16 *displacement) {
+    struct Object *demon = green_demon();
+    if (demon != NULL) {
+        demon->oPosX += displacement[0];
+        demon->oPosY += displacement[1];
+        demon->oPosZ += displacement[2];
+    }
+}
+
 void bhv_1up_interact(void) {
     UNUSED s32 sp1C;
 
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
+        if (!cur_obj_has_behavior(bhvGreenDemon)) {
+            gMarioState->numLives++;
+        } else if (gMarioState->action & ACT_FLAG_INTANGIBLE) {
+            return;
+        } else {
+            gMarioState->health = 0xFF;
+        }
         play_sound(SOUND_GENERAL_COLLECT_1UP, gDefaultSoundArgs);
-        gMarioState->numLives++;
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
 }
@@ -15,6 +46,9 @@ void bhv_1up_common_init(void) {
     o->oGravity = 3.0f;
     o->oFriction = 1.0f;
     o->oBuoyancy = 1.0f;
+    if (cur_obj_has_behavior(bhvGreenDemon)) {
+        o->header.gfx.unk19 = -1; // stays when the area is unloaded
+    }
 }
 
 void bhv_1up_init(void) {

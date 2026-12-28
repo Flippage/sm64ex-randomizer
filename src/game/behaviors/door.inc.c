@@ -107,6 +107,21 @@ void bhv_door_init(void) {
         gDoorAdjacentRooms[o->oDoorUnkF8][0] = o->oDoorUnkFC;
         gDoorAdjacentRooms[o->oDoorUnkF8][1] = o->oDoorUnk100;
     }
+
+    // The castle's level script gives a StarReq + 1. From here on it is the number of stars.
+    u32 requirement = (o->oBehParams >> 24) & 0xFF;
+    if (requirement != 0 && requirement <= STAR_REQ_MAX) {
+        o->oBehParams = (gRequiredStars[requirement - 1] << 24) | (o->oBehParams & 0x00FFFFFF);
+    }
+
+    // Don't show keyholes or numbers that no longer mean anything.
+    if (!gRandoRun.settings.keepStructure && cur_obj_has_model(MODEL_CASTLE_KEY_DOOR)) {
+        cur_obj_set_model(MODEL_CASTLE_CASTLE_DOOR);
+    }
+    if (gRandoRun.settings.starDoors != 0
+        && (cur_obj_has_model(MODEL_CASTLE_DOOR_1_STAR) || cur_obj_has_model(MODEL_CASTLE_DOOR_3_STARS))) {
+        cur_obj_set_model(MODEL_CASTLE_DOOR_0_STARS);
+    }
 }
 
 void bhv_star_door_loop_2(void) {

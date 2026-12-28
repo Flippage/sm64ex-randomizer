@@ -27,6 +27,7 @@ bool rando_run_start(const struct RandoRun *run);
 bool rando_run_continue(int slot);
 /* Counts one more visit to a level, saves it, and returns the count: 1 for the first. */
 u32 rando_run_count_visit(u32 level);
+u32 rando_run_visits(u32 level);
 bool rando_looks_parse(const char *text, struct RandoLooks *out);
 
 /* The file is either fully replaced or not touched, even if the PC stops halfway. */

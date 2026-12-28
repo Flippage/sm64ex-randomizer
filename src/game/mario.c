@@ -35,6 +35,7 @@
 #include "thread6.h"
 #include "pc/configfile.h"
 #include "pc/cheats.h"
+#include "rando/rando_run.h"
 #ifdef BETTERCAMERA
 #include "bettercamera.h"
 #endif
@@ -1731,6 +1732,32 @@ void func_sh_8025574C(void) {
     }
 }
 
+// The green demon appears a little after Mario first moves.
+#define GREEN_DEMON_DELAY 100
+static u8 sGreenDemonWaits = FALSE;
+static u8 sGreenDemonTimer = 0;
+
+static void update_green_demon(struct MarioState *m) {
+    if (sGreenDemonWaits) {
+        if (m->action & (ACT_GROUP_MOVING | ACT_GROUP_AIRBORNE)) {
+            sGreenDemonWaits = FALSE;
+            sGreenDemonTimer = GREEN_DEMON_DELAY;
+        }
+    } else if (sGreenDemonTimer > 0 && --sGreenDemonTimer == 0) {
+        switch (gCurrLevelNum) {
+            case LEVEL_CASTLE:
+            case LEVEL_CASTLE_COURTYARD:
+            case LEVEL_CASTLE_GROUNDS:
+            case LEVEL_BOWSER_1:
+            case LEVEL_BOWSER_2:
+            case LEVEL_BOWSER_3:
+                break;
+            default:
+                spawn_object(m->marioObj, MODEL_1UP, bhvGreenDemon);
+        }
+    }
+}
+
 /**
  * Main function for executing Mario's behavior.
  */
@@ -1765,6 +1792,8 @@ s32 execute_mario_action(UNUSED struct Object *o) {
         if (gMarioState->floor == NULL) {
             return 0;
         }
+
+        update_green_demon(gMarioState);
 
         // The function can loop through many action shifts in one frame,
         // which can lead to unexpected sub-frame behavior. Could potentially hang
@@ -1840,7 +1869,6 @@ s32 execute_mario_action(UNUSED struct Object *o) {
 
 void init_mario(void) {
     Vec3s capPos;
-    struct Object *capObject;
 
     unused80339F10 = 0;
 
@@ -1908,17 +1936,24 @@ void init_mario(void) {
     vec3f_copy(gMarioState->marioObj->header.gfx.pos, gMarioState->pos);
     vec3s_set(gMarioState->marioObj->header.gfx.angle, 0, gMarioState->faceAngle[1], 0);
 
+    // A cap left on the ground could be out of reach, so whoever steals caps there takes it.
     if (save_file_get_cap_pos(capPos)) {
-        capObject = spawn_object(gMarioState->marioObj, MODEL_MARIOS_CAP, bhvNormalCap);
-
-        capObject->oPosX = capPos[0];
-        capObject->oPosY = capPos[1];
-        capObject->oPosZ = capPos[2];
-
-        capObject->oForwardVelS32 = 0;
-
-        capObject->oMoveAngleYaw = 0;
+        save_file_clear_flags(SAVE_FLAG_CAP_ON_GROUND);
+        switch (gCurrCourseNum) {
+            case COURSE_SL:
+                save_file_set_flags(SAVE_FLAG_CAP_ON_MR_BLIZZARD);
+                break;
+            case COURSE_TTM:
+                save_file_set_flags(SAVE_FLAG_CAP_ON_UKIKI);
+                break;
+            default:
+                save_file_set_flags(SAVE_FLAG_CAP_ON_KLEPTO);
+                break;
+        }
     }
+
+    sGreenDemonTimer = 0;
+    sGreenDemonWaits = gRandoRun.settings.greenDemon && !green_demon_exists();
 }
 
 void init_mario_from_save_file(void) {

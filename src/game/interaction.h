@@ -5,6 +5,10 @@
 
 #include "types.h"
 
+// First byte of a bhvDoorWarp's parameters: these keys, or a number of stars.
+#define WARP_DOOR_UPSTAIRS_KEY 0xFE
+#define WARP_DOOR_BASEMENT_KEY 0xFF
+
 #define INTERACT_HOOT           /* 0x00000001 */ (1 <<  0)
 #define INTERACT_GRABBABLE      /* 0x00000002 */ (1 <<  1)
 #define INTERACT_DOOR           /* 0x00000004 */ (1 <<  2)

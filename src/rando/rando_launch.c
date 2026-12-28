@@ -3,6 +3,7 @@
 
 #include "rando_launch.h"
 #include "rando_run.h"
+#include "rando_warps.h"
 
 #include "game/save_file.h"
 #include "pc/cliopts.h"
@@ -90,10 +91,7 @@ void rando_launch_prepare(const char *saveFolder) {
     }
 }
 
-void rando_launch_begin(void) {
-    if (!sIsNew) {
-        return;
-    }
+static void start_new_run(void) {
     if (sKeepOldStars && save_file_exists(sNewRun.slot - 1)) {
         rando_refuse("Slot %d has stars saved from before it had a randomizer run.\n\n"
                      "To erase them and start a run, add a share code:\n"
@@ -104,4 +102,11 @@ void rando_launch_begin(void) {
     if (!rando_run_start(&sNewRun)) {
         rando_refuse("The run couldn't be saved. Check that the save folder can be written to.");
     }
+}
+
+void rando_launch_begin(void) {
+    if (sIsNew) {
+        start_new_run();
+    }
+    rando_warps_init(gRandoRun.seed, &gRandoRun.settings);
 }

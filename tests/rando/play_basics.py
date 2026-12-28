@@ -10,6 +10,7 @@ OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else '.'
 CASTLE, BOB, GROUNDS, WF, TOTWC, BOWSER_1 = 6, 9, 16, 24, 29, 30
 KEY_1, WING_CAP, BASEMENT_OPEN = 1 << 4, 1 << 1, 1 << 6
 DIALOG_BUTTON = 'a'
+CALM = 'SMR1-1-131598-3'  # nothing shuffled: usual doors, keys and entrances
 
 
 def pic(g, name): g.shot(os.path.join(g.save, name + '.png'))
@@ -42,7 +43,8 @@ def expect(ok, what):
 def open_game(name, n, fresh=True):
     save = os.path.join(OUT, name)
     if fresh: shutil.rmtree(save, ignore_errors=True)
-    g = drive.Game(save, size=(960, 540), pos=(20 + 300 * n, 20 + 150 * n))
+    args = ['--slot', '1', '--new', CALM] if fresh else ['--slot', '1', '--continue']
+    g = drive.Game(save, size=(960, 540), args=args, pos=(20 + 300 * n, 20 + 150 * n))
     try: g.start_slot()
     except Exception: g.close(); raise
     return g

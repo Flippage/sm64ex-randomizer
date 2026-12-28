@@ -24,6 +24,8 @@
 #include "surface_load.h"
 #include "level_table.h"
 #include "rando/rando_rng.h"
+#include "rando/rando_run.h"
+#include "rando/rando_warps.h"
 
 #define CMD_GET(type, offset) (*(type *) (CMD_PROCESS_OFFSET(offset) + (u8 *) sCurrentCmd))
 
@@ -403,32 +405,6 @@ static void level_cmd_load_model_from_geo(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
-static void level_cmd_23(void) {
-    union {
-        s32 i;
-        f32 f;
-    } arg2;
-
-    s16 model = CMD_GET(s16, 2) & 0x0FFF;
-#ifdef VERSION_EU
-    s16 arg0H = (CMD_GET(s16, 2) & 0xFFFF) >> 12;
-#else
-    s16 arg0H = CMD_GET(u16, 2) >> 12;
-#endif
-    void *arg1 = CMD_GET(void *, 4);
-    // load an f32, but using an integer load instruction for some reason (hence the union)
-    arg2.i = CMD_GET(s32, 8);
-
-    if (model < 256) {
-        // GraphNodeScale has a GraphNode at the top. This
-        // is being stored to the array, so cast the pointer.
-        gLoadedGraphNodes[model] =
-            (struct GraphNode *) init_graph_node_scale(sLevelPool, 0, arg0H, arg1, arg2.f);
-    }
-
-    sCurrentCmd = CMD_NEXT;
-}
-
 static void level_cmd_init_mario(void) {
     vec3s_set(gMarioSpawnInfo->startPos, 0, 0, 0);
     vec3s_set(gMarioSpawnInfo->startAngle, 0, 0, 0);
@@ -443,13 +419,18 @@ static void level_cmd_init_mario(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
-static void level_cmd_place_object(void) {
+static void place_object(bool inEveryAct, bool never) {
     u8 val7 = 1 << (gCurrActNum - 1);
     u16 model;
     struct SpawnInfo *spawnInfo;
     u16 objectIndex = sAreaObjectIndex++;
 
-    if (sCurrAreaIndex != -1 && ((CMD_GET(u8, 2) & val7) || CMD_GET(u8, 2) == 0x1F)) {
+    if ((CMD_GET(u8, 2) & 0x40) && !gRandoRun.settings.allObjects) {
+        never = true; // OBJECT_EXTRA
+    }
+
+    if (sCurrAreaIndex != -1 && !never
+        && (inEveryAct || (CMD_GET(u8, 2) & val7) || CMD_GET(u8, 2) == 0x1F)) {
         model = CMD_GET(u8, 3);
         spawnInfo = alloc_only_pool_alloc(sLevelPool, sizeof(struct SpawnInfo));
 
@@ -476,15 +457,64 @@ static void level_cmd_place_object(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
+static void level_cmd_place_object(void) {
+    place_object(false, false);
+}
+
+static void level_cmd_place_object_ns(void) {
+    place_object(gRandoRun.settings.nonstop != 0, false);
+}
+
+static void level_cmd_place_object_not_ns(void) {
+    place_object(false, gRandoRun.settings.nonstop != 0);
+}
+
+// The level behind an entrance that would normally lead to destLevel.
+static u8 shuffled_level(u8 destLevel) {
+    if (!gRandoRun.settings.levelWarps || destLevel >= WARP_DESTINATION_COUNT || gWarpDestinations[destLevel] == 0) {
+        return destLevel;
+    }
+    if (gCurrCourseNum == COURSE_NONE || gCurrCourseNum == COURSE_HMC || destLevel == LEVEL_COTMC) {
+        return gWarpDestinations[destLevel];
+    }
+    return destLevel;
+}
+
+// Tiny-Huge Island can be entered at either size. This is chosen like the starting spot in a level,
+// so it can change with each visit but is the same for everyone with the seed.
+static u8 tiny_huge_island_area(void) {
+    return rando_hash(rando_hash(gRandoRun.seed, LEVEL_THI), rando_run_visits(LEVEL_THI)) % 2 + 1;
+}
+
 static void level_cmd_create_warp_node(void) {
     if (sCurrAreaIndex != -1) {
         struct ObjectWarpNode *warpNode =
             alloc_only_pool_alloc(sLevelPool, sizeof(struct ObjectWarpNode));
 
-        warpNode->node.id = CMD_GET(u8, 2);
-        warpNode->node.destLevel = CMD_GET(u8, 3) + CMD_GET(u8, 6);
-        warpNode->node.destArea = CMD_GET(u8, 4);
-        warpNode->node.destNode = CMD_GET(u8, 5);
+        const struct RandoExit *shuffledExit = NULL;
+        u8 id = CMD_GET(u8, 2);
+
+        // With adjusted exits, Mario leaves a level through the entrance he used.
+        if (gRandoRun.settings.adjustedExits && rando_entrance_of(gCurrLevelNum) != 0
+            && (id == 0xF0
+                || (id == 0xF1 && gCurrLevelNum != LEVEL_BOWSER_1 && gCurrLevelNum != LEVEL_BOWSER_2))) {
+            shuffledExit = &gRandoExits[rando_entrance_of(gCurrLevelNum)];
+        }
+
+        warpNode->node.id = id;
+        if (shuffledExit != NULL) {
+            warpNode->node.destLevel = shuffledExit->level;
+            warpNode->node.destArea = shuffledExit->area;
+            warpNode->node.destNode = id == 0xF0 ? shuffledExit->starNode : shuffledExit->deathNode;
+        } else {
+            warpNode->node.destLevel = shuffled_level(CMD_GET(u8, 3) + CMD_GET(u8, 6));
+            warpNode->node.destArea = CMD_GET(u8, 4);
+            warpNode->node.destNode = CMD_GET(u8, 5);
+        }
+        if (gCurrCourseNum == COURSE_NONE && warpNode->node.destLevel == LEVEL_THI
+            && gRandoRun.settings.levelWarps && gRandoRun.settings.levelSpawn) {
+            warpNode->node.destArea = tiny_huge_island_area();
+        }
 
         warpNode->object = NULL;
 
@@ -547,28 +577,13 @@ static void level_cmd_create_painting_warp_node(void) {
         node = &gAreas[sCurrAreaIndex].paintingWarpNodes[CMD_GET(u8, 2)];
 
         node->id = 1;
-        node->destLevel = CMD_GET(u8, 3) + CMD_GET(u8, 6);
+        node->destLevel = shuffled_level(CMD_GET(u8, 3) + CMD_GET(u8, 6));
         node->destArea = CMD_GET(u8, 4);
-        node->destNode = CMD_GET(u8, 5);
-    }
-
-    sCurrentCmd = CMD_NEXT;
-}
-
-static void level_cmd_3A(void) {
-    struct UnusedArea28 *val4;
-
-    if (sCurrAreaIndex != -1) {
-        if ((val4 = gAreas[sCurrAreaIndex].unused28) == NULL) {
-            val4 = gAreas[sCurrAreaIndex].unused28 =
-                alloc_only_pool_alloc(sLevelPool, sizeof(struct UnusedArea28));
+        if (gCurrCourseNum == COURSE_NONE && gRandoRun.settings.levelWarps) {
+            // The tiny island's painting is the only one to an area other than 1.
+            node->destArea = node->destLevel == LEVEL_THI && gRandoRun.settings.levelSpawn ? tiny_huge_island_area() : 1;
         }
-
-        val4->unk00 = CMD_GET(s16, 2);
-        val4->unk02 = CMD_GET(s16, 4);
-        val4->unk04 = CMD_GET(s16, 6);
-        val4->unk06 = CMD_GET(s16, 8);
-        val4->unk08 = CMD_GET(s16, 10);
+        node->destNode = CMD_GET(u8, 5);
     }
 
     sCurrentCmd = CMD_NEXT;
@@ -581,7 +596,7 @@ static void level_cmd_create_whirlpool(void) {
         (save_file_get_flags() & (SAVE_FLAG_HAVE_KEY_2 | SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR)) != 0;
 
     if (CMD_GET(u8, 3) == 0 || (CMD_GET(u8, 3) == 1 && !beatBowser2)
-        || (CMD_GET(u8, 3) == 2 && beatBowser2) || (CMD_GET(u8, 3) == 3 && gCurrActNum >= 2)) {
+        || (CMD_GET(u8, 3) == 2 && beatBowser2) || (CMD_GET(u8, 3) == 3 && (gCurrActNum >= 2 || gRandoRun.settings.nonstop))) {
         if (sCurrAreaIndex != -1 && index < 2) {
             if ((whirlpool = gAreas[sCurrAreaIndex].whirlpools[index]) == NULL) {
                 whirlpool = alloc_only_pool_alloc(sLevelPool, sizeof(struct Whirlpool));
@@ -691,12 +706,8 @@ static void level_cmd_nop(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
+// The randomizer has no messages on entering a level.
 static void level_cmd_show_dialog(void) {
-    if (sCurrAreaIndex != -1) {
-        if (CMD_GET(u8, 2) < 2) {
-            gAreas[sCurrAreaIndex].dialog[CMD_GET(u8, 2)] = CMD_GET(u8, 3);
-        }
-    }
     sCurrentCmd = CMD_NEXT;
 }
 
@@ -837,7 +848,7 @@ static void (*LevelScriptJumpTable[])(void) = {
     /*20*/ level_cmd_end_area,
     /*21*/ level_cmd_load_model_from_dl,
     /*22*/ level_cmd_load_model_from_geo,
-    /*23*/ level_cmd_23,
+    /*23*/ level_cmd_place_object_ns,
     /*24*/ level_cmd_place_object,
     /*25*/ level_cmd_init_mario,
     /*26*/ level_cmd_create_warp_node,
@@ -860,7 +871,7 @@ static void (*LevelScriptJumpTable[])(void) = {
     /*37*/ level_cmd_set_menu_music,
     /*38*/ level_cmd_38,
     /*39*/ level_cmd_set_macro_objects,
-    /*3A*/ level_cmd_3A,
+    /*3A*/ level_cmd_place_object_not_ns,
     /*3B*/ level_cmd_create_whirlpool,
     /*3C*/ level_cmd_get_or_set_var,
     /*3D*/ level_cmd_advdemo,

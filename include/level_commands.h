@@ -168,11 +168,19 @@
     CMD_BBH(0x22, 0x08, model), \
     CMD_PTR(geo)
 
-// unk8 is float, but doesn't really matter since CMD23 is unused
-#define CMD23(model, unk4, unk8) \
-    CMD_BBH(0x22, 0x08, model), \
-    CMD_PTR(unk4), \
-    CMD_W(unk8)
+// Like OBJECT_WITH_ACTS, but in every act when nonstop is on.
+#define OBJ_WITH_ACTS_NS(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh, acts) \
+    CMD_BBBB(0x23, 0x18, acts, model), \
+    CMD_HHHHHH(posX, posY, posZ, angleX, angleY, angleZ), \
+    CMD_W(behParam), \
+    CMD_PTR(beh)
+
+// Like OBJECT_WITH_ACTS, but not at all when nonstop is on.
+#define OBJ_WITH_ACTS_NOT_NS(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh, acts) \
+    CMD_BBBB(0x3A, 0x18, acts, model), \
+    CMD_HHHHHH(posX, posY, posZ, angleX, angleY, angleZ), \
+    CMD_W(behParam), \
+    CMD_PTR(beh)
 
 #define OBJECT_WITH_ACTS(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh, acts) \
     CMD_BBBB(0x24, 0x18, acts, model), \
@@ -182,6 +190,10 @@
 
 #define OBJECT(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh) \
     OBJECT_WITH_ACTS(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh, 0x1F)
+
+// Only when all objects are shuffled.
+#define OBJECT_EXTRA(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh) \
+    OBJECT_WITH_ACTS(model, posX, posY, posZ, angleX, angleY, angleZ, behParam, beh, 0x7F)
 
 #define MARIO(unk3, behArg, beh) \
     CMD_BBBB(0x25, 0x0C, 0x00, unk3), \
@@ -260,12 +272,6 @@
 #define MACRO_OBJECTS(objList) \
     CMD_BBH(0x39, 0x08, 0x0000), \
     CMD_PTR(objList)
-
-// unused
-#define CMD3A(unk2, unk4, unk6, unk8, unk10) \
-    CMD_BBH(0x3A, 0x0C, unk2), \
-    CMD_HH(unk6, unk8), \
-    CMD_HH(unk10, 0x0000)
 
 #define WHIRLPOOL(index, condition, posX, posY, posZ, strength) \
     CMD_BBBB(0x3B, 0x0C, index, condition), \

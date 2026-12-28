@@ -190,6 +190,10 @@ bool rando_run_continue(int slot) {
     return true;
 }
 
+u32 rando_run_visits(u32 level) {
+    return level < MAX_LEVELS ? sVisits[level] : 0;
+}
+
 u32 rando_run_count_visit(u32 level) {
     if (level >= MAX_LEVELS) {
         return 1;

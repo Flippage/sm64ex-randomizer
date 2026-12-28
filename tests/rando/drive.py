@@ -6,7 +6,7 @@ Run tests/rando/offsets.sh after each build to refresh build/us_pc/drive.txt.
 import ctypes as C, ctypes.wintypes as W, os, struct, subprocess, time, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-EXE = os.path.join(ROOT, 'build', 'us_pc', 'sm64.us.f3dex2e.exe')
+EXE = os.environ.get('RANDO_EXE') or os.path.join(ROOT, 'build', 'us_pc', 'sm64.us.f3dex2e.exe')
 k32, u32, g32 = C.WinDLL('kernel32', use_last_error=True), C.WinDLL('user32'), C.WinDLL('gdi32')
 u32.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 for f in (u32.GetDC, g32.CreateCompatibleDC, g32.CreateCompatibleBitmap, g32.SelectObject):
@@ -17,7 +17,8 @@ BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0)
 
 
 class Game:
-    def __init__(self, save, size=(1280, 720), exe=EXE, args=(), pos=(60, 60)):
+    def __init__(self, save, size=(1280, 720), exe=None, args=(), pos=(60, 60)):
+        exe = exe or EXE
         info = open(os.path.join(os.path.dirname(EXE), 'drive.txt')).read().split()
         self.i = {k: int(v) for k, v in (l.rsplit('=', 1) for l in info)}
         os.makedirs(save, exist_ok=True)

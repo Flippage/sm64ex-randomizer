@@ -26,6 +26,7 @@
 #define WARP_OP_CREDITS_START 0x17
 #define WARP_OP_CREDITS_NEXT  0x18
 #define WARP_OP_DEMO_END      0x19
+#define WARP_OP_NONSTOP_JRB   0x1A
 
 #define WARP_OP_TRIGGERS_LEVEL_SELECT 0x10
 
@@ -100,6 +101,10 @@ struct HudDisplay {
 };
 
 extern struct HudDisplay gHudDisplay;
+// Mario can't touch anything for this many frames after arriving.
+extern u8 gFirstMarioFrames;
+// In nonstop, the ship in Jolly Roger Bay rises once the star inside is taken.
+extern u8 gJrbShipRaised;
 extern s8 gShouldNotPlayCastleMusic;
 
 enum HUDDisplayFlag {

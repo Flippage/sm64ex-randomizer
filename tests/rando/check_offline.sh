@@ -7,6 +7,7 @@ exe=${1:-build/us_pc/sm64.us.f3dex2e.exe}
 fails=0
 check() { if [ "$2" = 0 ]; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
 
+command -v objdump > /dev/null || { echo "FAIL: objdump is missing: run this in the MSYS2 MINGW64 shell"; exit 1; }
 [ -f "$exe" ] || { echo "FAIL: $exe doesn't exist"; exit 1; }
 
 ! grep -rqE 'SM64AP_|sm64ap|APCpp' Makefile src include levels text

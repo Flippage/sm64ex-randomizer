@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include "sm64.h"
 #include "game/level_update.h"
+#include "game/area.h"
 #include "game/save_file.h"
 #include "game/object_list_processor.h"
 #include "object_fields.h"
@@ -18,6 +19,7 @@ int main(int argc, char **argv) {
     F(MarioState, action); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
     O(activeFlags); O(behavior); O(randoId); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
+    F(Area, index); F(Area, warpNodes); F(Area, paintingWarpNodes);
     F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
     fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),
             (unsigned) sizeof(struct SaveFile), OBJECT_POOL_CAPACITY);

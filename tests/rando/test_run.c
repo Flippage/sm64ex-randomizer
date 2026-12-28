@@ -92,6 +92,8 @@ int main(int argc, char **argv) {
     /* visits are remembered, and a new run forgets them */
     CHECK_EQ(rando_run_count_visit(9), 1);
     CHECK_EQ(rando_run_count_visit(9), 2);
+    CHECK_EQ(rando_run_visits(9), 2);
+    CHECK_EQ(rando_run_visits(10), 0);
     CHECK_EQ(rando_run_count_visit(24), 1);
     CHECK(rando_run_continue(1));
     CHECK_EQ(rando_run_count_visit(9), 3);

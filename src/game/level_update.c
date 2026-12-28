@@ -19,8 +19,11 @@
 #include "object_list_processor.h"
 #include "ingame_menu.h"
 #include "obj_behaviors.h"
+#include "behavior_actions.h"
 #include "save_file.h"
 #include "debug_course.h"
+#include "rando/rando_run.h"
+#include "rando/rando_warps.h"
 #ifdef VERSION_EU
 #include "memory.h"
 #include "eu_translation.h"
@@ -48,6 +51,7 @@
 #define WARP_NODE_DEATH 0xF1
 #define WARP_NODE_F2 0xF2
 #define WARP_NODE_WARP_FLOOR 0xF3
+#define WARP_NODE_NONSTOP_JRB 0xF4
 #define WARP_NODE_CREDITS_START 0xF8
 #define WARP_NODE_CREDITS_NEXT 0xF9
 #define WARP_NODE_CREDITS_END 0xFA
@@ -293,7 +297,7 @@ void set_mario_initial_cap_powerup(struct MarioState *m) {
 
         case COURSE_TOTWC - COURSE_CAP_COURSES:
             m->flags |= MARIO_WING_CAP | MARIO_CAP_ON_HEAD;
-            m->capTimer = 1200;
+            m->capTimer = 1800;
             break;
 
         case COURSE_VCUTM - COURSE_CAP_COURSES:
@@ -303,7 +307,11 @@ void set_mario_initial_cap_powerup(struct MarioState *m) {
     }
 }
 
+u8 gFirstMarioFrames = 0;
+u8 gJrbShipRaised = FALSE;
+
 void set_mario_initial_action(struct MarioState *m, u32 spawnType, u32 actionArg) {
+    gFirstMarioFrames = 2;
     switch (spawnType) {
         case MARIO_SPAWN_DOOR_WARP:
             set_mario_action(m, ACT_WARP_DOOR_SPAWN, actionArg);
@@ -531,7 +539,7 @@ void check_instant_warp(void) {
     struct Surface *floor;
 
     if (gCurrLevelNum == LEVEL_CASTLE
-        && save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1) >= 70) {
+        && save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1) >= gRequiredStars[STAR_REQ_BITS]) {
         return;
     }
 
@@ -554,6 +562,7 @@ void check_instant_warp(void) {
 
                 change_area(warp->area);
                 gMarioState->area = gCurrentArea;
+                green_demon_move(warp->displacement);
 
                 warp_camera(warp->displacement[0], warp->displacement[1], warp->displacement[2]);
 
@@ -693,6 +702,24 @@ void initiate_painting_warp(void) {
  * based on the warp operation and sometimes Mario's used object.
  * Return the time left until the delayed warp is initiated.
  */
+/**
+ * These levels drop Mario outside the castle when he falls out. With shuffled entrances that could be
+ * far from where he came in, or behind doors he can't open yet, so it counts as a death there.
+ */
+static s32 falling_out_is_death(void) {
+    switch (gCurrLevelNum) {
+        case LEVEL_COTMC:
+        case LEVEL_WMOTR:
+        case LEVEL_VCUTM:
+            return gRandoRun.settings.levelWarps;
+        case LEVEL_PSS:
+        case LEVEL_TOTWC:
+            return gRandoRun.settings.adjustedExits;
+        default:
+            return FALSE;
+    }
+}
+
 s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
     s32 val04 = TRUE;
 
@@ -738,7 +765,7 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
 
             case WARP_OP_WARP_FLOOR:
                 sSourceWarpNodeId = WARP_NODE_WARP_FLOOR;
-                if (area_get_warp_node(sSourceWarpNodeId) == NULL) {
+                if (area_get_warp_node(sSourceWarpNodeId) == NULL || falling_out_is_death()) {
                     if (m->numLives == 0) {
                         sDelayedWarpOp = WARP_OP_GAME_OVER;
                     } else {
@@ -784,6 +811,13 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
                 sSourceWarpNodeId = (m->usedObj->oBehParams & 0x00FF0000) >> 16;
                 val04 = !music_changed_through_warp(sSourceWarpNodeId);
                 play_transition(WARP_TRANSITION_FADE_INTO_STAR, 0x14, 0x00, 0x00, 0x00);
+                break;
+
+            case WARP_OP_NONSTOP_JRB:
+                sDelayedWarpTimer = 32;
+                sSourceWarpNodeId = WARP_NODE_NONSTOP_JRB;
+                gJrbShipRaised = TRUE;
+                play_transition(WARP_TRANSITION_FADE_INTO_COLOR, 0x14, 0xFF, 0xFF, 0xFF);
                 break;
 
             case WARP_OP_CREDITS_START:
@@ -832,7 +866,7 @@ void initiate_delayed_warp(void) {
         } else {
             switch (sDelayedWarpOp) {
                 case WARP_OP_GAME_OVER:
-                    save_file_reload();
+                    // Stars that weren't saved are kept, and saved with the next one.
                     warp_special(-3);
                     break;
 
@@ -1022,6 +1056,20 @@ s32 play_mode_paused(void) {
             fade_into_special_warp(0, 0);
             gSavedCourseNum = COURSE_NONE;
         }
+    } else if (gPauseScreenMode == 4) {
+        // Exit course, in nonstop: out through the entrance, as if Mario had lost a life.
+        struct ObjectWarpNode *warpNode = area_get_warp_node(WARP_NODE_DEATH);
+
+        if (gMarioState->numLives == 0) {
+            fade_into_special_warp(-3, 0);
+        } else if (warpNode != NULL) {
+            initiate_warp(warpNode->node.destLevel & 0x7F, warpNode->node.destArea, warpNode->node.destNode, 0);
+            fade_into_special_warp(0, 0);
+        } else {
+            initiate_warp(LEVEL_CASTLE, 1, 0x1F, 0);
+            fade_into_special_warp(0, 0);
+        }
+        gSavedCourseNum = COURSE_NONE;
     } else if (gPauseScreenMode == 3) {
         // We should only be getting "int 3" to here
         initiate_warp(LEVEL_CASTLE, 1, 0x1F, 0);
@@ -1273,6 +1321,7 @@ s32 lvl_init_from_save_file(UNUSED s16 arg0, s32 levelNum) {
 
 s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
     s32 val4 = D_8032C9E0;
+    s32 cameFrom = gCurrLevelNum;
 
     D_8032C9E0 = 0;
     gCurrLevelNum = levelNum;
@@ -1287,6 +1336,11 @@ s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
         gMarioState->numCoins = 0;
         gHudDisplay.coins = 0;
         gCurrCourseStarFlags = save_file_get_star_flags(gCurrSaveFileNum - 1, gCurrCourseNum - 1);
+    }
+
+    // Back in Hazy Maze Cave from the Metal Cap's cave, the same act goes on.
+    if (cameFrom == LEVEL_COTMC) {
+        return 0;
     }
 
     if (gSavedCourseNum != gCurrCourseNum) {

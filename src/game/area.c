@@ -188,6 +188,7 @@ void clear_areas(void) {
     gWarpTransition.isActive = FALSE;
     gWarpTransition.pauseRendering = FALSE;
     gMarioSpawnInfo->areaIndex = -1;
+    gJrbShipRaised = FALSE;
 
     for (i = 0; i < 8; i++) {
         gAreaData[i].index = i;

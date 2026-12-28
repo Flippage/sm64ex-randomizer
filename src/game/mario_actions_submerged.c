@@ -16,6 +16,7 @@
 #include "behavior_data.h"
 #include "level_table.h"
 #include "thread6.h"
+#include "rando/rando_run.h"
 
 #define MIN_SWIM_STRENGTH 160
 #define MIN_SWIM_SPEED 16.0f
@@ -126,6 +127,11 @@ static void apply_water_current(struct MarioState *m, Vec3f step) {
 
         step[0] += currentSpeed * sins(currentAngle);
         step[2] += currentSpeed * coss(currentAngle);
+    }
+
+    // The current inside the ship only starts once the ship has risen.
+    if (gRandoRun.settings.nonstop && gCurrLevelNum == LEVEL_JRB && gCurrActNum == 1 && !gJrbShipRaised) {
+        return;
     }
 
     for (i = 0; i < 2; i++) {

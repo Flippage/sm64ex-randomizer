@@ -17,6 +17,7 @@
 #include "sound_init.h"
 #include "surface_terrains.h"
 #include "thread6.h"
+#include "rando/rando_warps.h"
 
 s32 check_common_idle_cancels(struct MarioState *m) {
     mario_drop_held_object(m);
@@ -1078,7 +1079,7 @@ s32 act_first_person(struct MarioState *m) {
     }
 
     if (m->floor->type == SURFACE_LOOK_UP_WARP) {
-        if (save_file_get_total_star_count(gCurrSaveFileNum - 1, 0, 0x18) >= 10) {
+        if (save_file_get_total_star_count(gCurrSaveFileNum - 1, 0, 0x18) >= gRequiredStars[STAR_REQ_TOTWC]) {
             sp1A = m->statusForCamera->headRotation[0];
             sp18 = ((m->statusForCamera->headRotation[1] * 4) / 3) + m->faceAngle[1];
             if (sp1A == -0x1800) {

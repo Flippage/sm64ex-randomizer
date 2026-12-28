@@ -29,6 +29,8 @@
 #include "engine/graph_node.h"
 #include "level_table.h"
 #include "pc/configfile.h"
+#include "rando/rando_run.h"
+#include "rando/rando_warps.h"
 
 #define CBUTTON_MASK (U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS)
 
@@ -3330,7 +3332,14 @@ void init_camera(struct Camera *c) {
 
     sCreditsPlayer2Pitch = 0;
     sCreditsPlayer2Yaw = 0;
-    gPrevLevel = gCurrLevelArea / 16;
+    // Mario leaves through the entrance he used, so film him as if he left that entrance's own level.
+    static u8 sPrevEntrance = 0;
+    if (gRandoRun.settings.adjustedExits && sPrevEntrance != 0) {
+        gPrevLevel = sPrevEntrance;
+    } else {
+        gPrevLevel = gCurrLevelArea / 16;
+    }
+    sPrevEntrance = rando_entrance_of(gCurrLevelNum);
     gCurrLevelArea = gCurrLevelNum * 16 + gCurrentArea->index;
     sSelectionFlags &= CAM_MODE_MARIO_SELECTED;
     sFramesPaused = 0;
@@ -3450,6 +3459,10 @@ void init_camera(struct Camera *c) {
             break;
         case AREA_TTM_OUTSIDE:
             gLakituState.mode = CAMERA_MODE_RADIAL;
+            break;
+        case AREA_JRB_MAIN:
+            // Coming back from inside the ship in nonstop would otherwise keep the wrong mode.
+            gLakituState.mode = CAMERA_MODE_FREE_ROAM;
             break;
     }
 
@@ -9202,7 +9215,7 @@ BAD_RETURN(s32) cutscene_non_painting_set_cam_pos(struct Camera *c) {
             break;
 
         case LEVEL_COTMC:
-            vec3f_set(c->pos, 3465.f, -1008.f, -2961.f);
+            vec3f_set(c->pos, 2500.f, -4010.f, 5630.f); // where Mario comes out in Hazy Maze Cave
             break;
 
         case LEVEL_RR:

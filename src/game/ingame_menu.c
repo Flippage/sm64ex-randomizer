@@ -24,6 +24,8 @@
 #include "types.h"
 #include "macros.h"
 #include "pc/cheats.h"
+#include "rando/rando_menu.h"
+#include "rando/rando_run.h"
 #ifdef BETTERCAMERA
 #include "bettercamera.h"
 #endif
@@ -1151,10 +1153,11 @@ void render_star_count_dialog_text(struct DialogEntry *dialog, s8 *linePos)
 void render_star_count_dialog_text(s8 *xMatrix, s16 *linePos)
 #endif
 {
-    s8 tensDigit = gDialogVariable / 10;
-    s8 onesDigit = gDialogVariable - (tensDigit * 10); // remainder
+    s8 hundredsDigit = gDialogVariable / 100;
+    s8 tensDigit = gDialogVariable / 10 % 10;
+    s8 onesDigit = gDialogVariable % 10;
 
-    if (tensDigit != 0) {
+    if (tensDigit != 0 || hundredsDigit != 0) {
 #if defined(VERSION_JP) || defined(VERSION_SH)
         create_dl_translation_matrix(MENU_MTX_NOPUSH, xMatrix[0] * 10, 0, 0);
         render_generic_char(tensDigit);
@@ -1167,6 +1170,11 @@ void render_star_count_dialog_text(s8 *xMatrix, s16 *linePos)
             create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE] * xMatrix[0]), 0, 0);
         }
 
+        if (hundredsDigit != 0) {
+            render_generic_char(hundredsDigit);
+            create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32) gDialogCharWidths[hundredsDigit], 0, 0);
+            linePos[0]++;
+        }
         render_generic_char(tensDigit);
         create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32) gDialogCharWidths[tensDigit], 0, 0);
         xMatrix[0] = 1;
@@ -2445,16 +2453,23 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
     u8 textCameraAngleR[] = { TEXT_CAMERA_ANGLE_R };
 #endif
 
-    handle_menu_scrolling(MENU_SCROLL_VERTICAL, index, 1, 3);
+    // Nonstop adds a way out through the entrance, above the camera option.
+    u8 textExitLobby[] = { TEXT_EXIT_LOBBY };
+    s8 cameraOption = gRandoRun.settings.nonstop ? 4 : 3;
+
+    handle_menu_scrolling(MENU_SCROLL_VERTICAL, index, 1, cameraOption);
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
 
     print_generic_string(x + 10, y - 2, textContinue);
-    print_generic_string(x + 10, y - 17, textExitCourse);
+    print_generic_string(x + 10, y - 17, textExitLobby);
+    if (gRandoRun.settings.nonstop) {
+        print_generic_string(x + 10, y - 32, textExitCourse);
+    }
 
-    if (index[0] != 3) {
-        print_generic_string(x + 10, y - 33, textCameraAngleR);
+    if (index[0] != cameraOption) {
+        print_generic_string(x + 10, y - 3 - (cameraOption - 1) * 15, textCameraAngleR);
         gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 
         create_dl_translation_matrix(MENU_MTX_PUSH, x - X_VAL8, (y - ((index[0] - 1) * yIndex)) - Y_VAL8, 0);
@@ -2706,6 +2721,8 @@ s16 render_pause_courses_and_castle(void) {
 
                 if (gDialogLineNum == 2) {
                     num = gDialogLineNum;
+                } else if (gDialogLineNum == 3 && gRandoRun.settings.nonstop) {
+                    num = 4; // 3 closes the game
                 } else {
                     num = 1;
                 }
@@ -2735,6 +2752,8 @@ s16 render_pause_courses_and_castle(void) {
             }
             break;
     }
+
+    rando_menu_print_run(gDialogTextAlpha);
 
     if (gDialogTextAlpha < 250) {
         gDialogTextAlpha += 25;
@@ -3080,6 +3099,7 @@ s16 render_course_complete_screen(void) {
             break;
         case DIALOG_STATE_VERTICAL:
             shade_screen();
+            rando_menu_print_run(gDialogTextAlpha);
             render_course_complete_lvl_info_and_hud_str();
 #ifdef VERSION_EU
             render_save_confirmation(86, &gDialogLineNum, 20);
@@ -3123,6 +3143,10 @@ s16 render_menus_and_dialogs() {
     s16 mode = 0;
 
     create_dl_ortho_matrix();
+
+    if (gMarioState->action == ACT_JUMBO_STAR_CUTSCENE) {
+        rando_menu_print_run(255);
+    }
 
     if (gMenuMode != -1) {
         switch (gMenuMode) {

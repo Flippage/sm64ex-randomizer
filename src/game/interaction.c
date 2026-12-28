@@ -23,6 +23,8 @@
 #include "sm64.h"
 #include "sound_init.h"
 #include "thread6.h"
+#include "rando/rando_run.h"
+#include "rando/rando_warps.h"
 
 #define INT_GROUND_POUND_OR_TWIRL (1 << 0) // 0x01
 #define INT_PUNCH                 (1 << 1) // 0x02
@@ -763,11 +765,15 @@ u32 interact_water_ring(struct MarioState *m, UNUSED u32 interactType, struct Ob
 u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct Object *o) {
     u32 starIndex;
     u32 starGrabAction = ACT_STAR_DANCE_EXIT;
-    u32 noExit = (o->oInteractionSubtype & INT_SUBTYPE_NO_EXIT) != 0;
+    // Bowser's keys always end the level.
+    u32 nonstop = gCurrLevelNum == LEVEL_BOWSER_1 || gCurrLevelNum == LEVEL_BOWSER_2 ? 0 : gRandoRun.settings.nonstop;
+    u32 noExit = (o->oInteractionSubtype & INT_SUBTYPE_NO_EXIT) || nonstop;
     u32 grandStar = (o->oInteractionSubtype & INT_SUBTYPE_GRAND_STAR) != 0;
 
     if (m->health >= 0x100) {
-        mario_stop_riding_and_holding(m);
+        if (nonstop != 2) {
+            mario_stop_riding_and_holding(m);
+        }
         queue_rumble_data(5, 80);
 
         if (!noExit) {
@@ -819,6 +825,15 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
 
         if (grandStar) {
             return set_mario_action(m, ACT_JUMBO_STAR_CUTSCENE, 0);
+        }
+
+        if (nonstop == 2) {
+            // Mario just carries on, so nothing asks whether to save.
+            save_file_do_save(gCurrSaveFileNum - 1);
+            // Inside the sunken ship he still stops, as the star is what raises the ship.
+            if (gCurrLevelNum != LEVEL_JRB || gCurrAreaIndex != 2) {
+                return FALSE;
+            }
         }
 
         return set_mario_action(m, starGrabAction, noExit + 2 * grandStar);
@@ -889,11 +904,12 @@ u32 interact_warp(struct MarioState *m, UNUSED u32 interactType, struct Object *
 u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Object *o) {
     u32 doorAction = 0;
     u32 saveFlags = save_file_get_flags();
-    s16 warpDoorId = o->oBehParams >> 24;
+    u32 warpDoorId = (o->oBehParams >> 24) & 0xFF; // stars needed, or which key
+    s32 numStars = save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
     u32 actionArg;
 
     if (m->action == ACT_WALKING || m->action == ACT_DECELERATING) {
-        if (warpDoorId == 1 && !(saveFlags & SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR)) {
+        if (gRandoRun.settings.keepStructure && warpDoorId == WARP_DOOR_UPSTAIRS_KEY && !(saveFlags & SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR)) {
             if (!(saveFlags & SAVE_FLAG_HAVE_KEY_2)) {
                 if (!sDisplayingDoorText) {
                     set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG,
@@ -907,7 +923,7 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
             doorAction = ACT_UNLOCKING_KEY_DOOR;
         }
 
-        if (warpDoorId == 2 && !(saveFlags & SAVE_FLAG_UNLOCKED_BASEMENT_DOOR)) {
+        if (gRandoRun.settings.keepStructure && warpDoorId == WARP_DOOR_BASEMENT_KEY && !(saveFlags & SAVE_FLAG_UNLOCKED_BASEMENT_DOOR)) {
             if (!(saveFlags & SAVE_FLAG_HAVE_KEY_1)) {
                 if (!sDisplayingDoorText) {
                     // Moat door skip was intended confirmed
@@ -920,6 +936,14 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
             }
 
             doorAction = ACT_UNLOCKING_KEY_DOOR;
+        }
+
+        if (warpDoorId < WARP_DOOR_UPSTAIRS_KEY && numStars < (s32) warpDoorId) {
+            if (!sDisplayingDoorText) {
+                sDisplayingDoorText = TRUE;
+                return set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG, (DIALOG_024 << 16) + warpDoorId - numStars);
+            }
+            return FALSE;
         }
 
         if (m->action == ACT_WALKING || m->action == ACT_DECELERATING) {
@@ -943,6 +967,11 @@ u32 interact_warp_door(struct MarioState *m, UNUSED u32 interactType, struct Obj
 }
 
 u32 get_door_save_file_flag(struct Object *door) {
+    // Doors with changed numbers can't be told apart by them, so they open without the ceremony.
+    if (gRandoRun.settings.starDoors != 0) {
+        return 0;
+    }
+
     u32 saveFileFlag = 0;
     s16 requiredNumStars = door->oBehParams >> 24;
 
@@ -1012,38 +1041,14 @@ u32 interact_door(struct MarioState *m, UNUSED u32 interactType, struct Object *
 
             return set_mario_action(m, enterDoorAction, actionArg);
         } else if (!sDisplayingDoorText) {
-            u32 text = DIALOG_022 << 16;
-
-            switch (requiredNumStars) {
-                case 1:
-                    text = DIALOG_024 << 16;
-                    break;
-                case 3:
-                    text = DIALOG_025 << 16;
-                    break;
-                case 8:
-                    text = DIALOG_026 << 16;
-                    break;
-                case 30:
-                    text = DIALOG_027 << 16;
-                    break;
-                case 50:
-                    text = DIALOG_028 << 16;
-                    break;
-                case 70:
-                    text = DIALOG_029 << 16;
-                    break;
+            u32 text = (DIALOG_024 << 16) + requiredNumStars - numStars;
+            if (requiredNumStars == gRequiredStars[STAR_REQ_BITS]) {
+                text = (DIALOG_029 << 16) + requiredNumStars;
             }
-
-            text += requiredNumStars - numStars;
 
             sDisplayingDoorText = TRUE;
             return set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG, text);
         }
-    } else if (m->action == ACT_IDLE && sDisplayingDoorText == TRUE && requiredNumStars == 70) {
-        m->interactObj = o;
-        m->usedObj = o;
-        return set_mario_action(m, ACT_ENTERING_STAR_DOOR, should_push_or_pull_door(m, o));
     }
 
     return FALSE;
@@ -1741,7 +1746,10 @@ void mario_process_interactions(struct MarioState *m) {
     sDelayInvincTimer = FALSE;
     sInvulnerable = (m->action & ACT_FLAG_INVULNERABLE) || m->invincTimer != 0;
 
-    if (!(m->action & ACT_FLAG_INTANGIBLE) && m->collidedObjInteractTypes != 0) {
+    if (gFirstMarioFrames > 0) {
+        // Objects are still moving to where the seed puts them.
+        gFirstMarioFrames--;
+    } else if (!(m->action & ACT_FLAG_INTANGIBLE) && m->collidedObjInteractTypes != 0) {
         s32 i;
         for (i = 0; i < 31; i++) {
             u32 interactType = sInteractionHandlers[i].interactType;
