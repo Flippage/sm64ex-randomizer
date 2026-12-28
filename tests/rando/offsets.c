@@ -17,7 +17,7 @@ int main(int argc, char **argv) {
     F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
     F(MarioState, action); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
-    O(activeFlags); O(behavior); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
+    O(activeFlags); O(behavior); O(randoId); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
     F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
     fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),
             (unsigned) sizeof(struct SaveFile), OBJECT_POOL_CAPACITY);

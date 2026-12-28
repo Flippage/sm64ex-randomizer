@@ -43,6 +43,7 @@ struct SpawnInfo
     /*0x14*/ void *behaviorScript;
     /*0x18*/ struct GraphNode *unk18;
     /*0x1C*/ struct SpawnInfo *next;
+    u32 randoId; // rando_rng.h
 };
 
 struct UnusedArea28

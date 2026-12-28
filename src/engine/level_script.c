@@ -23,6 +23,7 @@
 #include "surface_collision.h"
 #include "surface_load.h"
 #include "level_table.h"
+#include "rando/rando_rng.h"
 
 #define CMD_GET(type, offset) (*(type *) (CMD_PROCESS_OFFSET(offset) + (u8 *) sCurrentCmd))
 
@@ -342,6 +343,9 @@ static void level_cmd_free_level_pool(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
+// Counts the area's objects, also those the act leaves out, so each keeps its number in every act.
+static u16 sAreaObjectIndex;
+
 static void level_cmd_begin_area(void) {
     u8 areaIndex = CMD_GET(u8, 2);
     void *geoLayoutAddr = CMD_GET(void *, 4);
@@ -352,6 +356,7 @@ static void level_cmd_begin_area(void) {
         struct GraphNodeCamera *node = (struct GraphNodeCamera *) screenArea->views[0];
 
         sCurrAreaIndex = areaIndex;
+        sAreaObjectIndex = 0;
         screenArea->areaIndex = areaIndex;
         gAreas[areaIndex].unk04 = screenArea;
 
@@ -442,6 +447,7 @@ static void level_cmd_place_object(void) {
     u8 val7 = 1 << (gCurrActNum - 1);
     u16 model;
     struct SpawnInfo *spawnInfo;
+    u16 objectIndex = sAreaObjectIndex++;
 
     if (sCurrAreaIndex != -1 && ((CMD_GET(u8, 2) & val7) || CMD_GET(u8, 2) == 0x1F)) {
         model = CMD_GET(u8, 3);
@@ -462,6 +468,7 @@ static void level_cmd_place_object(void) {
         spawnInfo->behaviorScript = CMD_GET(void *, 20);
         spawnInfo->unk18 = gLoadedGraphNodes[model];
         spawnInfo->next = gAreas[sCurrAreaIndex].objectSpawnInfos;
+        spawnInfo->randoId = rando_object_id(RANDO_ID_LEVEL, gCurrLevelNum, sCurrAreaIndex, objectIndex);
 
         gAreas[sCurrAreaIndex].objectSpawnInfos = spawnInfo;
     }

@@ -54,6 +54,18 @@ def enter(g, level):
     time.sleep(1.5)
 
 
+def enter_act(g, level, course, act):
+    """Goes into a course through its star screen, choosing an act even when the save hasn't reached it."""
+    slot = g.r('gCurrSaveFileNum', 'h') - 1
+    g.w('gSaveBuffer', 'B', 0x3F, off=slot * 2 * g.i['SaveFile.size'] + g.i['SaveFile.courseStars'] + course - 1)
+    enter(g, level)
+    g.w('sSelectableStarIndex', 'b', act - 1)
+    time.sleep(0.2)
+    g.w('sSelectedActIndex', 'b', act - 1)
+    press_until(g, lambda: any(g.objects('bhvMario')), 15, 'the course to start')
+    expect(g.r('gCurrActNum', 'h') == act, f"act {g.r('gCurrActNum', 'h')} started instead of {act}")
+
+
 def star_and_door():
     g = open_game('star', 0)
     try:

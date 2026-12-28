@@ -11,6 +11,12 @@
 
 #include "special_presets.h"
 
+#include "game/area.h"
+#include "rando/rando_rng.h"
+
+// The number for the object spawn_special_objects is making.
+static u32 sSpecialRandoId;
+
 /*
  * Converts the rotation value supplied by macro objects into one
  * that can be used by in-game objects.
@@ -48,6 +54,7 @@ void spawn_macro_abs_yrot_2params(u32 model, const BehaviorScript *behavior, s16
         struct Object *newObj = spawn_object_abs_with_rot(
             &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) params) << 16;
+        newObj->randoId = sSpecialRandoId;
     }
 }
 
@@ -61,6 +68,7 @@ void spawn_macro_abs_yrot_param1(u32 model, const BehaviorScript *behavior, s16 
         struct Object *newObj = spawn_object_abs_with_rot(
             &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) param) << 24;
+        newObj->randoId = sSpecialRandoId;
     }
 }
 
@@ -77,6 +85,7 @@ void spawn_macro_abs_special(u32 model, const BehaviorScript *behavior, s16 x, s
     newObj->oMacroUnk108 = (f32) unkA;
     newObj->oMacroUnk10C = (f32) unkB;
     newObj->oMacroUnk110 = (f32) unkC;
+    newObj->randoId = sSpecialRandoId;
 }
 
 static void spawn_macro_coin_unknown(const BehaviorScript *behavior, s16 a1[]) {
@@ -115,7 +124,8 @@ void spawn_macro_objects(s16 areaIndex, s16 *macroObjList) {
     gMacroObjectDefaultParent.header.gfx.unk18 = areaIndex;
     gMacroObjectDefaultParent.header.gfx.unk19 = areaIndex;
 
-    while (TRUE) {
+    // Collected objects are counted too, so each keeps its number.
+    for (u32 index = 0;; index++) {
         if (*macroObjList == -1) { // An encountered value of -1 means the list has ended.
             break;
         }
@@ -167,6 +177,7 @@ void spawn_macro_objects(s16 areaIndex, s16 *macroObjList) {
             newObj->respawnInfoType = RESPAWN_INFO_TYPE_16;
             newObj->respawnInfo = macroObjList - 1;
             newObj->parentObj = newObj;
+            newObj->randoId = rando_object_id(RANDO_ID_MACRO, gCurrLevelNum, areaIndex, index);
         }
     }
 }
@@ -262,6 +273,7 @@ void spawn_special_objects(s16 areaIndex, s16 **specialObjList) {
     gMacroObjectDefaultParent.header.gfx.unk19 = areaIndex;
 
     for (i = 0; i < numOfSpecialObjects; i++) {
+        sSpecialRandoId = rando_object_id(RANDO_ID_SPECIAL, gCurrLevelNum, areaIndex, i);
         presetID = (u8) * *specialObjList;
         (*specialObjList)++;
         x = **specialObjList;
