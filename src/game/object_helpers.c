@@ -183,10 +183,14 @@ Gfx *geo_switch_area(s32 callContext, struct GraphNode *node) {
         } else {
             gFindFloorIncludeSurfaceIntangible = TRUE;
 
-            find_floor(gMarioObject->oPosX, gMarioObject->oPosY, gMarioObject->oPosZ, &sp20);
+            // While the camera shows where a star is, draw the star's room.
+            struct Object *seen = gCameraShowsStar && gCutsceneFocus != NULL ? gCutsceneFocus : gMarioObject;
+            find_floor(seen->oPosX, seen->oPosY, seen->oPosZ, &sp20);
 
             if (sp20) {
-                gMarioCurrentRoom = sp20->room;
+                if (seen == gMarioObject) {
+                    gMarioCurrentRoom = sp20->room;
+                }
                 sp26 = sp20->room - 1;
                 print_debug_top_down_objectinfo("areainfo %d", sp20->room);
 
@@ -2433,6 +2437,8 @@ void cur_obj_enable_rendering_if_mario_in_room(void) {
         } else if (gDoorAdjacentRooms[gMarioCurrentRoom][0] == o->oRoom) {
             marioInRoom = TRUE;
         } else if (gDoorAdjacentRooms[gMarioCurrentRoom][1] == o->oRoom) {
+            marioInRoom = TRUE;
+        } else if (gDoorAdjacentRooms[o->oRoom][0] == gMarioCurrentRoom || gDoorAdjacentRooms[o->oRoom][1] == gMarioCurrentRoom) {
             marioInRoom = TRUE;
         } else {
             marioInRoom = FALSE;

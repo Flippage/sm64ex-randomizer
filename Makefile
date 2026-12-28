@@ -761,6 +761,7 @@ distclean:
 
 rando-test:
 	$(MAKE) -C tests/rando
+	$(PYTHON) tests/rando/check_layouts.py --seeds 20
 
 test: $(ROM)
 	$(EMULATOR) $(EMU_FLAGS) $<

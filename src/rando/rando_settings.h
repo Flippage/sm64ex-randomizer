@@ -24,7 +24,7 @@ struct RandoSettings {
 
 /* How it looks and sounds. Never affects where anything is. */
 struct RandoLooks {
-    u8 mario; /* 0 original, 1 random, 2 changes all the time */
+    u8 mario; /* 0 original, 1 clothes random, 2 skin and hair too */
     u8 music; /* 0 original, 1 random, 2 off */
     u8 sky;
     u8 coins;

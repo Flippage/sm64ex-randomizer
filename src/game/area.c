@@ -23,6 +23,7 @@
 #include "level_table.h"
 
 #include "gfx_dimensions.h"
+#include "rando/rando_place.h"
 
 struct SpawnInfo gPlayerSpawnInfos[1];
 struct GraphNode *D_8033A160[0x100];
@@ -231,6 +232,8 @@ void clear_area_graph_nodes(void) {
 }
 
 void load_area(s32 index) {
+    rando_place_new_area();
+
     if (gCurrentArea == NULL && gAreaData[index].unk04 != NULL) {
         gCurrentArea = &gAreaData[index];
         gCurrAreaIndex = gCurrentArea->index;

@@ -20,9 +20,24 @@ void bhv_sunken_ship_part_loop(void) {
     cur_obj_disable_rendering();
 }
 
+/* The ship is raised once its star has been taken. In nonstop mode that's while Mario is in the level. */
+static s32 jrb_ship_is_raised(void) {
+    return gCurrActNum > 1 || gJrbShipRaised;
+}
+
+void bhv_sunken_ship_collision_loop(void) {
+    if (jrb_ship_is_raised()) {
+        obj_mark_for_deletion(o);
+    }
+}
+
 void bhv_ship_part_3_loop(void) {
     s16 sp1E = o->oFaceAnglePitch;
     s16 sp1C = o->oFaceAngleRoll;
+    if (!jrb_ship_is_raised()) {
+        obj_mark_for_deletion(o);
+        return;
+    }
     cur_obj_set_pos_to_home_with_debug();
     o->oShipPart3UnkF4 += 0x100;
     o->oFaceAnglePitch = sins(o->oShipPart3UnkF4) * 1024.0f;
@@ -45,8 +60,12 @@ void bhv_jrb_sliding_box_loop(void) {
     s16 sp1E;
     if (o->oJrbSlidingBoxUnkF4 == NULL) {
         sp3C = cur_obj_nearest_object_with_behavior(bhvInSunkenShip3);
-        if (sp3C != NULL) // NULL check only for assignment, not for dereference?
-            o->oJrbSlidingBoxUnkF4 = sp3C;
+        if (!jrb_ship_is_raised() || sp3C == NULL) {
+            obj_mark_for_deletion(o);
+            return;
+        }
+        o->oJrbSlidingBoxUnkF4 = sp3C;
+        sp1E = sp3C->oFaceAnglePitch;
         o->oParentRelativePosX = o->oPosX - sp3C->oPosX;
         o->oParentRelativePosY = o->oPosY - sp3C->oPosY;
         o->oParentRelativePosZ = o->oPosZ - sp3C->oPosZ;

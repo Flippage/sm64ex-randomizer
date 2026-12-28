@@ -52,13 +52,7 @@ static s32 boo_should_be_stopped(void) {
 }
 
 static s32 boo_should_be_active(void) {
-    f32 activationRadius;
-
-    if (cur_obj_has_behavior(bhvBalconyBigBoo)) {
-        activationRadius = 5000.0f;
-    } else {
-        activationRadius = 1500.0f;
-    }
+    f32 activationRadius = 5000.0f;
 
     if (cur_obj_has_behavior(bhvMerryGoRoundBigBoo) || cur_obj_has_behavior(bhvMerryGoRoundBoo)) {
         if (gMarioOnMerryGoRound == TRUE) {
@@ -98,6 +92,7 @@ void bhv_courtyard_boo_triplet_init(void) {
         );
 
         boo->oMoveAngleYaw = random_u16();
+        boo->randoId = rando_child_id(o->randoId, i);
     }
 }
 
@@ -377,7 +372,7 @@ static void boo_act_0(void) {
     o->oMoveAngleYaw = o->oBooInitialMoveYaw;
     boo_stop();
 
-    o->oBooParentBigBoo = cur_obj_nearest_object_with_behavior(bhvGhostHuntBigBoo);
+    o->oBooParentBigBoo = gCurrActNum == 1 ? cur_obj_nearest_object_with_behavior(bhvGhostHuntBigBoo) : NULL;
     o->oBooBaseScale = 1.0f;
     o->oBooTargetOpacity = 0xFF;
 
@@ -440,7 +435,7 @@ static void boo_act_2(void) {
 
 static void boo_act_3(void) {
     if (boo_update_during_death()) {
-        if (o->oBehParams2ndByte != 0) {
+        if (o->oBehParams2ndByte != 0 || gCurrActNum != 1) {
             obj_mark_for_deletion(o);
         } else {
             o->oAction = 4;
@@ -576,18 +571,23 @@ static void big_boo_act_2(void) {
     }
 }
 
+static void big_boo_spawn_star(void) {
+    struct Surface *floor;
+    spawn_default_star(o->oPosX, find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor) + 300.0f, o->oPosZ);
+}
+
 static void big_boo_spawn_ghost_hunt_star(void) {
-    spawn_default_star(980.0f, 1100.0f, 250.0f);
+    big_boo_spawn_star();
 }
 
 static void big_boo_spawn_balcony_star(void) {
-    spawn_default_star(700.0f, 3200.0f, 1900.0f);
+    big_boo_spawn_star();
 }
 
 static void big_boo_spawn_merry_go_round_star(void) {
     struct Object *merryGoRound;
 
-    spawn_default_star(-1600.0f, -2100.0f, 205.0f);
+    big_boo_spawn_star();
 
     merryGoRound = cur_obj_nearest_object_with_behavior(bhvMerryGoRound);
 

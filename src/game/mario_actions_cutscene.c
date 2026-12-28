@@ -31,6 +31,7 @@
 #include "../../include/libc/stdlib.h"
 #include "pc/pc_main.h"
 #include "rando/rando_run.h"
+#include "rando/rando_looks.h"
 
 // TODO: put this elsewhere
 enum SaveOption { SAVE_OPT_SAVE_AND_CONTINUE = 1, SAVE_OPT_SAVE_AND_QUIT, SAVE_OPT_SAVE_EXIT_GAME, SAVE_OPT_CONTINUE_DONT_SAVE };
@@ -469,7 +470,7 @@ s32 act_reading_automatic_dialog(struct MarioState *m) {
             disable_time_stop();
             if (gShouldNotPlayCastleMusic) {
                 gShouldNotPlayCastleMusic = FALSE;
-                play_cutscene_music(SEQUENCE_ARGS(0, SEQ_LEVEL_INSIDE_CASTLE));
+                play_cutscene_music(SEQUENCE_ARGS_RANDO(0, SEQ_LEVEL_INSIDE_CASTLE));
             }
             if (m->prevAction == ACT_STAR_DANCE_WATER) {
                 set_mario_action(m, ACT_WATER_IDLE, 0); // 100c star?
@@ -586,7 +587,8 @@ void general_star_dance_handler(struct MarioState *m, s32 isInWater) {
     if (m->actionState == 0) {
         switch (++m->actionTimer) {
             case 1:
-                spawn_object(m->marioObj, MODEL_STAR, bhvCelebrationStar);
+                init_star_color(spawn_object(m->marioObj, MODEL_STAR, bhvCelebrationStar), gCurrCourseNum,
+                                gLastCompletedStarNum - 1);
                 disable_background_sound();
                 if (m->actionArg & 1) {
                     play_course_clear();
@@ -664,7 +666,8 @@ s32 act_fall_after_star_grab(struct MarioState *m) {
         m->particleFlags |= PARTICLE_WATER_SPLASH;
         return set_mario_action(m, ACT_STAR_DANCE_WATER, m->actionArg);
     }
-    if (perform_air_step(m, 1) == AIR_STEP_LANDED) {
+    // No grabbing ledges: stars can be next to one now, and Mario would never dance.
+    if (perform_air_step(m, 0) == AIR_STEP_LANDED) {
         play_mario_landing_sound(m, SOUND_ACTION_TERRAIN_LANDING);
         set_mario_action(m, m->actionArg & 1 ? ACT_STAR_DANCE_NO_EXIT : ACT_STAR_DANCE_EXIT,
                          m->actionArg);
@@ -825,7 +828,8 @@ s32 act_unlocking_star_door(struct MarioState *m) {
             break;
         case 1:
             if (is_anim_at_end(m)) {
-                spawn_object(m->marioObj, MODEL_STAR, bhvUnlockDoorStar);
+                init_star_color(spawn_object(m->marioObj, MODEL_STAR, bhvUnlockDoorStar), random_u16() & 0xFF,
+                                random_u16() & 7);
                 m->actionState++;
             }
             break;
@@ -1002,8 +1006,8 @@ s32 act_spawn_spin_airborne(struct MarioState *m) {
         return set_water_plunge_action(m);
     }
 
-    // updates all velocity variables based on m->forwardVel
-    mario_set_forward_vel(m, m->forwardVel);
+    // straight down, as the place he starts from may be small
+    mario_set_forward_vel(m, 0.0f);
 
     // landed on floor, play spawn land animation
     if (perform_air_step(m, 0.0) == AIR_STEP_LANDED) {
@@ -2010,6 +2014,7 @@ static void end_peach_cutscene_mario_landing(struct MarioState *m) {
         sEndJumboStarObj = spawn_object_abs_with_rot(gCurrentObject, 0, MODEL_STAR, bhvStaticObject, 0,
                                                      2528, -1800, 0, 0, 0);
         obj_scale(sEndJumboStarObj, 3.0);
+        init_star_color(sEndJumboStarObj, COURSE_CAKE_END, 0);
         advance_cutscene_step(m);
     }
 }

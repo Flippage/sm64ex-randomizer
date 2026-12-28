@@ -675,6 +675,7 @@ extern struct Camera *gCamera;
 #endif
 
 extern struct Object *gCutsceneFocus;
+extern u8 gCameraShowsStar;
 extern struct Object *gSecondCameraFocus;
 extern u8 gRecentCutscene;
 

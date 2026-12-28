@@ -44,6 +44,11 @@
 #include "save_file.h"
 #include "seq_ids.h"
 #include "spawn_sound.h"
+#include "rando/rando_marks.h"
+#include "rando/rando_place.h"
+#include "rando/rando_rng.h"
+#include "rando/rando_run.h"
+#include "rando/rando_looks.h"
 
 #define POS_OP_SAVE_POSITION 0
 #define POS_OP_COMPUTE_VELOCITY 1

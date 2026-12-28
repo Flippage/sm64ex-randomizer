@@ -22,6 +22,7 @@
 #include "behavior_actions.h"
 #include "save_file.h"
 #include "debug_course.h"
+#include "rando/rando_dump.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
 #ifdef VERSION_EU
@@ -35,6 +36,7 @@
 #include "../../include/libc/stdlib.h"
 
 #include "pc/pc_main.h"
+#include "rando/rando_looks.h"
 
 #define PLAY_MODE_NORMAL 0
 #define PLAY_MODE_PAUSED 2
@@ -433,18 +435,18 @@ void init_mario_after_warp(void) {
         set_background_music(gCurrentArea->musicParam, gCurrentArea->musicParam2, 0);
 
         if (gMarioState->flags & MARIO_METAL_CAP) {
-            play_cap_music(SEQUENCE_ARGS(4, SEQ_EVENT_METAL_CAP));
+            play_cap_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_METAL_CAP));
         }
 
         if (gMarioState->flags & (MARIO_VANISH_CAP | MARIO_WING_CAP)) {
-            play_cap_music(SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP));
+            play_cap_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP));
         }
 
 #ifndef VERSION_JP
         if (gCurrLevelNum == LEVEL_BOB
-            && get_current_background_music() != SEQUENCE_ARGS(4, SEQ_LEVEL_SLIDE)
+            && get_current_background_music() != SEQUENCE_ARGS_RANDO(4, SEQ_LEVEL_SLIDE)
             && sTimerRunning != 0) {
-            play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS(4, SEQ_LEVEL_SLIDE), 0);
+            play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS_RANDO(4, SEQ_LEVEL_SLIDE), 0);
         }
 #endif
 
@@ -584,8 +586,8 @@ s16 music_changed_through_warp(s16 arg) {
 
     if (levelNum == LEVEL_BOB && levelNum == gCurrLevelNum && destArea == gCurrAreaIndex) {
         sp2C = get_current_background_music();
-        if (sp2C == SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP | SEQ_VARIATION)
-            || sp2C == SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP)) {
+        if (sp2C == SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP | SEQ_VARIATION)
+            || sp2C == SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP)) {
             val4 = 0;
         }
     } else {
@@ -1270,6 +1272,10 @@ s32 init_level(void) {
 s32 lvl_init_or_update(s16 initOrUpdate, UNUSED s32 unused) {
     s32 result = 0;
 
+    if (gRandoDumping) {
+        return initOrUpdate == 0 ? 1 : rando_dump_level();
+    }
+
     switch (initOrUpdate) {
         case 0:
             result = init_level();
@@ -1322,6 +1328,12 @@ s32 lvl_init_from_save_file(UNUSED s16 arg0, s32 levelNum) {
 s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
     s32 val4 = D_8032C9E0;
     s32 cameFrom = gCurrLevelNum;
+
+    if (gRandoDumping) {
+        gCurrLevelNum = rando_dump_next_level();
+        gCurrCourseNum = gLevelToCourseNumTable[gCurrLevelNum - 1];
+        return 0;
+    }
 
     D_8032C9E0 = 0;
     gCurrLevelNum = levelNum;

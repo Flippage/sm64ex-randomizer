@@ -31,6 +31,11 @@
 #include "save_file.h"
 #include "spawn_object.h"
 #include "spawn_sound.h"
+#include "rando/rando_marks.h"
+#include "rando/rando_place.h"
+#include "rando/rando_rng.h"
+#include "rando/rando_run.h"
+#include "rando/rando_looks.h"
 
 /**
  * @file obj_behaviors.c
@@ -150,7 +155,7 @@ s32 obj_find_wall(f32 objNewX, f32 objY, f32 objNewZ, f32 objVelX, f32 objVelZ) 
     hitbox.y = objY;
     hitbox.z = objNewZ;
     hitbox.offsetY = o->hitboxHeight / 2;
-    hitbox.radius = o->hitboxRadius;
+    hitbox.radius = min(o->hitboxRadius, 200); // big ones would get stuck in narrow places
 
     if (find_wall_collisions(&hitbox) != 0) {
         o->oPosX = hitbox.x;
@@ -759,15 +764,16 @@ s32 obj_lava_death(void) {
 /**
  * Spawns an orange number object relatively, such as those that count up for secrets.
  */
-void spawn_orange_number(s8 behParam, s16 relX, s16 relY, s16 relZ) {
+struct Object *spawn_orange_number(s8 behParam, s16 relX, s16 relY, s16 relZ) {
     struct Object *orangeNumber;
 
     if (behParam >= 10) {
-        return;
+        return NULL;
     }
 
     orangeNumber = spawn_object_relative(behParam, relX, relY, relZ, o, MODEL_NUMBER, bhvOrangeNumber);
     orangeNumber->oPosY += 25.0f;
+    return orangeNumber;
 }
 
 /**

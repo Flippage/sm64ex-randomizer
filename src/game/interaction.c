@@ -23,8 +23,10 @@
 #include "sm64.h"
 #include "sound_init.h"
 #include "thread6.h"
+#include "rando/rando_marks.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
+#include "rando/rando_looks.h"
 
 #define INT_GROUND_POUND_OR_TWIRL (1 << 0) // 0x01
 #define INT_PUNCH                 (1 << 1) // 0x02
@@ -52,6 +54,9 @@ u32 interact_coin(struct MarioState *, u32, struct Object *);
 u32 interact_water_ring(struct MarioState *, u32, struct Object *);
 u32 interact_star_or_key(struct MarioState *, u32, struct Object *);
 u32 interact_bbh_entrance(struct MarioState *, u32, struct Object *);
+/* Mario came in at the top of the pyramid, so its elevator goes down to meet the ones it carries. */
+u8 gLowerPyramidElevator = FALSE;
+
 u32 interact_warp(struct MarioState *, u32, struct Object *);
 u32 interact_warp_door(struct MarioState *, u32, struct Object *);
 u32 interact_door(struct MarioState *, u32, struct Object *);
@@ -802,6 +807,7 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
 
         spawn_object(o, MODEL_NONE, bhvStarKeyCollectionPuffSpawner);
 
+        delete_star_number(o);
         o->oInteractStatus = INT_STATUS_INTERACTED;
         m->interactObj = o;
         m->usedObj = o;
@@ -894,6 +900,7 @@ u32 interact_warp(struct MarioState *m, UNUSED u32 interactType, struct Object *
             }
 
             mario_stop_riding_object(m);
+            gLowerPyramidElevator = gCurrCourseNum == COURSE_SSL && o->oBehParams2ndByte == 0x1E;
             return set_mario_action(m, ACT_DISAPPEARED, (WARP_OP_WARP_OBJECT << 16) + 2);
         }
     }
@@ -1561,17 +1568,17 @@ u32 interact_cap(struct MarioState *m, UNUSED u32 interactType, struct Object *o
         switch (capFlag) {
             case MARIO_VANISH_CAP:
                 capTime = 600;
-                capMusic = SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP);
+                capMusic = SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP);
                 break;
 
             case MARIO_METAL_CAP:
                 capTime = 600;
-                capMusic = SEQUENCE_ARGS(4, SEQ_EVENT_METAL_CAP);
+                capMusic = SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_METAL_CAP);
                 break;
 
             case MARIO_WING_CAP:
                 capTime = 1800;
-                capMusic = SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP);
+                capMusic = SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP);
                 break;
         }
 

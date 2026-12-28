@@ -7,7 +7,7 @@ static const Lights1 star_seg3_lights_0302A6D8 = gdSPDefLights1(
 );
 
 // 0x0302A6F0
-ALIGNED8 static const u8 star_seg3_texture_0302A6F0[] = {
+ALIGNED8 const u8 star_seg3_texture_0302A6F0[] = {
 #include "actors/star/star_surface.rgba16.inc.c"
 };
 
@@ -63,6 +63,24 @@ const Gfx star_seg3_dl_0302B870[] = {
     gsSPTexture(0x07C0, 0x07C0, 0, G_TX_RENDERTILE, G_OFF),
     gsSPClearGeometryMode(G_TEXTURE_GEN),
     gsDPSetEnvColor(255, 255, 255, 255),
+    gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
+    gsSPEndDisplayList(),
+};
+
+// The same star in the primitive color. rando_looks.c fills in the texture.
+ALIGNED8 u8 gTintedStarTexture[32 * 32 * 4];
+
+const Gfx star_seg3_dl_tinted[] = {
+    gsDPPipeSync(),
+    gsSPSetGeometryMode(G_TEXTURE_GEN),
+    gsDPSetEnvColor(255, 255, 255, 255),
+    gsDPSetCombineLERP(TEXEL0, PRIMITIVE, TEXEL0_ALPHA, PRIMITIVE, 0, 0, 0, ENVIRONMENT, TEXEL0, PRIMITIVE, TEXEL0_ALPHA, PRIMITIVE, 0, 0, 0, ENVIRONMENT),
+    gsDPLoadTextureBlock(gTintedStarTexture, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
+    gsSPTexture(0x07C0, 0x07C0, 0, G_TX_RENDERTILE, G_ON),
+    gsSPDisplayList(star_seg3_dl_0302B7B0),
+    gsDPPipeSync(),
+    gsSPTexture(0x07C0, 0x07C0, 0, G_TX_RENDERTILE, G_OFF),
+    gsSPClearGeometryMode(G_TEXTURE_GEN),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
     gsSPEndDisplayList(),
 };

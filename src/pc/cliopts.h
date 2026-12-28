@@ -15,6 +15,9 @@ struct PCCLIOptions  {
     char GameDir[SYS_MAX_PATH];
     char NewCode[SYS_MAX_PATH]; // share code after --new
     char Looks[SYS_MAX_PATH];
+    char DumpFile[SYS_MAX_PATH]; // rando/rando_dump.h
+    char DumpSeeds[SYS_MAX_PATH];
+    char DumpLevels[SYS_MAX_PATH];
 };
 
 extern struct PCCLIOptions gCLIOpts;

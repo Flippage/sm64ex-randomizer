@@ -46,6 +46,28 @@
 #define OBJ_FLAG_8000                             (1 << 15) // 0x00008000
 #define OBJ_FLAG_30                               (1 << 30) // 0x40000000
 
+/* oOrangeNumType */
+#define ORANGE_NUM_JUMPS 0
+#define ORANGE_NUM_STAR  1
+#define ORANGE_NUM_CHEST 2
+
+/* RANDOMIZE_OBJ flags (rando/rando_place.c). The first three choose how far above the ground. */
+#define RAND_TYPE_MAX_VARIATION          (1 <<  0) // 300 to 500-660 units
+#define RAND_TYPE_MIN_VARIATION          (1 <<  1) // 50 to 100-250 units
+#define RAND_TYPE_GROUNDED               (1 <<  2)
+#define RAND_TYPE_IMPORTANT              (1 <<  3) // moves even when only key objects do
+#define RAND_TYPE_RANDO_STAR             (1 <<  4) // only moves when star spawns are random
+#define RAND_TYPE_CREATE_AVOIDANCE_POINT (1 <<  5) // keeps later objects away
+#define RAND_TYPE_MUST_BE_UNDERWATER     (1 <<  6)
+#define RAND_TYPE_CAN_BE_UNDERWATER      (1 <<  7)
+#define RAND_TYPE_SAFE                   (1 <<  8)
+#define RAND_TYPE_SPAWN_FAR_FROM_WALLS   (1 <<  9)
+#define RAND_TYPE_HARD_HEIGHT            (1 << 10) // on hard, can be high in the sky
+#define RAND_TYPE_SPAWN_TOP_OF_SLIDE     (1 << 11)
+#define RAND_TYPE_SPAWN_BOTTOM_OF_SLIDE  (1 << 12)
+#define RAND_TYPE_THI_A3_ABOVE_MESH      (1 << 13)
+#define RAND_TYPE_LIMITED_BBH_HMC_SPAWNS (1 << 14)
+
 /* oHeldState */
 #define HELD_FREE 0
 #define HELD_HELD 1

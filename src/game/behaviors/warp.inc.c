@@ -1,5 +1,9 @@
 // warp.c.inc
 
+void bhv_warp_init(void) {
+    create_dynamic_avoidance_point(&o->oPosX, 120.0f, 300.0f, 20.0f);
+}
+
 void bhv_warp_loop(void) {
     u16 sp6;
     if (o->oTimer == 0) {

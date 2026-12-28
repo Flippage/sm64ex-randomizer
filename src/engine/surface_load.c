@@ -16,6 +16,7 @@
 #include "surface_load.h"
 #include "game/game_init.h"
 #include "math_util.h"
+#include "rando/rando_place.h"
 
 s32 unused8038BE90;
 
@@ -704,7 +705,7 @@ void transform_object_vertices(s16 **data, s16 *vertexData) {
 /**
  * Load in the surfaces for the gCurrentObject. This includes setting the flags, exertion, and room.
  */
-void load_object_surfaces(s16 **data, s16 *vertexData) {
+static void load_object_surfaces(s16 **data, s16 *vertexData, s32 dynamic) {
     s32 surfaceType;
     s32 i;
     s32 numSurfaces;
@@ -746,7 +747,7 @@ void load_object_surfaces(s16 **data, s16 *vertexData) {
 
             surface->flags |= flags;
             surface->room = (s8) room;
-            add_surface(surface, TRUE);
+            add_surface(surface, dynamic);
         }
 
         if (hasForce) {
@@ -781,14 +782,14 @@ void load_object_collision_model(void) {
     }
 
     // Update if no Time Stop, in range, and in the current room.
-    if (!(gTimeStopState & TIME_STOP_ACTIVE) && marioDist < tangibleDist
+    if (!(gTimeStopState & TIME_STOP_ACTIVE) && (marioDist < tangibleDist || gIgnoreCollisionDistance)
         && !(gCurrentObject->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)) {
         collisionData++;
         transform_object_vertices(&collisionData, vertexData);
 
         // TERRAIN_LOAD_CONTINUE acts as an "end" to the terrain data.
         while (*collisionData != TERRAIN_LOAD_CONTINUE) {
-            load_object_surfaces(&collisionData, vertexData);
+            load_object_surfaces(&collisionData, vertexData, TRUE);
         }
     }
 
@@ -801,4 +802,23 @@ void load_object_collision_model(void) {
         gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
     }
 #endif
+}
+
+/**
+ * Makes the current object solid for as long as the area is loaded. Only for objects that never move,
+ * in OBJ_LIST_STATIC_SURFACE: anything loaded earlier in the same frame stays too.
+ */
+void load_static_object_collision_model(void) {
+    s16 vertexData[600];
+    s16 *collisionData = gCurrentObject->collisionData;
+
+    collisionData++;
+    transform_object_vertices(&collisionData, vertexData);
+
+    while (*collisionData != TERRAIN_LOAD_CONTINUE) {
+        load_object_surfaces(&collisionData, vertexData, FALSE);
+    }
+
+    gNumStaticSurfaceNodes = gSurfaceNodesAllocated;
+    gNumStaticSurfaces = gSurfacesAllocated;
 }

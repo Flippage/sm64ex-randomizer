@@ -7,7 +7,7 @@ void bhv_hidden_star_init(void) {
     sp36 = count_objects_with_behavior(bhvHiddenStarTrigger);
     if (sp36 == 0) {
         sp30 =
-            spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStar, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
+            spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStarNoRandom, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
         sp30->oBehParams = o->oBehParams;
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
@@ -35,6 +35,10 @@ void bhv_hidden_star_loop(void) {
 /* TODO: this is likely not a checkpoint but a Secret */
 void bhv_hidden_star_trigger_loop(void) {
     struct Object *hiddenStar;
+    // The spot isn't the usual one, so show it.
+    if (gGlobalTimer % 5 == 0) {
+        spawn_marker_sparkle(50.0f, -50.0f, 50.0f);
+    }
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
         hiddenStar = cur_obj_nearest_object_with_behavior(bhvHiddenStar);
         if (hiddenStar != NULL) {

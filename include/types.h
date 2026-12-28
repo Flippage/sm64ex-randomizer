@@ -203,6 +203,7 @@ struct Object
     } ptrData;
 #endif
     /*0x1C8*/ u32 randoId; // rando_rng.h
+    u32 starColor; // 0xFFRRGGBB, or 0 for the usual color. See rando_looks.h
     /*0x1CC*/ const BehaviorScript *curBhvCommand;
     /*0x1D0*/ u32 bhvStackIndex;
     /*0x1D4*/ uintptr_t bhvStack[8];

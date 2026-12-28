@@ -95,6 +95,15 @@ void parse_cli_opts(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--savepath") == 0 && (i + 1) < argc)
             arg_string("--savepath", argv[++i], gCLIOpts.SavePath);
 
+        else if (strcmp(argv[i], "--dump-layout") == 0 && (i + 1) < argc) // For tests
+            arg_string("--dump-layout", argv[++i], gCLIOpts.DumpFile);
+
+        else if (strcmp(argv[i], "--seed-range") == 0 && (i + 1) < argc)
+            arg_string("--seed-range", argv[++i], gCLIOpts.DumpSeeds);
+
+        else if (strcmp(argv[i], "--levels") == 0 && (i + 1) < argc)
+            arg_string("--levels", argv[++i], gCLIOpts.DumpLevels);
+
         // Print help
         else if (strcmp(argv[i], "--help") == 0) {
             print_help();

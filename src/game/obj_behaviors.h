@@ -100,7 +100,7 @@ void bully_step(void);
 void bully_spawn_coin(void);
 void bully_act_level_death(void);
 void bhv_bully_loop(void);
-void big_bully_spawn_minion(s32 arg0, s32 arg1, s32 arg2, s16 arg3);
+void big_bully_spawn_minion(s32 index, s32 arg0, s32 arg1, s32 arg2, s16 arg3);
 void bhv_big_bully_with_minions_init(void);
 void big_bully_spawn_star(void);
 void bhv_big_bully_with_minions_loop(void);
@@ -161,5 +161,6 @@ void bhv_free_bowling_ball_loop(void); /* likely unused */
 void bhv_rr_cruiser_wing_init(void);
 void bhv_rr_cruiser_wing_loop(void);
 void spawn_default_star(f32 sp20, f32 sp24, f32 sp28);
+struct Object *spawn_orange_number(s8 behParam, s16 relX, s16 relY, s16 relZ);
 
 #endif // OBJ_BEHAVIORS_H

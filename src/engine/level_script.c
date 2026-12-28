@@ -26,6 +26,7 @@
 #include "rando/rando_rng.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
+#include "rando/rando_colors.h"
 
 #define CMD_GET(type, offset) (*(type *) (CMD_PROCESS_OFFSET(offset) + (u8 *) sCurrentCmd))
 
@@ -714,7 +715,8 @@ static void level_cmd_show_dialog(void) {
 static void level_cmd_set_music(void) {
     if (sCurrAreaIndex != -1) {
         gAreas[sCurrAreaIndex].musicParam = CMD_GET(s16, 2);
-        gAreas[sCurrAreaIndex].musicParam2 = CMD_GET(s16, 4);
+        gAreas[sCurrAreaIndex].musicParam2 = gRandoRun.looks.music == 1
+            ? rando_area_song(gRandoRun.seed, gCurrLevelNum, sCurrAreaIndex) : CMD_GET(s16, 4);
     }
     sCurrentCmd = CMD_NEXT;
 }
@@ -878,13 +880,18 @@ static void (*LevelScriptJumpTable[])(void) = {
     /*3E*/ level_cmd_cleardemoptr,
 };
 
-struct LevelCommand *level_script_execute(struct LevelCommand *cmd) {
+struct LevelCommand *level_script_step(struct LevelCommand *cmd) {
     sScriptStatus = SCRIPT_RUNNING;
     sCurrentCmd = cmd;
 
     while (sScriptStatus == SCRIPT_RUNNING) {
         LevelScriptJumpTable[sCurrentCmd->type]();
     }
+    return sCurrentCmd;
+}
+
+struct LevelCommand *level_script_execute(struct LevelCommand *cmd) {
+    level_script_step(cmd);
 
     profiler_log_thread5_time(LEVEL_SCRIPT_EXECUTE);
     init_render_image();

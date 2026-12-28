@@ -38,8 +38,6 @@ void bhv_treasure_chest_top_loop(void) {
             if (o->oFaceAnglePitch < -0x4000) {
                 o->oFaceAnglePitch = -0x4000;
                 o->oAction++;
-                if (o->parentObj->oBehParams2ndByte != 4)
-                    spawn_orange_number(o->parentObj->oBehParams2ndByte, 0, -40, 0);
             }
             break;
 
@@ -58,14 +56,28 @@ void bhv_treasure_chest_top_loop(void) {
 }
 
 void bhv_treasure_chest_bottom_init(void) {
+    struct Object *number = spawn_orange_number(o->oBehParams2ndByte, 0, 0, 0);
+    number->oOrangeNumType = ORANGE_NUM_CHEST;
     spawn_object_relative(0, 0, 102, -77, o, MODEL_TREASURE_CHEST_LID, bhvTreasureChestTop);
     obj_set_hitbox(o, &sTreasureChestBottomHitbox);
 }
 
+// The last chest gives the star, as the four can be anywhere.
+static void treasure_chest_spawn_star(void) {
+    if (o->oBehParams2ndByte == 4 && o->parentObj->oAction == 2
+        && (obj_has_behavior(o->parentObj, bhvTreasureChestsJrb) || obj_has_behavior(o->parentObj, bhvTreasureChests))) {
+        o->oBehParams |= o->parentObj->oBehParams & 0xFF000000;
+        spawn_default_star(o->oPosX, o->oPosY + 300.0f, o->oPosZ);
+        o->parentObj->oAction = 3;
+    }
+}
+
 void bhv_treasure_chest_bottom_loop(void) {
+    treasure_chest_spawn_star();
+
     switch (o->oAction) {
         case 0:
-            if (obj_check_if_facing_toward_angle(o->oMoveAngleYaw, gMarioObject->header.gfx.angle[1] + 0x8000, 0x3000)) {
+            if (!obj_check_if_facing_toward_angle(o->oMoveAngleYaw, gMarioObject->header.gfx.angle[1], 0x2800)) { // not from behind
                 if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 150)) {
                     if (!o->parentObj->oTreasureChestUnkF8) {
                         if (o->parentObj->oTreasureChestUnkF4 == o->oBehParams2ndByte) {
@@ -106,6 +118,7 @@ void spawn_treasure_chest(s8 sp3B, s32 sp3C, s32 sp40, s32 sp44, s16 sp4A) {
     sp34 = spawn_object_abs_with_rot(o, 0, MODEL_TREASURE_CHEST_BASE, bhvTreasureChestBottom, sp3C,
                                      sp40, sp44, 0, sp4A, 0);
     sp34->oBehParams2ndByte = sp3B;
+    sp34->randoId = rando_child_id(o->randoId, sp3B);
 }
 
 void bhv_treasure_chest_ship_init(void) {
@@ -162,13 +175,10 @@ void bhv_treasure_chest_jrb_loop(void) {
         case 1:
             if (o->oTimer == 60) {
                 spawn_mist_particles();
-                spawn_default_star(-1800.0f, -2500.0f, -1700.0f);
                 o->oAction = 2;
             }
             break;
 
-        case 2:
-            break;
     }
 }
 
@@ -194,12 +204,9 @@ void bhv_treasure_chest_loop(void) {
         case 1:
             if (o->oTimer == 60) {
                 spawn_mist_particles();
-                spawn_default_star(-1900.0f, -4000.0f, -1400.0f);
                 o->oAction = 2;
             }
             break;
 
-        case 2:
-            break;
     }
 }

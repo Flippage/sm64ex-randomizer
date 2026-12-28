@@ -77,7 +77,7 @@ void king_bobomb_act_2(void) {
         o->oAction = 3;
     if (mario_is_far_below_object(1200.0f)) {
         o->oAction = 0;
-        stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+        stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
     }
 }
 
@@ -132,7 +132,7 @@ void king_bobomb_act_1(void) {
         o->oAction = 2;
     if (mario_is_far_below_object(1200.0f)) {
         o->oAction = 0;
-        stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+        stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
     }
 }
 
@@ -178,7 +178,7 @@ void king_bobomb_act_7(void) {
         spawn_triangle_break_particles(20, 138, 3.0f, 4);
         cur_obj_shake_screen(SHAKE_POS_SMALL);
 #ifndef VERSION_JP
-        cur_obj_spawn_star_at_y_offset(2000.0f, 4500.0f, -4500.0f, 200.0f);
+        cur_obj_spawn_star_at_y_offset(o->oPosX, o->oPosY + 300.0f, o->oPosZ, 200.0f);
 #else
         o->oPosY += 100.0f;
         spawn_default_star(2000.0f, 4500.0f, -4500.0f);
@@ -189,11 +189,11 @@ void king_bobomb_act_7(void) {
 
 void king_bobomb_act_8(void) {
     if (o->oTimer == 60)
-        stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+        stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
 }
 
 void king_bobomb_act_4(void) { // bobomb been thrown
-    if (o->oPosY - o->oHomeY > -100.0f) { // not thrown off hill
+    if (o->oPosY - o->oHomeY > -1000.0f) { // not thrown off hill
         if (o->oMoveFlags & OBJ_MOVE_LANDED) {
             o->oHealth--;
             o->oForwardVel = 0;
@@ -256,7 +256,7 @@ void king_bobomb_act_5(void) { // bobomb returns home
         case 3:
             if (mario_is_far_below_object(1200.0f)) {
                 o->oAction = 0;
-                stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+                stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
             }
             if (cur_obj_can_mario_activate_textbox_2(500.0f, 100.0f))
                 o->oSubAction++;

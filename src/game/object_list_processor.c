@@ -19,6 +19,7 @@
 #include "platform_displacement.h"
 #include "profiler.h"
 #include "spawn_object.h"
+#include "rando/rando_place.h"
 
 
 /**
@@ -153,7 +154,7 @@ s16 gMarioCurrentRoom;
 s16 D_8035FEE2;
 s16 D_8035FEE4;
 s16 gTHIWaterDrained;
-s16 gTTCSpeedSetting;
+s16 gTTCSpeedSetting = TTC_SPEED_STOPPED; // until the clock's hands are used
 s16 gMarioShotFromCannon;
 s16 gCCMEnteredSlide;
 s16 gNumRoomedObjectsInMarioRoom;
@@ -169,7 +170,8 @@ struct ObjectNode gObjectListArray[16];
 /**
  * The order that object lists are processed in a frame.
  */
-s8 sObjectListUpdateOrder[] = { OBJ_LIST_SPAWNER,
+s8 sObjectListUpdateOrder[] = { OBJ_LIST_STATIC_SURFACE,
+                                OBJ_LIST_SPAWNER,
                                 OBJ_LIST_SURFACE,
                                 OBJ_LIST_POLELIKE,
                                 OBJ_LIST_PLAYER,
@@ -327,6 +329,11 @@ s32 update_objects_during_time_stop(struct ObjectNode *objList, struct ObjectNod
         // Selectively unfreeze certain objects
         if (!(gTimeStopState & TIME_STOP_ALL_OBJECTS)) {
             if (gCurrentObject == gMarioObject && !(gTimeStopState & TIME_STOP_MARIO_AND_DOORS)) {
+                unfrozen = TRUE;
+            }
+
+            // The number above a star follows it.
+            if (gCurrentObject->behavior == segmented_to_virtual(bhvOrangeNumber)) {
                 unfrozen = TRUE;
             }
 
@@ -491,6 +498,11 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
             object->behavior = script;
             object->randoId = spawnInfo->randoId;
 
+            // Done here so that it's known before Mario is put there.
+            if (script == segmented_to_virtual(bhvSpinAirborneWarp)) {
+                rando_place_start(object, spawnInfo->startPos);
+            }
+
             // Record death/collection in the SpawnInfo
             object->respawnInfoType = RESPAWN_INFO_TYPE_32;
             object->respawnInfo = &spawnInfo->behaviorArg;
@@ -561,6 +573,7 @@ void clear_objects(void) {
  * Update spawner and surface objects.
  */
 void update_terrain_objects(void) {
+    gObjectCounter = update_objects_in_list(&gObjectLists[OBJ_LIST_STATIC_SURFACE]);
     gObjectCounter = update_objects_in_list(&gObjectLists[OBJ_LIST_SPAWNER]);
     //! This was meant to be +=
     gObjectCounter = update_objects_in_list(&gObjectLists[OBJ_LIST_SURFACE]);
@@ -574,7 +587,7 @@ void update_non_terrain_objects(void) {
     UNUSED s32 unused;
     s32 listIndex;
 
-    s32 i = 2;
+    s32 i = 3;
     while ((listIndex = sObjectListUpdateOrder[i]) != -1) {
         gObjectCounter += update_objects_in_list(&gObjectLists[listIndex]);
         i += 1;
@@ -646,6 +659,7 @@ void update_objects(UNUSED s32 unused) {
     // Update spawners and objects with surfaces
     cycleCounts[2] = get_clock_difference(cycleCounts[0]);
     update_terrain_objects();
+    gIgnoreCollisionDistance = false;
 
     // If Mario was touching a moving platform at the end of last frame, apply
     // displacement now

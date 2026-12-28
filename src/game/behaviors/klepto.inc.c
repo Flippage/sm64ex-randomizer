@@ -76,6 +76,7 @@ static void klepto_anim_dive(void) {
 void bhv_klepto_init(void) {
     if (o->oBehParams2ndByte != 0) {
         o->oAnimState = KLEPTO_ANIM_STATE_HOLDING_STAR;
+        init_star_color(o, gCurrCourseNum, 0);
     } else {
         o->oKleptoStartPosX = o->oPosX;
         o->oKleptoStartPosY = o->oPosY;

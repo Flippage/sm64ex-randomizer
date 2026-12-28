@@ -36,7 +36,7 @@ void bobomb_act_explode(void) {
         explosion->oGraphYOffset += 100.0f;
 
         bobomb_spawn_coin();
-        create_respawner(MODEL_BLACK_BOBOMB, bhvBobomb, 3000);
+        create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
 }
@@ -124,12 +124,12 @@ void generic_bobomb_free_loop(void) {
 
         case BOBOMB_ACT_LAVA_DEATH:
             if (obj_lava_death() == 1)
-                create_respawner(MODEL_BLACK_BOBOMB, bhvBobomb, 3000);
+                create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
 
         case BOBOMB_ACT_DEATH_PLANE_DEATH:
             o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
-            create_respawner(MODEL_BLACK_BOBOMB, bhvBobomb, 3000);
+            create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
     }
 
@@ -151,12 +151,12 @@ void stationary_bobomb_free_loop(void) {
 
         case BOBOMB_ACT_LAVA_DEATH:
             if (obj_lava_death() == 1)
-                create_respawner(MODEL_BLACK_BOBOMB, bhvBobomb, 3000);
+                create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
 
         case BOBOMB_ACT_DEATH_PLANE_DEATH:
             o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
-            create_respawner(MODEL_BLACK_BOBOMB, bhvBobomb, 3000);
+            create_respawner(MODEL_BLACK_BOBOMB, bhvBobombRespawn, 3000);
             break;
     }
 
@@ -287,13 +287,12 @@ void bhv_bobomb_buddy_init(void) {
 void bobomb_buddy_act_idle(void) {
     UNUSED u8 filler[4];
     s16 sp1a = o->header.gfx.unk38.animFrame;
-    UNUSED s16 collisionFlags = 0;
 
     o->oBobombBuddyPosXCopy = o->oPosX;
     o->oBobombBuddyPosYCopy = o->oPosY;
     o->oBobombBuddyPosZCopy = o->oPosZ;
 
-    collisionFlags = object_step();
+    // No falling: it can be on a slope or a high ledge.
 
     if ((sp1a == 5) || (sp1a == 16))
         cur_obj_play_sound_2(SOUND_OBJ_BOBOMB_WALK);

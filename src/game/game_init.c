@@ -14,6 +14,7 @@
 #include "memory.h"
 #include "profiler.h"
 #include "save_file.h"
+#include "rando/rando_dump.h"
 #include "rando/rando_launch.h"
 #include "seq_ids.h"
 #include "sound_init.h"
@@ -570,7 +571,9 @@ void thread5_game_loop(UNUSED void *arg) {
     init_controllers();
     create_thread_6();
     save_file_load_all();
-    rando_launch_begin();
+    if (!gRandoDumping) {
+        rando_launch_begin();
+    }
 
     set_vblank_handler(2, &gGameVblankHandler, &gGameVblankQueue, (OSMesg) 1);
 

@@ -7,6 +7,15 @@ void bhv_orange_number_init(void) {
 
 void bhv_orange_number_loop(void) {
     struct Object *sp1C;
+
+    // The number of a star or treasure chest stays above it.
+    if (o->oOrangeNumType != ORANGE_NUM_JUMPS) {
+        o->oPosX = o->parentObj->oPosX;
+        o->oPosY = o->parentObj->oPosY + (o->oOrangeNumType == ORANGE_NUM_STAR ? 150.0f : 250.0f);
+        o->oPosZ = o->parentObj->oPosZ;
+        return;
+    }
+
     o->oPosY += o->oVelY;
     o->oVelY -= 2.0f;
     if (o->oVelY < -21.0f)

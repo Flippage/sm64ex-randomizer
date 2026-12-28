@@ -7,6 +7,7 @@
 
 #include "game/save_file.h"
 #include "pc/cliopts.h"
+#include "rando_looks.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -109,4 +110,5 @@ void rando_launch_begin(void) {
         start_new_run();
     }
     rando_warps_init(gRandoRun.seed, &gRandoRun.settings);
+    rando_looks_apply();
 }

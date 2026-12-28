@@ -12,7 +12,7 @@ void bub_spawner_act_0(void) {
     if (o->oDistanceToMario < 1500.0f) {
 #endif
         for (i = 0; i < sp18; i++)
-            spawn_object(o, MODEL_BUB, bhvBub);
+            spawn_object(o, MODEL_BUB, bhvBub)->randoId = rando_child_id(o->randoId, i);
         o->oAction = 1;
 #ifndef NODRAWINGDISTANCE
     }

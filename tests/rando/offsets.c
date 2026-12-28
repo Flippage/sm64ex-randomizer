@@ -18,8 +18,9 @@ int main(int argc, char **argv) {
     F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
     F(MarioState, action); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
-    O(activeFlags); O(behavior); O(randoId); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
-    F(Area, index); F(Area, warpNodes); F(Area, paintingWarpNodes);
+    O(activeFlags); O(behavior); O(randoId); O(starColor); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
+    F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
+    fprintf(f, "Vtx.cn=%u\n", (unsigned) offsetof(Vtx, v.cn));
     F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
     fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),
             (unsigned) sizeof(struct SaveFile), OBJECT_POOL_CAPACITY);

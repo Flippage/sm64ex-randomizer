@@ -43,9 +43,12 @@
 #include "spawn_object.h"
 #include "spawn_sound.h"
 #include "thread6.h"
+#include "rando/rando_marks.h"
+#include "rando/rando_place.h"
 #include "rando/rando_rng.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
+#include "rando/rando_looks.h"
 
 #define o gCurrentObject
 

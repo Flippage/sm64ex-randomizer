@@ -31,6 +31,7 @@
 #include "controller/controller_api.h"
 #include "controller/controller_keyboard.h"
 #include "fs/fs.h"
+#include "rando/rando_dump.h"
 #include "rando/rando_launch.h"
 
 #include "game/game_init.h"
@@ -205,7 +206,11 @@ void main_func(void) {
     const char *gamedir = gCLIOpts.GameDir[0] ? gCLIOpts.GameDir : FS_BASEDIR;
     const char *userpath = gCLIOpts.SavePath[0] ? gCLIOpts.SavePath : sys_user_path();
     fs_init(sys_ropaths, gamedir, userpath);
-    rando_launch_prepare(fs_writepath);
+    if (gCLIOpts.DumpFile[0]) {
+        rando_dump_prepare();
+    } else {
+        rando_launch_prepare(fs_writepath);
+    }
 
     configfile_load(configfile_name());
 
@@ -219,6 +224,14 @@ void main_func(void) {
     if (!pool) sys_fatal("Could not alloc %u bytes for main pool.\n", poolsize);
     main_pool_init(pool, pool + poolsize / sizeof(pool[0]));
     gEffectsMemoryPool = mem_pool_init(0x4000, MEMORY_POOL_LEFT);
+
+    if (gRandoDumping) {
+        audio_api = &audio_null;
+        audio_init();
+        sound_init();
+        thread5_game_loop(NULL);
+        rando_dump_run();
+    }
 
     #if defined(WAPI_SDL1) || defined(WAPI_SDL2)
     wm_api = &gfx_sdl;

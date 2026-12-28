@@ -3,6 +3,9 @@
 #include "area.h"
 #include "engine/math_util.h"
 #include "game_init.h"
+#include "level_table.h"
+#include "object_list_processor.h"
+#include <stdbool.h>
 #include "gfx_dimensions.h"
 #include "main.h"
 #include "memory.h"
@@ -664,8 +667,12 @@ static void geo_process_generated_list(struct GraphNodeGenerated *node) {
 static void geo_process_background(struct GraphNodeBackground *node) {
     Gfx *list = NULL;
     Gfx *listInterpolated = NULL;
+    // Inside the haunted house it's black outside: with rooms drawn one at a time the sky would show.
+    // The rooms left out are the yard and the three doorways to it.
+    bool isBlack = gCurrLevelNum == LEVEL_BBH && gMarioCurrentRoom != 0 && gMarioCurrentRoom != 13
+                   && gMarioCurrentRoom != 21 && gMarioCurrentRoom != 28 && gMarioCurrentRoom != 32;
 
-    if (node->fnNode.func != NULL) {
+    if (node->fnNode.func != NULL && !isBlack) {
         Vec3f posCopy;
         Vec3f focusCopy;
         Vec3f posInterpolated;
@@ -706,7 +713,7 @@ static void geo_process_background(struct GraphNodeBackground *node) {
 
         gDPPipeSync(gfx++);
         gDPSetCycleType(gfx++, G_CYC_FILL);
-        gDPSetFillColor(gfx++, node->background);
+        gDPSetFillColor(gfx++, isBlack ? 0 : node->background);
         gDPFillRectangle(gfx++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), BORDER_HEIGHT,
         GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1, SCREEN_HEIGHT - BORDER_HEIGHT - 1);
         gDPPipeSync(gfx++);
@@ -1069,7 +1076,8 @@ static void geo_process_object(struct Object *node) {
     s32 hasAnimation = (node->header.gfx.node.flags & GRAPH_RENDER_HAS_ANIMATION) != 0;
     Vec3f scaleInterpolated;
 
-    if (node->header.gfx.unk18 == gCurGraphNodeRoot->areaIndex) {
+    // -1 is for the green demon, which follows Mario between areas.
+    if (node->header.gfx.unk18 == gCurGraphNodeRoot->areaIndex || node->header.gfx.unk19 == -1) {
         if (node->header.gfx.throwMatrix != NULL) {
             mtxf_mul(gMatStack[gMatStackIndex + 1], *node->header.gfx.throwMatrix,
                      gMatStack[gMatStackIndex]);

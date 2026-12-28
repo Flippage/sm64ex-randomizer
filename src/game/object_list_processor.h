@@ -27,7 +27,7 @@
 #ifdef NODRAWINGDISTANCE
 #define OBJECT_POOL_CAPACITY 960
 #else
-#define OBJECT_POOL_CAPACITY 240
+#define OBJECT_POOL_CAPACITY 480 // was 240; stars have numbers and more objects are near each other
 #endif
 
 /**
@@ -37,7 +37,8 @@
 enum ObjectList
 {
     OBJ_LIST_PLAYER,      //  (0) Mario
-    OBJ_LIST_UNUSED_1,    //  (1) (unused)
+    OBJ_LIST_STATIC_SURFACE, // (1) large surfaces that other objects can be placed on.
+                          //      They go first, so that they are solid by then.
     OBJ_LIST_DESTRUCTIVE, //  (2) things that can be used to destroy other objects, like
                           //      bob-ombs and corkboxes
     OBJ_LIST_UNUSED_3,    //  (3) (unused)

@@ -13,6 +13,7 @@
 #include "game/object_list_processor.h"
 #include "graph_node.h"
 #include "surface_collision.h"
+#include "rando/rando_place.h"
 
 // Macros for retrieving arguments from behavior scripts.
 #define BHV_CMD_GET_1ST_U8(index)  (u8)((gCurBhvCommand[index] >> 24) & 0xFF) // unused
@@ -399,14 +400,11 @@ static s32 bhv_cmd_set_int(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x36: Unused. Sets the specified field to an integer. Wastes 4 bytes of space for no reason at all.
-static s32 bhv_cmd_set_int_unused(void) {
-    u8 field = BHV_CMD_GET_2ND_U8(0);
-    s32 value = BHV_CMD_GET_2ND_S16(1); // Taken from 2nd word instead of 1st
+// Command 0x36: Moves the object to a random place.
+static s32 bhv_cmd_randomize_object(void) {
+    rando_randomize_object(gCurrentObject, BHV_CMD_GET_U32(1));
 
-    cur_obj_set_int(field, value);
-
-    gCurBhvCommand += 2; // Twice as long
+    gCurBhvCommand += 2;
     return BHV_PROC_CONTINUE;
 }
 
@@ -906,7 +904,7 @@ static BhvCommandProc BehaviorCmdTable[] = {
     bhv_cmd_parent_bit_clear, //33
     bhv_cmd_animate_texture, //34
     bhv_cmd_disable_rendering, //35
-    bhv_cmd_set_int_unused, //36
+    bhv_cmd_randomize_object, //36
     bhv_cmd_spawn_water_droplet, //37
     bhv_cmd_cylboard //38
 };

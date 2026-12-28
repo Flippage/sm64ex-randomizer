@@ -35,7 +35,6 @@ void bhv_fire_piranha_plant_init(void) {
     obj_set_hitbox(o, &sFirePiranhaPlantHitbox);
 
     if ((u16)(o->oBehParams >> 16) != 0) {
-        o->oFlags |= 0x00004000;
         o->oHealth = 1;
 
         if (o->oBehParams & 0x0000FF00) {
@@ -44,10 +43,17 @@ void bhv_fire_piranha_plant_init(void) {
             o->oNumLootCoins = 2;
         }
     }
-    sNumActiveFirePiranhaPlants = sNumKilledFirePiranhaPlants = 0;
+    // Those killed stay dead while Mario is in the level, so count the rest.
+    sNumKilledFirePiranhaPlants = 5 - count_objects_with_behavior(bhvFirePiranhaPlantStar);
+    sNumActiveFirePiranhaPlants = 0;
 }
 
 static void fire_piranha_plant_act_hide(void) {
+    // Marks where the ones that count for the star are hiding.
+    if (gGlobalTimer % 30 == 0 && ((o->oBehParams >> 16) & 0xFF) != 0) {
+        spawn_marker_sparkle(125.0f, 0.0f, 40.0f);
+    }
+
     if (o->oFirePiranhaPlantDeathSpinTimer != 0) {
         o->oMoveAngleYaw += (s32) o->oFirePiranhaPlantDeathSpinVel;
         approach_f32_ptr(&o->oFirePiranhaPlantDeathSpinVel, 0.0f, 200.0f);
@@ -66,7 +72,7 @@ static void fire_piranha_plant_act_hide(void) {
 
             if ((u16)(o->oBehParams >> 16) != 0 && o->oHealth == 0) {
                 if (++sNumKilledFirePiranhaPlants == 5) {
-                    spawn_default_star(-6300.0f, -1850.0f, -6300.0f);
+                    spawn_default_star(o->oPosX, o->oPosY + 300.0f, o->oPosZ);
                 }
 
                 obj_die_if_health_non_positive();

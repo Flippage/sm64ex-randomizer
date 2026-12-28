@@ -170,7 +170,8 @@ def take_star(g):
 
 
 def pause_and_choose(g, down):
-    g.wait(lambda: g.mario('action', 'I') & 0x1000 == 0, 10, 'Mario to be free')
+    # The menu only offers to leave while Mario stands still (ACT_FLAG_PAUSE_EXIT).
+    g.wait(lambda: g.mario('action', 'I') & 0x08000000, 20, 'Mario to stand still')
     g.press('start', after=1)
     for _ in range(down): g.press('down', after=0.3)
     P.pic(g, f'pause {down}')

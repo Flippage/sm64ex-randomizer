@@ -12,7 +12,7 @@ void bhv_rotating_clock_arm_loop(void) {
     // Probably a safety check for when you leave the level through the painting
     //   to make sure the setting isn't accidentally locked in as you fly out.
     if (o->oAction == 0) {
-        if (marioSurface->type == SURFACE_DEFAULT)
+        if (marioSurface != NULL && marioSurface->type == SURFACE_DEFAULT)
             if (o->oTimer >= 4)
                 o->oAction++;
     } else if (o->oAction == 1) {

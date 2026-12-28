@@ -137,7 +137,7 @@ def bowser_key():
             if g.obj(bowser, 'oSubAction', 'i') >= 2:
                 x, y, z = g.obj(bowser, 'oPosX', '3f')
                 m = g.mario('pos', '3f')
-                if abs(m[0]) + abs(m[2]) > 1 and abs(m[0] - x) + abs(m[2] - z) > 700:
+                if abs(m[0] - x) + abs(m[2] - z) > 700:
                     # Stand between Bowser and the middle of the arena, facing him.
                     g.place(x * 0.8, y + 20, z * 0.8, 0 if z > 0 else -0x8000)
                 g.press('a', after=0.4)

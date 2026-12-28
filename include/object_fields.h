@@ -724,6 +724,9 @@
 #define /*0x0F8*/ oRespawnerMinSpawnDist      OBJECT_FIELD_F32(0x1C)
 #define /*0x0FC*/ oRespawnerBehaviorToRespawn OBJECT_FIELD_CVPTR(0x1D)
 
+/* Orange Number */
+#define /*0x0F4*/ oOrangeNumType OBJECT_FIELD_S32(0x1B)
+
 /* Openable Grill */
 #define /*0x088*/ oOpenableGrillUnk88 OBJECT_FIELD_S32(0x00)
 #define /*0x0F4*/ oOpenableGrillUnkF4 OBJECT_FIELD_OBJ(0x1B)

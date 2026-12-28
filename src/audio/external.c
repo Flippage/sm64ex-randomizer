@@ -13,6 +13,7 @@
 #include "seq_ids.h"
 #include "dialog_ids.h"
 #include "level_table.h"
+#include "rando/rando_run.h"
 
 #ifdef VERSION_EU
 #define EU_FLOAT(x) x ## f
@@ -2058,6 +2059,10 @@ void play_music(u8 player, u16 seqArgs, u16 fadeTimer) {
     u8 i;
     u8 foundIndex = 0;
 
+    if (player == SEQ_PLAYER_LEVEL && gRandoRun.looks.music == 2) {
+        return; // music is off
+    }
+
     // Except for the background music player, we don't support queued
     // sequences. Just play them immediately, stopping any old sequence.
 
@@ -2074,7 +2079,8 @@ void play_music(u8 player, u16 seqArgs, u16 fadeTimer) {
     // If already in the queue, abort, after first restarting the sequence if
     // it is first, and handling disabled music somehow.
     // (That handling probably ought to occur even when the queue is full...)
-    for (i = 0; i < sBackgroundMusicQueueSize; i++) {
+    // With random music, two different things can have the same song, and each must be able to stop its own.
+    for (i = 0; i < sBackgroundMusicQueueSize && gRandoRun.looks.music != 1; i++) {
         if (sBackgroundMusicQueue[i].seqId == seqId) {
             if (i == 0) {
                 play_sequence(SEQ_PLAYER_LEVEL, seqId, fadeTimer);
@@ -2201,6 +2207,9 @@ void play_secondary_music(u8 seqId, u8 bgMusicVolume, u8 volume, u16 fadeTimer) 
     UNUSED u32 dummy;
 
     sUnused80332118 = 0;
+    if (gRandoRun.looks.music == 2) {
+        return;
+    }
     if (sPlayer0CurSeqId == 0xff || sPlayer0CurSeqId == SEQ_MENU_TITLE_SCREEN) {
         return;
     }

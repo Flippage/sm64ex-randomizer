@@ -200,9 +200,9 @@ void bully_act_level_death(void) {
             spawn_mist_particles();
 
             if (o->oBullySubtype == BULLY_STYPE_CHILL)
-                spawn_default_star(130.0f, 1600.0f, -4335.0f);
+                spawn_default_star(gMarioState->pos[0], gMarioState->pos[1] + 250.0f, gMarioState->pos[2]);
             else {
-                spawn_default_star(0, 950.0f, -6800.0f);
+                spawn_default_star(gMarioState->pos[0], gMarioState->pos[1] + 250.0f, gMarioState->pos[2]);
                 spawn_object_abs_with_rot(o, 0, MODEL_NONE, bhvLllTumblingBridge, 0, 154, -5631, 0, 0,
                                           0);
             }
@@ -211,6 +211,11 @@ void bully_act_level_death(void) {
 }
 
 void bhv_bully_loop(void) {
+    // Marks the ones that have to be beaten for the star.
+    if (o->oBullySubtype == BULLY_STYPE_MINION && gGlobalTimer % 4 == 0) {
+        spawn_marker_sparkle(75.0f, 0.0f, 50.0f);
+    }
+
     o->oBullyPrevX = o->oPosX;
     o->oBullyPrevY = o->oPosY;
     o->oBullyPrevZ = o->oPosZ;
@@ -257,7 +262,7 @@ void bhv_bully_loop(void) {
             break;
     }
 
-    set_object_visibility(o, 3000);
+    set_object_visibility(o, 16000);
 }
 
 // sp38 = arg0
@@ -265,17 +270,18 @@ void bhv_bully_loop(void) {
 // sp40 = arg2
 // sp44 = arg3
 
-void big_bully_spawn_minion(s32 arg0, s32 arg1, s32 arg2, s16 arg3) {
+void big_bully_spawn_minion(s32 index, s32 arg0, s32 arg1, s32 arg2, s16 arg3) {
     struct Object *bully =
         spawn_object_abs_with_rot(o, 0, MODEL_BULLY, bhvSmallBully, arg0, arg1, arg2, 0, arg3, 00);
+    bully->randoId = rando_child_id(o->randoId, index);
     bully->oBullySubtype = BULLY_STYPE_MINION;
     bully->oBehParams2ndByte = BULLY_BP_SIZE_SMALL;
 }
 
 void bhv_big_bully_with_minions_init(void) {
-    big_bully_spawn_minion(4454, 307, -5426, 0);
-    big_bully_spawn_minion(3840, 307, -6041, 0);
-    big_bully_spawn_minion(3226, 307, -5426, 0);
+    big_bully_spawn_minion(0, 4454, 307, -5426, 0);
+    big_bully_spawn_minion(1, 3840, 307, -6041, 0);
+    big_bully_spawn_minion(2, 3226, 307, -5426, 0);
 
     o->header.gfx.node.flags |= GRAPH_RENDER_INVISIBLE;
 
@@ -287,7 +293,7 @@ void bhv_big_bully_with_minions_init(void) {
 void big_bully_spawn_star(void) {
     if (obj_lava_death() == 1) {
         spawn_mist_particles();
-        spawn_default_star(3700.0f, 600.0f, -5500.0f);
+        spawn_default_star(gMarioState->pos[0], gMarioState->pos[1] + 250.0f, gMarioState->pos[2]);
     }
 }
 

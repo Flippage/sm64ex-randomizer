@@ -67,6 +67,11 @@ void bhv_whirlpool_loop(void) {
 }
 
 void bhv_jet_stream_loop(void) {
+    // In nonstop mode it starts once the ship is raised.
+    if (gCurrLevelNum == LEVEL_JRB && gCurrActNum == 1 && !gJrbShipRaised && gRandoRun.settings.nonstop) {
+        return;
+    }
+
     if (o->oDistanceToMario < 5000.0f) {
         gEnvFxBubbleConfig[ENVFX_STATE_PARTICLECOUNT] = 60;
         gEnvFxBubbleConfig[ENVFX_STATE_SRC_X] = o->oPosX;

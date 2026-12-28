@@ -180,6 +180,8 @@ struct CameraFOVStatus sFOVState;
 struct TransitionInfo sModeTransition;
 struct PlayerGeometry sMarioGeometry;
 struct Camera *gCamera;
+/* The camera has left Mario to show where a star has appeared. */
+u8 gCameraShowsStar = FALSE;
 s16 unusedFreeRoamWallYaw;
 s16 sAvoidYawVel;
 s16 sCameraYawAfterDoorCutscene;
@@ -5704,7 +5706,7 @@ BAD_RETURN(s32) cam_rr_exit_building_side(struct Camera *c) {
 
 BAD_RETURN(s32) cam_rr_exit_building_top(struct Camera *c) {
     set_camera_mode_8_directions(c);
-    if (c->pos[1] < 6343.f) {
+    if (c->pos[1] < 6343.f && !gCameraShowsStar) {
         c->pos[1] = 7543.f;
         gLakituState.goalPos[1] = c->pos[1];
         gLakituState.curPos[1] = c->pos[1];
@@ -5723,7 +5725,7 @@ BAD_RETURN(s32) cam_rr_enter_building(struct Camera *c) {
         set_camera_mode_fixed(c, -2953, 798, -3943);
     }
     // Prevent the camera from being above the roof
-    if (c->pos[1] > 6043.f) {
+    if (c->pos[1] > 6043.f && !gCameraShowsStar) {
         c->pos[1] = 6043.f;
     }
 }
@@ -6128,6 +6130,8 @@ BAD_RETURN(s32) cam_bbh_room_9_mr_i_transition(struct Camera *c) {
 
 BAD_RETURN(s32) cam_bbh_room_13_balcony(struct Camera *c) {
     set_camera_mode_fixed(c, 210, 420, 3109);
+    // The boss may not be here, so let Mario look around.
+    transition_to_camera_mode(c, CAMERA_MODE_8_DIRECTIONS, 20);
 }
 
 BAD_RETURN(s32) cam_bbh_room_0(struct Camera *c) {
@@ -6647,14 +6651,6 @@ s16 camera_course_processing(struct Camera *c) {
                             transition_to_camera_mode(c, CAMERA_MODE_8_DIRECTIONS, 90);
                             s8DirModeBaseYaw = DEGREES(90);
                             break;
-
-                        case SURFACE_BOSS_FIGHT_CAMERA:
-                            if (gCurrActNum == 1) {
-                                set_camera_mode_boss_fight(c);
-                            } else {
-                                set_camera_mode_radial(c, 60);
-                            }
-                            break;
                         default:
                             set_camera_mode_radial(c, 60);
                     }
@@ -6692,14 +6688,11 @@ s16 camera_course_processing(struct Camera *c) {
 
             case AREA_BOB:
                 if (set_mode_if_not_set_by_surface(c, CAMERA_MODE_NONE) == 0) {
-                    if (sMarioGeometry.currFloorType == SURFACE_BOSS_FIGHT_CAMERA) {
-                        set_camera_mode_boss_fight(c);
+                    // The bosses fight elsewhere now, so nothing special on the mountain.
+                    if (c->mode == CAMERA_MODE_CLOSE) {
+                        transition_to_camera_mode(c, CAMERA_MODE_RADIAL, 60);
                     } else {
-                        if (c->mode == CAMERA_MODE_CLOSE) {
-                            transition_to_camera_mode(c, CAMERA_MODE_RADIAL, 60);
-                        } else {
-                            set_camera_mode_radial(c, 60);
-                        }
+                        set_camera_mode_radial(c, 60);
                     }
                 }
                 break;
@@ -7804,6 +7797,18 @@ BAD_RETURN(s32) cutscene_dance_shake_fov(UNUSED struct Camera *c) {
  * In the default dance: the camera moves closer to Mario, then stays in place.
  * In the rotate dance: the camera moves closer and rotates clockwise around Mario.
  */
+static void stop_dance_cutscene_with_mario(struct Camera *c) {
+    if ((sMarioCamState->action != ACT_STAR_DANCE_NO_EXIT)
+        && (sMarioCamState->action != ACT_STAR_DANCE_WATER)
+        && (sMarioCamState->action != ACT_STAR_DANCE_EXIT)) {
+        gCutsceneTimer = CUTSCENE_STOP;
+        c->cutscene = 0;
+        set_fov_function(CAM_FOV_DEFAULT);
+        transition_next_state(c, 20);
+        sStatusFlags |= CAM_FLAG_UNUSED_CUTSCENE_ACTIVE;
+    }
+}
+
 BAD_RETURN(s32) cutscene_dance_default_rotate(struct Camera *c) {
     sStatusFlags |= CAM_FLAG_SMOOTH_MOVEMENT;
     sYawSpeed = 0;
@@ -7819,17 +7824,8 @@ BAD_RETURN(s32) cutscene_dance_default_rotate(struct Camera *c) {
         // These two functions move the camera away and then towards Mario.
         cutscene_event(cutscene_dance_rotate_move_back, c, 50, 80);
         cutscene_event(cutscene_dance_rotate_move_towards_mario, c, 70, 90);
-    } else {
-        // secret star, 100 coin star, or bowser red coin star.
-        if ((sMarioCamState->action != ACT_STAR_DANCE_NO_EXIT)
-            && (sMarioCamState->action != ACT_STAR_DANCE_WATER)
-            && (sMarioCamState->action != ACT_STAR_DANCE_EXIT)) {
-            gCutsceneTimer = CUTSCENE_STOP;
-            c->cutscene = 0;
-            transition_next_state(c, 20);
-            sStatusFlags |= CAM_FLAG_UNUSED_CUTSCENE_ACTIVE;
-        }
     }
+    stop_dance_cutscene_with_mario(c);
 }
 
 /**
@@ -7958,6 +7954,7 @@ BAD_RETURN(s32) cutscene_dance_closeup(struct Camera *c) {
         cutscene_event(cutscene_dance_closeup_shake_fov, c, 40, 40);
     }
     set_handheld_shake(HAND_CAM_SHAKE_CUTSCENE);
+    stop_dance_cutscene_with_mario(c);
 }
 
 /**
@@ -8051,6 +8048,7 @@ BAD_RETURN(s32) cutscene_dance_fly_away(struct Camera *c) {
     cutscene_event(cutscene_dance_fly_away_shake_fov, c, 40, 40);
     set_fov_function(CAM_FOV_DEFAULT);
     set_handheld_shake(HAND_CAM_SHAKE_STAR_DANCE);
+    stop_dance_cutscene_with_mario(c);
 }
 
 /**
@@ -8447,6 +8445,7 @@ BAD_RETURN(s32) cutscene_red_coin_star_warp(struct Camera *c) {
     s16 pitch, yaw, posYaw;
     struct Object *o = gCutsceneFocus;
 
+    gCameraShowsStar = TRUE;
     vec3f_set(sCutsceneVars[1].point, o->oHomeX, o->oHomeY, o->oHomeZ);
     vec3f_get_dist_and_angle(sCutsceneVars[1].point, c->pos, &dist, &pitch, &yaw);
     posYaw = calculate_yaw(sCutsceneVars[1].point, c->pos);
@@ -8488,6 +8487,7 @@ BAD_RETURN(s32) cutscene_red_coin_star(struct Camera *c) {
  * End the red coin star spawning cutscene
  */
 BAD_RETURN(s32) cutscene_red_coin_star_end(struct Camera *c) {
+    gCameraShowsStar = FALSE;
     retrieve_info_star(c);
     gCutsceneTimer = CUTSCENE_STOP;
     c->cutscene = 0;

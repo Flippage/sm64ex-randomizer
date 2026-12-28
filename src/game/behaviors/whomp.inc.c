@@ -95,7 +95,7 @@ void whomp_act_2(void) {
     whomp_play_sfx_from_pound_animation();
     if (mario_is_far_below_object(1000.0f)) {
         o->oAction = 0;
-        stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+        stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
     }
 }
 
@@ -122,7 +122,9 @@ void whomp_act_4(void) {
 }
 
 void whomp_act_5(void) {
-    if (o->oSubAction == 0 && o->oMoveFlags & OBJ_MOVE_LANDED) {
+    // It can now also be standing in water.
+    if (o->oSubAction == 0 && ((o->oMoveFlags & OBJ_MOVE_LANDED)
+        || ((o->oMoveFlags & OBJ_MOVE_AT_WATER_SURFACE) && o->oTimer == 0))) {
         cur_obj_play_sound_2(SOUND_OBJ_WHOMP_LOWPRIO);
         cur_obj_shake_screen(SHAKE_POS_SMALL);
         o->oVelY = 0.0f;
@@ -217,7 +219,7 @@ void whomp_act_8(void) {
             spawn_triangle_break_particles(20, 138, 3.0f, 4);
             cur_obj_shake_screen(SHAKE_POS_SMALL);
             o->oPosY += 100.0f;
-            spawn_default_star(180.0f, 3880.0f, 340.0f);
+            spawn_default_star(o->oPosX, o->oPosY + 200.0f, o->oPosZ);
             cur_obj_play_sound_2(SOUND_OBJ_KING_WHOMP_DEATH);
             o->oAction = 9;
         }
@@ -232,7 +234,7 @@ void whomp_act_8(void) {
 
 void whomp_act_9(void) {
     if (o->oTimer == 60)
-        stop_background_music(SEQUENCE_ARGS(4, SEQ_EVENT_BOSS));
+        stop_background_music(SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS));
 }
 
 void (*sWhompActions[])(void) = {

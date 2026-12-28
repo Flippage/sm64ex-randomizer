@@ -16,6 +16,8 @@
 #include "sound_init.h"
 #include "thread6.h"
 #include "rando/rando_warps.h"
+#include "rando/rando_looks.h"
+#include "rando/rando_run.h"
 
 #define MUSIC_NONE 0xFFFF
 
@@ -233,8 +235,8 @@ void play_cutscene_music(u16 seqArgs) {
 }
 
 void play_shell_music(void) {
-    play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP | SEQ_VARIATION), 0);
-    sCurrentShellMusic = SEQUENCE_ARGS(4, SEQ_EVENT_POWERUP | SEQ_VARIATION);
+    play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP | SEQ_VARIATION), 0);
+    sCurrentShellMusic = SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_POWERUP | SEQ_VARIATION);
 }
 
 void stop_shell_music(void) {
@@ -246,7 +248,7 @@ void stop_shell_music(void) {
 
 void play_cap_music(u16 seqArgs) {
     play_music(SEQ_PLAYER_LEVEL, seqArgs, 0);
-    if (sCurrentCapMusic != MUSIC_NONE && sCurrentCapMusic != seqArgs) {
+    if (sCurrentCapMusic != MUSIC_NONE && (sCurrentCapMusic != seqArgs || gRandoRun.looks.music == 1)) {
         stop_background_music(sCurrentCapMusic);
     }
     sCurrentCapMusic = seqArgs;

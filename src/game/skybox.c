@@ -9,6 +9,8 @@
 #include "save_file.h"
 #include "segment2.h"
 #include "sm64.h"
+#include "rando/rando_colors.h"
+#include "rando/rando_run.h"
 
 
 /**
@@ -217,6 +219,10 @@ Vtx *make_skybox_rect(s32 tileIndex, s8 colorIndex) {
 void draw_skybox_tile_grid(Gfx **dlist, s8 background, s8 player, s8 colorIndex) {
     s32 row;
     s32 col;
+
+    if (gRandoRun.looks.sky) {
+        background = rando_sky(gRandoRun.seed, gCurrLevelNum);
+    }
 
     for (row = 0; row < 3; row++) {
         for (col = 0; col < 3; col++) {

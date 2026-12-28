@@ -13,6 +13,16 @@ struct ObjectHitbox sUnagiHitbox = {
 };
 
 void bhv_unagi_init(void) {
+    init_star_color(o, gCurrCourseNum, 1);
+    // In nonstop mode, once the ship is raised, the eel is in its cave.
+    if (gJrbShipRaised) {
+        o->oHomeX = o->oPosX = 8270;
+        o->oHomeY = o->oPosY = -3130;
+        o->oHomeZ = o->oPosZ = 1846;
+        o->oMoveAngleYaw = o->oFaceAngleYaw = (s16) (285 * 0x8000 / 180);
+        o->oBehParams = (1 << 24) | (1 << 16);
+        o->oBehParams2ndByte = 1;
+    }
     if (o->oBehParams2ndByte != 1) {
         o->oPathedStartWaypoint = segmented_to_virtual(jrb_seg7_trajectory_unagi_1);
         if (o->oBehParams2ndByte == 0) {

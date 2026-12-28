@@ -31,6 +31,7 @@
 #endif
 #ifdef EXT_OPTIONS_MENU
 #include "options_menu.h"
+#include "rando/rando_looks.h"
 #endif
 
 u16 gDialogColorFadeTimer;
@@ -1623,7 +1624,7 @@ void handle_special_dialog_text(s16 dialogID) { // dialog ID tables, in order
     for (i = 0; i < (s16) ARRAY_COUNT(dialogBossStart); i++) {
         if (dialogBossStart[i] == dialogID) {
             sequence_player_unlower(SEQ_PLAYER_LEVEL, 60);
-            play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS(4, SEQ_EVENT_BOSS), 0);
+            play_music(SEQ_PLAYER_LEVEL, SEQUENCE_ARGS_RANDO(4, SEQ_EVENT_BOSS), 0);
             return;
         }
     }

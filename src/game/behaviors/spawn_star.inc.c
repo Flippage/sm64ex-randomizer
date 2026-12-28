@@ -24,6 +24,9 @@ void bhv_collect_star_init(void) {
         o->header.gfx.sharedChild = gLoadedGraphNodes[MODEL_STAR];
     }
 
+    spawn_star_number(starId);
+    init_star_color(o, gCurrCourseNum, starId);
+
     obj_set_hitbox(o, &sCollectStarHitbox);
 }
 
@@ -42,7 +45,7 @@ void bhv_star_spawn_init(void) {
     o->oVelY = (o->oHomeY - o->oPosY) / 30.0f;
     o->oForwardVel = o->oStarSpawnDisFromHome / 30.0f;
     o->oStarSpawnUnkFC = o->oPosY;
-    if (o->oBehParams2ndByte == 0 || gCurrCourseNum == COURSE_BBH)
+    if (o->oBehParams2ndByte == 0)
         cutscene_object(CUTSCENE_STAR_SPAWN, o);
     else
         cutscene_object(CUTSCENE_RED_COIN_STAR_SPAWN, o);
@@ -124,7 +127,9 @@ struct Object *spawn_star(struct Object *sp30, f32 sp34, f32 sp38, f32 sp3C) {
 void spawn_default_star(f32 sp20, f32 sp24, f32 sp28) {
     struct Object *sp1C;
     sp1C = spawn_star(sp1C, sp20, sp24, sp28);
-    sp1C->oBehParams2ndByte = 0;
+    rando_place_star(sp1C, o->randoId);
+    // The camera shows where the star goes, which may be far away.
+    sp1C->oBehParams2ndByte = 1;
 }
 
 void spawn_red_coin_cutscene_star(f32 sp20, f32 sp24, f32 sp28) {
@@ -144,13 +149,12 @@ void bhv_hidden_red_coin_star_init(void) {
     s16 sp36;
     struct Object *sp30;
 
-    if (gCurrCourseNum != COURSE_JRB)
-        spawn_object(o, MODEL_TRANSPARENT_STAR, bhvRedCoinStarMarker);
+    spawn_object(o, MODEL_TRANSPARENT_STAR, bhvRedCoinStarMarker);
 
     sp36 = count_objects_with_behavior(bhvRedCoin);
     if (sp36 == 0) {
         sp30 =
-            spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStar, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
+            spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStarNoRandom, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
         sp30->oBehParams = o->oBehParams;
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
