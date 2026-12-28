@@ -1,0 +1,25 @@
+/* Prints struct layouts for drive.py. Built by tests/rando/offsets.sh. */
+#include <stdio.h>
+#include <stddef.h>
+#include "sm64.h"
+#include "game/level_update.h"
+#include "game/save_file.h"
+#include "game/object_list_processor.h"
+#include "object_fields.h"
+#define F(s, m) fprintf(f, "%s.%s=%u\n", #s, #m, (unsigned) offsetof(struct s, m))
+#undef main
+int main(int argc, char **argv) {
+    static struct Object obj;
+    struct Object *o = &obj;
+    FILE *f = fopen(argv[argc - 1], "wb");
+    if (f == NULL) return 1;
+#define O(m) fprintf(f, "Object.%s=%u\n", #m, (unsigned) ((char *) &o->m - (char *) o))
+    F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
+    F(MarioState, action); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
+    F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
+    O(activeFlags); O(behavior); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
+    F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
+    fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),
+            (unsigned) sizeof(struct SaveFile), OBJECT_POOL_CAPACITY);
+    return fclose(f);
+}
