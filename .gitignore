@@ -89,3 +89,6 @@ compile_commands.json
 /dist/
 /build.log
 /package.log
+
+# Python leftovers
+__pycache__/

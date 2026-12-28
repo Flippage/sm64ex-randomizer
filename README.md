@@ -1,7 +1,14 @@
 # SM64 Randomizer for PC
 
 Super Mario 64 Randomizer 1.1.2 as a Windows game: widescreen, 60 fps, progress that stays collected, and a launcher
-for the seed, options and save file.
+for the seed, options and save file. Built on the sm64ex PC port.
+
+This repository has only source code. It has no ROM, and none of the game's pictures, sounds or levels, so there is no
+finished game to download: you build it from your own Super Mario 64 (USA) ROM, see [Building](#building).
+
+![An early sketch of the launcher](docs/launcher-previews/C-quick-start-options-open.png)
+
+*An early sketch of the launcher. The finished one follows it.*
 
 ## Playing
 
@@ -56,12 +63,13 @@ Buttons can be changed in the game: pause, then R, then Controls. Saves are in `
 ## Building
 
 The game contains parts of Super Mario 64, so **don't share the built game, or a copy of this folder**: building puts
-pictures, sounds and levels from the ROM in between the source files. To share it, right-click `share.ps1` and choose
-**Run with PowerShell**. It makes `sm64-rando-pc.zip` next to this folder, with only the source. Everyone builds it from
-their own original USA ROM:
+pictures, sounds and levels from the ROM in between the source files. Share the address of this repository instead, or
+right-click `share.ps1` and choose **Run with PowerShell** for a zip with only the source. Everyone builds it from their
+own original USA ROM, on Windows 10 or 11:
 
-1. Unpack the zip somewhere without spaces in its path, such as `C:\sm64-rando-pc`.
-   With git: `git clone -c core.autocrlf=false -c core.eol=lf <address> C:\sm64-rando-pc`
+1. Get the source: **Code > Download ZIP** on GitHub, unpacked somewhere without spaces in its path, such as
+   `C:\sm64-rando-pc`. Or with git:
+   `git clone -c core.autocrlf=false -c core.eol=lf https://github.com/Flippage/sm64ex-randomizer C:\sm64-rando-pc`
 2. Right-click `build-from-rom.ps1` and choose **Run with PowerShell**. It asks for the ROM, and before installing
    anything.
 3. The finished game is in `dist\SM64 Randomizer`. That folder can be moved anywhere.
