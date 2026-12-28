@@ -4,7 +4,7 @@
 #include "platform.h"
 
 struct PCCLIOptions  {
-    unsigned int SkipIntro;
+    unsigned int Slot; // save file to play, 1 to 4
     unsigned int FullScreen;
     unsigned int PoolSize;
     unsigned int FpsLog;

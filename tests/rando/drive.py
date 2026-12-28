@@ -13,7 +13,7 @@ for f in (u32.GetDC, g32.CreateCompatibleDC, g32.CreateCompatibleBitmap, g32.Sel
     f.restype = C.c_void_p
 k32.OpenProcess.restype = C.c_void_p
 KEYS = dict(a=0x26, b=0x33, start=0x39, z=0x25, r=0x36, up=0x11, down=0x1F, left=0x1E, right=0x20)
-BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0, skip_intro='true')
+BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0)
 
 
 class Game:
@@ -169,14 +169,12 @@ class Game:
         raise RuntimeError(f'timed out waiting for {what} (level {self.level()}, picture in {self.save})')
 
     def start_slot(self):
-        """Title screen to playing in Mario A."""
-        end = time.time() + 30
-        while self.r('gCurrLevelNum', 'h') != 16 and time.time() < end:
-            self.press('start', after=0.4)
-            self.w('sCursorPos', '2f', -85.0, 40.0)
-            self.press('a', after=0.4)
-        self.wait(lambda: self.level() == 16, 1, 'castle grounds')
-        time.sleep(2)
+        """Presses Start once on the title screen, then waits until Mario can be moved."""
+        self.wait(lambda: self.r('D_U_801A7C34', 'h') == 0, 30, 'the title screen')
+        time.sleep(0.5)
+        self.press('start')
+        self.wait(lambda: self.level() == 16 and self.mario('action', 'I') == 0x0C400201, 10, 'Mario in the castle grounds')
+        time.sleep(1)
 
     def close(self):
         """Closes the window as a player would, so settings are saved."""

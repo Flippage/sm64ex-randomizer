@@ -54,7 +54,8 @@ collected coin comes back, or the game needs a server to start.
 - **Continue** resumes the slot with the seed and options it was started with.
 - **New run** starts a slot over. If the slot is in use, it asks first and names
   the seed that will be erased.
-- The game opens straight into that slot, with no title screen or file menu.
+- The game opens on the title screen. Start goes straight into that slot, with no
+  file menu and no Peach intro.
 - The launcher remembers your last choices.
 - **It replaces the in-game seed and options menu.** Earlier I said I'd keep that
   menu; with a launcher it would be a second place to set the same things. The

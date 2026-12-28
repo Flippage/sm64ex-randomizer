@@ -11,6 +11,7 @@
 #include "game/save_file.h"
 #include "game/sound_init.h"
 #include "level_table.h"
+#include "pc/cliopts.h"
 #include "seq_ids.h"
 #include "sm64.h"
 
@@ -225,4 +226,11 @@ s32 lvl_intro_update(s16 arg1, UNUSED s32 arg2) {
             break;
     }
     return retVar;
+}
+
+// Picks the save file the game was started with, in place of the file select menu.
+// Returns the level to start in.
+s32 lvl_start_chosen_file(UNUSED s16 arg1, UNUSED s32 arg2) {
+    gCurrSaveFileNum = gCLIOpts.Slot;
+    return LEVEL_CASTLE_GROUNDS;
 }

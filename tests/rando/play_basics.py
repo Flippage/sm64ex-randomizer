@@ -6,7 +6,7 @@ Mario is moved straight to things, but the game's own code does the collecting, 
 import concurrent.futures as F, os, shutil, sys, time
 import drive
 
-OUT = os.path.abspath(sys.argv[1])
+OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else '.'
 CASTLE, BOB, GROUNDS, WF, TOTWC, BOWSER_1 = 6, 9, 16, 24, 29, 30
 KEY_1, WING_CAP, BASEMENT_OPEN = 1 << 4, 1 << 1, 1 << 6
 DIALOG_BUTTON = 'a'
@@ -159,11 +159,15 @@ def enter_castle(g):
     press_until(g, lambda: g.mario('action', 'I') == 0x0C400201, 25, 'the castle welcome')
 
 
-if __name__ == '__main__':
-    parts = (star_and_door, cap_switch, bowser_key)
+def run_parts(parts):
+    """Runs the parts at the same time and prints a line for each. True if any failed."""
     failed = 0
     with F.ThreadPoolExecutor(len(parts)) as ex:
         for f, job in [(f, ex.submit(f)) for f in parts]:
             try: print(f'PASS: {f.__name__}: {job.result()}')
             except Exception as e: failed += 1; print(f'FAIL: {f.__name__}: {e}')
-    sys.exit(failed > 0)
+    return failed > 0
+
+
+if __name__ == '__main__':
+    sys.exit(run_parts((star_and_door, cap_switch, bowser_key)))

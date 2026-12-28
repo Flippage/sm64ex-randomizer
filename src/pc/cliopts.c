@@ -21,7 +21,7 @@ static void print_help(void) {
     printf("%-20s\tSets additional data directory name (only 'res' is used by default).\n", "--gamedir DIRNAME");
     printf("%-20s\tOverrides the default save/config path ('!' expands to executable path).\n", "--savepath SAVEPATH");
     printf("%-20s\tStarts the game in full screen mode.\n", "--fullscreen");
-    printf("%-20s\tSkips the Peach and Castle intro when starting a new game.\n", "--skip-intro");
+    printf("%-20s\tPlays save file N, 1 to 4 (1 is used by default).\n", "--slot N");
     printf("%-20s\tStarts the game in windowed mode.\n", "--windowed");
 }
 
@@ -45,10 +45,17 @@ static inline int arg_uint(UNUSED const char *name, const char *value, unsigned 
 void parse_cli_opts(int argc, char* argv[]) {
     // Initialize options with false values.
     memset(&gCLIOpts, 0, sizeof(gCLIOpts));
+    gCLIOpts.Slot = 1;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--skip-intro") == 0) // Skip Peach Intro
-            gCLIOpts.SkipIntro = 1;
+        if (strcmp(argv[i], "--slot") == 0) { // Save file to play
+            const char *slot = (i + 1) < argc ? argv[++i] : "";
+            if (slot[0] < '1' || slot[0] > '4' || slot[1] != '\0') {
+                fprintf(stderr, "--slot needs a save file from 1 to 4.\n");
+                exit(2);
+            }
+            gCLIOpts.Slot = slot[0] - '0';
+        }
 
         else if (strcmp(argv[i], "--fullscreen") == 0) // Open game in fullscreen
             gCLIOpts.FullScreen = 1;
