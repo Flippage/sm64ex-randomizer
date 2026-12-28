@@ -340,6 +340,15 @@ endif
 # Set BITS (32/64) to compile for
 OPT_FLAGS += $(BITS)
 
+# Identical code on every PC, so the same seed always gives the same layout.
+# Never use -march=native, -ffast-math or -Ofast for Windows builds.
+ifeq ($(WINDOWS_BUILD),1)
+  ifeq ($(CROSS),)
+    TARGET_ARCH := x86-64
+    OPT_FLAGS += -march=x86-64 -mfpmath=sse -ffp-contract=off
+  endif
+endif
+
 ifeq ($(TARGET_WEB),1)
   OPT_FLAGS := -O2 -g4 --source-map-base http://localhost:8080/
 endif
