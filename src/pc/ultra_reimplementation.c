@@ -4,6 +4,7 @@
 #include "macros.h"
 #include "platform.h"
 #include "fs/fs.h"
+#include "rando/rando_run.h"
 
 #ifdef TARGET_WEB
 #include <emscripten.h>
@@ -178,12 +179,7 @@ s32 osEepromLongWrite(UNUSED OSMesgQueue *mq, u8 address, u8 *buffer, int nbytes
     }, content);
     s32 ret = 0;
 #else
-    FILE *fp = fopen(fs_get_write_path(SAVE_FILENAME), "wb");
-    if (fp == NULL) {
-        return -1;
-    }
-    s32 ret = fwrite(content, 1, 512, fp) == 512 ? 0 : -1;
-    fclose(fp);
+    s32 ret = rando_write_atomic(fs_get_write_path(SAVE_FILENAME), content, 512) ? 0 : -1;
 #endif
     return ret;
 }

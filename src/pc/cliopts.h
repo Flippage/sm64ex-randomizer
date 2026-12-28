@@ -5,12 +5,16 @@
 
 struct PCCLIOptions  {
     unsigned int Slot; // save file to play, 1 to 4
+    unsigned int NewRun;
+    unsigned int ContinueRun;
     unsigned int FullScreen;
     unsigned int PoolSize;
     unsigned int FpsLog;
     char ConfigFile[SYS_MAX_PATH];
     char SavePath[SYS_MAX_PATH];
     char GameDir[SYS_MAX_PATH];
+    char NewCode[SYS_MAX_PATH]; // share code after --new
+    char Looks[SYS_MAX_PATH];
 };
 
 extern struct PCCLIOptions gCLIOpts;

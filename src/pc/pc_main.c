@@ -31,6 +31,7 @@
 #include "controller/controller_api.h"
 #include "controller/controller_keyboard.h"
 #include "fs/fs.h"
+#include "rando/rando_launch.h"
 
 #include "game/game_init.h"
 #include "game/main.h"
@@ -204,6 +205,7 @@ void main_func(void) {
     const char *gamedir = gCLIOpts.GameDir[0] ? gCLIOpts.GameDir : FS_BASEDIR;
     const char *userpath = gCLIOpts.SavePath[0] ? gCLIOpts.SavePath : sys_user_path();
     fs_init(sys_ropaths, gamedir, userpath);
+    rando_launch_prepare(fs_writepath);
 
     configfile_load(configfile_name());
 

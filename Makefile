@@ -1029,8 +1029,14 @@ $(BUILD_DIR)/%.o: %.s
 
 LDFLAGS_STATIC:=-static-libgcc -static-libstdc++
 
-$(EXE): $(O_FILES) $(MIO0_FILES:.mio0=.o) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(if $(RPC_LIBS),$(BUILD_DIR)/$(RPC_LIBS),)
-	$(LD) $(LDFLAGS_STATIC) -L $(BUILD_DIR) -o $@ $(O_FILES) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(LDFLAGS)
+ifeq ($(WINDOWS_BUILD),1)
+WINDOWS_RES := $(BUILD_DIR)/src/pc/sm64-rando.res.o
+$(WINDOWS_RES): src/pc/sm64-rando.rc src/pc/sm64-rando.manifest
+	$(CROSS)windres $< -o $@
+endif
+
+$(EXE): $(WINDOWS_RES) $(O_FILES) $(MIO0_FILES:.mio0=.o) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(if $(RPC_LIBS),$(BUILD_DIR)/$(RPC_LIBS),)
+	$(LD) $(LDFLAGS_STATIC) -L $(BUILD_DIR) -o $@ $(WINDOWS_RES) $(O_FILES) $(SOUND_OBJ_FILES) $(ULTRA_O_FILES) $(GODDARD_O_FILES) $(LDFLAGS)
 
 .PHONY: all clean distclean default diff test rando-test load libultra res
 .PRECIOUS: $(BUILD_DIR)/bin/%.elf $(SOUND_BIN_DIR)/%.ctl $(SOUND_BIN_DIR)/%.tbl $(SOUND_SAMPLE_TABLES) $(SOUND_BIN_DIR)/%.s $(BUILD_DIR)/%

@@ -4,6 +4,7 @@
 #include "pc_main.h"
 #include "platform.h"
 #include "macros.h"
+#include "rando/rando_launch.h"
 
 #include <strings.h>
 #include <stdlib.h>
@@ -16,6 +17,9 @@ struct PCCLIOptions gCLIOpts;
 static void print_help(void) {
     printf("Super Mario 64 PC Port\n");
     printf("%-20s\tEnables the cheat menu.\n", "--cheats");
+    printf("%-20s\tContinues the run in the save file.\n", "--continue");
+    printf("%-20s\tStarts a new run from a share code, erasing the save file.\n", "--new CODE");
+    printf("%-20s\tSets Mario colors, music, skies, coins and star colors, such as 1,1,1,1,1.\n", "--looks M,U,S,C,T");
     printf("%-20s\tPrints drawn frames and game steps every second.\n", "--fps-log");
     printf("%-20s\tSaves the configuration file as CONFIGNAME.\n", "--configfile CONFIGNAME");
     printf("%-20s\tSets additional data directory name (only 'res' is used by default).\n", "--gamedir DIRNAME");
@@ -51,11 +55,21 @@ void parse_cli_opts(int argc, char* argv[]) {
         if (strcmp(argv[i], "--slot") == 0) { // Save file to play
             const char *slot = (i + 1) < argc ? argv[++i] : "";
             if (slot[0] < '1' || slot[0] > '4' || slot[1] != '\0') {
-                fprintf(stderr, "--slot needs a save file from 1 to 4.\n");
-                exit(2);
+                rando_refuse("There's no save slot \"%s\". Slots go from 1 to 4.", slot);
             }
             gCLIOpts.Slot = slot[0] - '0';
         }
+
+        else if (strcmp(argv[i], "--new") == 0) { // Start a run from a share code
+            gCLIOpts.NewRun = 1;
+            arg_string("--new", (i + 1) < argc ? argv[++i] : "", gCLIOpts.NewCode);
+        }
+
+        else if (strcmp(argv[i], "--continue") == 0) // Continue the slot's run
+            gCLIOpts.ContinueRun = 1;
+
+        else if (strcmp(argv[i], "--looks") == 0 && (i + 1) < argc) // Colors, music and skies
+            arg_string("--looks", argv[++i], gCLIOpts.Looks);
 
         else if (strcmp(argv[i], "--fullscreen") == 0) // Open game in fullscreen
             gCLIOpts.FullScreen = 1;

@@ -1,0 +1,13 @@
+#ifndef RANDO_LAUNCH_H
+#define RANDO_LAUNCH_H
+
+/* Shows a message box and ends the game with exit code 2. */
+void rando_refuse(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
+
+/* Works out which run to play from the launch arguments, before the window opens. */
+void rando_launch_prepare(const char *saveFolder);
+
+/* Clears the slot and writes its run file when the run is new. Needs the saves loaded. */
+void rando_launch_begin(void);
+
+#endif

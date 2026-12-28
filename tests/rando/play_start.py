@@ -3,7 +3,7 @@
 Usage: python tests/rando/play_start.py <folder for pictures and saves>
 Uses the game's default settings, as a player's first start would.
 """
-import concurrent.futures as F, os, shutil, struct, subprocess, sys, time
+import os, shutil, struct, sys, time
 import drive, play_basics as P
 
 OUT = os.path.abspath(sys.argv[1])
@@ -37,7 +37,7 @@ def no_choice():
 
 
 def file_three():
-    g = start('three', 1, ['--slot', '3'])
+    g = start('three', 1, ['--slot', '3', '--new', 'SMR1-12345-74606-3'])
     try:
         P.enter(g, P.BOB)
         P.press_until(g, lambda: any(g.objects('bhvStar')), 15, 'Bob-omb Battlefield to start')
@@ -59,15 +59,6 @@ def file_three():
     return 'file 3 saves and reopens, and the other files stay empty'
 
 
-def bad_slot():
-    for args in (['--slot', '5'], ['--slot', '0'], ['--slot', '1x'], ['--slot']):
-        p = subprocess.Popen([drive.EXE, '--savepath', OUT, *args], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        try: err = p.communicate(timeout=5)[1]
-        except subprocess.TimeoutExpired: p.kill(); raise RuntimeError(f'{args} started the game')
-        P.expect(p.returncode == 2 and b'--slot' in err, f'{args} exit {p.returncode}')
-    return 'a file number that does not exist is refused'
-
-
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sys.exit(P.run_parts((no_choice, file_three, bad_slot)))
+    sys.exit(P.run_parts((no_choice, file_three)))

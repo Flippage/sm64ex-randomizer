@@ -183,3 +183,37 @@ class Game:
         except subprocess.TimeoutExpired: self.p.kill()
         self.out.close()
         return self.p.returncode
+
+
+def refused(save, args, exe=EXE, timeout=8):
+    """Starts the game expecting a message box instead. Returns its text and the exit code."""
+    text = lambda h: (lambda b: (u32.SendMessageW(C.c_void_p(h), 0xD, 2000, b), b.value)[1])(C.create_unicode_buffer(2000))
+    p = subprocess.Popen([exe, '--savepath', save, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = C.WINFUNCTYPE(W.BOOL, C.c_void_p, C.c_void_p)
+    boxes, words = [], []
+
+    @proc
+    def top(h, _):
+        pid, name = W.DWORD(), C.create_unicode_buffer(20)
+        u32.GetWindowThreadProcessId(C.c_void_p(h), C.byref(pid))
+        u32.GetClassNameW(C.c_void_p(h), name, 20)
+        if pid.value == p.pid and name.value == '#32770': boxes.append(h)
+        return True
+
+    @proc
+    def child(h, _):
+        words.append(text(h))
+        return True
+    try:
+        end = time.time() + timeout
+        while not boxes:
+            if p.poll() is not None: raise RuntimeError(f'{args}: exit {p.returncode} without a message')
+            if time.time() > end: raise RuntimeError(f'{args}: started without a message')
+            time.sleep(0.05)
+            u32.EnumWindows(top, 0)
+        time.sleep(0.2)
+        u32.EnumChildWindows(C.c_void_p(boxes[0]), child, 0)
+        u32.PostMessageW(C.c_void_p(boxes[0]), 0x10, 0, 0)
+        return ' '.join(words), p.wait(5)
+    finally:
+        if p.poll() is None: p.kill()
