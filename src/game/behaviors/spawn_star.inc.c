@@ -45,6 +45,19 @@ void bhv_star_spawn_init(void) {
     o->oVelY = (o->oHomeY - o->oPosY) / 30.0f;
     o->oForwardVel = o->oStarSpawnDisFromHome / 30.0f;
     o->oStarSpawnUnkFC = o->oPosY;
+
+    if (rando_extra(RANDO_EXTRA_SKIP_STAR_SPAWN)) {
+        o->oPosX = o->oHomeX;
+        o->oPosY = o->oHomeY;
+        o->oPosZ = o->oHomeZ;
+        o->oForwardVel = 0;
+        o->oVelY = 0;
+        o->oAction = 3;
+        play_power_star_jingle(TRUE);
+        cur_obj_play_sound_2(SOUND_GENERAL_STAR_APPEARS);
+        return;
+    }
+
     if (o->oBehParams2ndByte == 0)
         cutscene_object(CUTSCENE_STAR_SPAWN, o);
     else
@@ -98,7 +111,7 @@ void bhv_star_spawn_loop(void) {
 
         case 3:
             o->oFaceAngleYaw += 0x800;
-            if (o->oTimer == 20) {
+            if (o->oTimer == 20 && !rando_extra(RANDO_EXTRA_SKIP_STAR_SPAWN)) {
                 gObjCutsceneDone = TRUE;
                 clear_time_stop_flags(TIME_STOP_ENABLED | TIME_STOP_MARIO_AND_DOORS);
                 o->activeFlags &= ~ACTIVE_FLAG_INITIATED_TIME_STOP;

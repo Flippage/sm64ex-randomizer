@@ -50,6 +50,7 @@
 #include "rando/rando_rng.h"
 #include "rando/rando_run.h"
 #include "rando/rando_looks.h"
+#include "rando/rando_extras.h"
 
 #define POS_OP_SAVE_POSITION 0
 #define POS_OP_COMPUTE_VELOCITY 1
@@ -103,7 +104,14 @@ static s16 obj_get_pitch_from_vel(void) {
  * move again.
  */
 static s32 obj_update_race_proposition_dialog(s16 dialogID) {
-    s32 dialogResponse =
+    s32 dialogResponse;
+
+    if (rando_extra(RANDO_EXTRA_SKIP_POPUPS)) {
+        play_race_fanfare();
+        return 1;
+    }
+
+    dialogResponse =
         cur_obj_update_dialog_with_cutscene(2, DIALOG_UNK2_FLAG_0 | DIALOG_UNK2_LEAVE_TIME_STOP_ENABLED, CUTSCENE_RACE_DIALOG, dialogID);
 
     if (dialogResponse == 2) {

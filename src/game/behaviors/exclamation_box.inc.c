@@ -107,6 +107,7 @@ void exclamation_box_spawn_contents(struct Struct802C0DF0 *a0, u8 a1) {
     while (a0->unk0 != 99) {
         if (a1 == a0->unk0) {
             sp1C = spawn_object(o, a0->model, a0->behavior);
+            o->oExclamationBoxSpawnedObj = sp1C;
             sp1C->oVelY = 20.0f;
             sp1C->oForwardVel = 3.0f;
             sp1C->oMoveAngleYaw = gMarioObject->oMoveAngleYaw;
@@ -124,7 +125,8 @@ void exclamation_box_act_4(void) {
     spawn_mist_particles_variable(0, 0, 46.0f);
     spawn_triangle_break_particles(20, 139, 0.3f, o->oAnimState);
     create_sound_spawner(SOUND_GENERAL_BREAK_BOX);
-    if (o->oBehParams2ndByte < 3) {
+    // Caps come back, and shells too with Respawning Koopa Shell blocks.
+    if (o->oBehParams2ndByte < 3 || (o->oBehParams2ndByte == 3 && rando_extra(RANDO_EXTRA_SHELL_BLOCKS))) {
         o->oAction = 5;
         cur_obj_hide();
     } else
@@ -132,7 +134,15 @@ void exclamation_box_act_4(void) {
 }
 
 void exclamation_box_act_5(void) {
-    if (o->oTimer > 300)
+    struct Object *spawned = o->oExclamationBoxSpawnedObj;
+
+    if (rando_extra(RANDO_EXTRA_SHELL_BLOCKS)) {
+        // Once what was inside is gone. Its place may be taken by something else, with another parent.
+        if (spawned == NULL || spawned->activeFlags == ACTIVE_FLAG_DEACTIVATED || spawned->parentObj != o) {
+            o->oExclamationBoxSpawnedObj = NULL;
+            o->oAction = 2;
+        }
+    } else if (o->oTimer > 300)
         o->oAction = 2;
 }
 

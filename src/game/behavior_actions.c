@@ -50,6 +50,7 @@
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
 #include "rando/rando_looks.h"
+#include "rando/rando_extras.h"
 
 #define o gCurrentObject
 

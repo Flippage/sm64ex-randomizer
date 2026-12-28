@@ -51,7 +51,7 @@ public sealed class Option {
         Switch("Moveset", 1, "Extended Moveset", "Spin jump, wall slide, roll and more"),
         Switch("Airborne", 4, "Easy airborne coins", "Wider reach while flying"),
         Switch("StarSpawnCut", 8, "Skip star spawn animations", "No camera cut when a star appears"),
-        Switch("CannonCut", 16, "Skip cannon animations", "Cannons open right away"),
+        Switch("CannonCut", 16, "Skip cannon animations", "No camera cut when a cannon opens"),
         Switch("Popups", 32, "Skip popups", "Fewer text boxes"),
         Switch("Shells", 64, "Respawning Koopa Shell blocks", "The shell block comes back"),
     };

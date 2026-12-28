@@ -140,6 +140,15 @@ class Game:
         time.sleep(0.1)
         self.w('sWarpDest', 'BBBBI', 1, level, area, node, 0)
 
+    def change_area(self, area, node=0x0A):
+        """Moves to another part of the same level, as walking through its door would."""
+        self.w('sTransitionTimer', 'h', 15)
+        self.w('sCurrPlayMode', 'h', 3)  # PLAY_MODE_CHANGE_AREA
+        time.sleep(0.1)
+        self.w('sWarpDest', 'BBBBI', 2, self.level(), area, node, 0)
+        self.wait(lambda: self.r('gCurrAreaIndex', 'h') == area, 10, f'area {area}')
+        time.sleep(1.5)
+
     def objects(self, bhv):
         size, want = self.i['Object.size'], self._addr(bhv)
         pool = self.raw('gObjectPool', size * self.i['pool'])

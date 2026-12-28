@@ -122,7 +122,7 @@ static void racing_penguin_act_show_final_text(void) {
             cur_obj_init_animation_with_sound(3);
             o->oForwardVel = 0.0f;
 
-            if (cur_obj_can_mario_activate_textbox_2(400.0f, 400.0f)) {
+            if (rando_extra(RANDO_EXTRA_SKIP_POPUPS) || cur_obj_can_mario_activate_textbox_2(400.0f, 400.0f)) {
                 if (o->oRacingPenguinMarioWon) {
                     if (o->oRacingPenguinMarioCheated) {
                         o->oRacingPenguinFinalTextbox = DIALOG_132;
@@ -144,7 +144,8 @@ static void racing_penguin_act_show_final_text(void) {
             o->oForwardVel = 4.0f;
         }
     } else if (o->oRacingPenguinFinalTextbox > 0) {
-        if ((textResult = cur_obj_update_dialog_with_cutscene(2, 1, CUTSCENE_DIALOG, o->oRacingPenguinFinalTextbox)) != 0) {
+        if (rando_skip_popup(o->oRacingPenguinFinalTextbox)
+            || (textResult = cur_obj_update_dialog_with_cutscene(2, 1, CUTSCENE_DIALOG, o->oRacingPenguinFinalTextbox)) != 0) {
             o->oRacingPenguinFinalTextbox = -1;
             o->oTimer = 0;
         }

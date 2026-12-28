@@ -1,11 +1,27 @@
 #include <PR/ultratypes.h>
 
 #include "sm64.h"
+#include "behavior_data.h"
 #include "debug.h"
 #include "interaction.h"
+#include "level_update.h"
 #include "mario.h"
+#include "memory.h"
 #include "object_list_processor.h"
 #include "spawn_object.h"
+#include "rando/rando_extras.h"
+
+/* Easy airborne coins: how much further Mario reaches for coins and star secrets while flying or shot from a cannon. */
+static f32 airborne_reach(struct Object *a, struct Object *b) {
+    struct Object *other = a == gMarioObject ? b : a;
+
+    if (!rando_extra(RANDO_EXTRA_AIRBORNE_COINS) || (a != gMarioObject && b != gMarioObject)
+        || (gMarioState->action != ACT_FLYING && gMarioState->action != ACT_SHOT_FROM_CANNON)) {
+        return 0.0f;
+    }
+    return (other->oInteractType & INTERACT_COIN) || other->behavior == segmented_to_virtual(bhvHiddenStarTrigger)
+        ? 150.0f : 0.0f;
+}
 
 struct Object *debug_print_obj_collision(struct Object *a) {
     struct Object *sp24;
@@ -28,7 +44,7 @@ int detect_object_hitbox_overlap(struct Object *a, struct Object *b) {
     f32 dx = a->oPosX - b->oPosX;
     UNUSED f32 sp30 = sp3C - sp38;
     f32 dz = a->oPosZ - b->oPosZ;
-    f32 collisionRadius = a->hitboxRadius + b->hitboxRadius;
+    f32 collisionRadius = a->hitboxRadius + b->hitboxRadius + airborne_reach(a, b);
     f32 distance = sqrtf(dx * dx + dz * dz);
 
     if (collisionRadius > distance) {

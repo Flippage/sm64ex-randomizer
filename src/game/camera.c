@@ -32,6 +32,7 @@
 #include "pc/configfile.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
+#include "rando/rando_extras.h"
 
 #define CBUTTON_MASK (U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS)
 
@@ -8244,6 +8245,10 @@ BAD_RETURN(s32) bowser_fight_intro_dialog(UNUSED struct Camera *c) {
  * Create the dialog box and wait until it's gone.
  */
 BAD_RETURN(s32) cutscene_bowser_arena_dialog(struct Camera *c) {
+    if (rando_extra(RANDO_EXTRA_SKIP_POPUPS)) {
+        gCutsceneTimer = CUTSCENE_LOOP;
+        return;
+    }
     cutscene_event(bowser_fight_intro_dialog, c, 0, 0);
 
     if (get_dialog_id() == -1) {

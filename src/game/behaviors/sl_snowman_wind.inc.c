@@ -8,6 +8,9 @@ void bhv_sl_snowman_wind_loop(void) {
     if (o->oTimer == 0)
         o->oSLSnowmanWindOriginalYaw = o->oMoveAngleYaw;
     
+    if (rando_extra(RANDO_EXTRA_SKIP_POPUPS))
+        o->oSubAction = SL_SNOWMAN_WIND_ACT_BLOWING;
+
     // Waiting for Mario to approach.
     if (o->oSubAction == SL_SNOWMAN_WIND_ACT_IDLE) {
         o->oDistanceToMario = 0;

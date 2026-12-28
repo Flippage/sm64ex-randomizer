@@ -33,6 +33,9 @@ void cap_switch_act_2(void) {
             spawn_triangle_break_particles(60, 139, 0.3f, o->oBehParams2ndByte);
             queue_rumble_data(5, 80);
         }
+    } else if (rando_extra(RANDO_EXTRA_SKIP_POPUPS)) {
+        save_file_do_save(gCurrSaveFileNum - 1); // as answering the text box does
+        o->oAction = 3;
     } else {
         sp1C = cur_obj_update_dialog_with_cutscene(1, 0x0C, CUTSCENE_CAP_SWITCH_PRESS, 0);
         if (sp1C)

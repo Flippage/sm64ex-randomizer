@@ -56,7 +56,20 @@ void slow_star_rotation(void) {
 }
 
 void bhv_spawned_star_loop(void) {
-    if (o->oAction == 0) {
+    if (o->oAction == 0 && rando_extra(RANDO_EXTRA_SKIP_STAR_SPAWN)) {
+        if (o->oBehParams2ndByte == 0)
+            set_home_to_mario();
+        else
+            set_y_home_to_pos();
+        o->oPosX = o->oHomeX;
+        o->oPosY = o->oHomeY;
+        o->oPosZ = o->oHomeZ;
+        o->oForwardVel = 0;
+        o->oAngleVelYaw = 0x400;
+        spawn_mist_particles();
+        play_power_star_jingle(TRUE);
+        o->oAction = 3;
+    } else if (o->oAction == 0) {
         if (o->oTimer == 0) {
             cutscene_object(CUTSCENE_STAR_SPAWN, o);
             set_time_stop_flags(TIME_STOP_ENABLED | TIME_STOP_MARIO_AND_DOORS);

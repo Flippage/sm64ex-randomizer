@@ -4,6 +4,7 @@
 #include "sm64.h"
 #include "game/level_update.h"
 #include "game/area.h"
+#include "game/camera.h"
 #include "game/save_file.h"
 #include "game/object_list_processor.h"
 #include "object_fields.h"
@@ -18,8 +19,9 @@ int main(int argc, char **argv) {
     F(MarioState, pos); F(MarioState, vel); F(MarioState, forwardVel); F(MarioState, faceAngle);
     F(MarioState, action); F(MarioState, actionTimer); F(MarioState, waterLevel); F(MarioState, numStars); F(MarioState, numCoins); F(MarioState, health);
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
-    O(activeFlags); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oTimer);
-    F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
+    O(activeFlags); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oBehParams2ndByte); O(oTimer);
+    O(parentObj); O(oKoopaRaceEndpointRaceStatus); O(oRacingPenguinMarioWon); O(oWigglerTextStatus); O(oWigglerSquishSpeed);
+    F(Camera, cutscene); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
     fprintf(f, "Vtx.cn=%u\n", (unsigned) offsetof(Vtx, v.cn));
     F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
     fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),
