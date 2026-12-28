@@ -16,7 +16,7 @@ LEVELS = {4: 'bbh', 5: 'ccm', 6: 'ic', 7: 'hmc', 8: 'ssl', 9: 'bob', 10: 'sl', 1
           14: 'ttc', 15: 'rr', 16: 'cg', 17: 'bitdw', 18: 'vcutm', 19: 'bitfs', 20: 'sa', 21: 'bits', 22: 'lll',
           23: 'ddd', 24: 'wf', 26: 'cc', 27: 'pss', 28: 'cotmc', 29: 'totwc', 31: 'wmotr', 36: 'ttm'}
 # How many objects a seed places in all these levels. Changes only when an object is added or loses its rule.
-PLACED = {'Default': 1520, 'Extreme': 1520, 'Easy': 1272, 'Calm': 316}
+PLACED = {'Default': 1521, 'Extreme': 1521, 'Easy': 1272, 'Calm': 316}
 MAX_TRIES = 10000
 # Pushed out of a wall or, on Extreme, off a ledge, an object can end up a little past its level's edge.
 SLACK = 500

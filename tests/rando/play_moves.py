@@ -142,12 +142,13 @@ def moves_under_water():
     try:
         K.go(g, 1, 12, 3)
         def sink():
-            g.place(-1500, 0, 1500); g.set_mario('pos', '3f', -1500, g.mario('waterLevel', 'h') - 600.0, 1500)
+            g.place(-1500, 0, 3000); time.sleep(0.15)  # he may come from land, where there's no water level
+            g.set_mario('pos', '3f', -1500, g.mario('waterLevel', 'h') - 600.0, 3000)
             time.sleep(1.2); K.settle(g); g.press('z', after=0)
         until(g, 'underwater ground pound', sink)
         until(g, 'underwater ground pound stroke', lambda: (sink(), time.sleep(0.4), g.press('a', after=0)))
         def onto_floor():
-            K.settle(g); g.set_mario('pos', '3f', -1500, g.mario('floorHeight', 'f') + 250.0, 1500); time.sleep(0.3); g.press('z', after=0)
+            K.settle(g); g.set_mario('pos', '3f', -1500, g.mario('floorHeight', 'f') + 250.0, 3000); time.sleep(0.3); g.press('z', after=0)
         until(g, 'underwater ground pound landing', onto_floor)
         def leap():
             onto_floor()

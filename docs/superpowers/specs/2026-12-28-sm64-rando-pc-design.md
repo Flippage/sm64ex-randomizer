@@ -157,6 +157,8 @@ It doesn't keep star secrets, so that part is new.
 - **Progress file:** one per slot, holding the seed, settings and collected items.
   It's written to a temporary file and then swapped in, so a crash can't leave it
   half-written.
+- **Star file:** also swapped in whole, with a backup of the one before it. A file that
+  can't be read stops the game instead of counting as empty.
 - **Launcher:** a small Windows program that starts the game with your choices. It
   uses the .NET version built into Windows 11, so it needs no extra install.
 - **Project folder:** `C:\sm64-rando-pc`. This is my choice; the path
