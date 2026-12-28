@@ -44,6 +44,7 @@ struct SpawnInfo
     /*0x18*/ struct GraphNode *unk18;
     /*0x1C*/ struct SpawnInfo *next;
     u32 randoId; // rando_rng.h
+    u32 model;
 };
 
 struct UnusedArea28

@@ -204,6 +204,13 @@ struct Object
 #endif
     /*0x1C8*/ u32 randoId; // rando_rng.h
     u32 starColor; // 0xFFRRGGBB, or 0 for the usual color. See rando_looks.h
+    // Kept coins. See rando_coins.h
+    u64 coinSource; // 0 for none
+    u8 coinSlot; // which of the source's coins this is
+    u8 coinSlots; // how many this coin stands for, or how many its maker has
+    u8 coinValue; // 0 unless it's a coin
+    u8 coinInherited; // got its source from its maker and isn't one of its coins yet
+    u8 coinSpent; // collected before, so it's grey
     /*0x1CC*/ const BehaviorScript *curBhvCommand;
     /*0x1D0*/ u32 bhvStackIndex;
     /*0x1D4*/ uintptr_t bhvStack[8];

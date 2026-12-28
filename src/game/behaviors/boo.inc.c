@@ -93,6 +93,7 @@ void bhv_courtyard_boo_triplet_init(void) {
 
         boo->oMoveAngleYaw = random_u16();
         boo->randoId = rando_child_id(o->randoId, i);
+        rando_coin_sibling(boo, i);
     }
 }
 
@@ -752,7 +753,8 @@ void bhv_merry_go_round_boo_manager_loop(void) {
                 if (o->oMerryGoRoundBooManagerNumBoosKilled < 5) {
                     if (o->oMerryGoRoundBooManagerNumBoosSpawned != 5) {
                         if (o->oMerryGoRoundBooManagerNumBoosSpawned - o->oMerryGoRoundBooManagerNumBoosKilled < 2) {
-                            spawn_object(o, MODEL_BOO, bhvMerryGoRoundBoo);
+                            rando_coin_sibling(spawn_object(o, MODEL_BOO, bhvMerryGoRoundBoo),
+                                               o->oMerryGoRoundBooManagerNumBoosSpawned);
                             o->oMerryGoRoundBooManagerNumBoosSpawned++;
                         }
                     }

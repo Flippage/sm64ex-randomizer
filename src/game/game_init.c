@@ -16,6 +16,7 @@
 #include "save_file.h"
 #include "rando/rando_dump.h"
 #include "rando/rando_launch.h"
+#include "rando/rando_progress.h"
 #include "seq_ids.h"
 #include "sound_init.h"
 #include "print.h"
@@ -600,6 +601,8 @@ void game_loop_one_iteration(void) {
     config_gfx_pool();
     read_controller_inputs();
     levelCommandAddr = level_script_execute(levelCommandAddr);
+    // The whole step has run, so this saves even a coin taken as Mario died or left.
+    rando_progress_flush();
     display_and_vsync();
 
     // when debug info is enabled, print the "BUF %d" information.

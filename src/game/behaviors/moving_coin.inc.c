@@ -58,6 +58,10 @@ void bhv_moving_yellow_coin_init(void) {
     o->oBuoyancy = 1.5f;
 
     obj_set_hitbox(o, &sMovingYellowCoinHitbox);
+    if (o->coinInherited && !rando_coin_drop(o, o, 1, 1)) {
+        return;
+    }
+    rando_coin_mark(o, 1);
 }
 
 void bhv_moving_yellow_coin_loop(void) {
@@ -101,6 +105,10 @@ void bhv_moving_blue_coin_init(void) {
     o->oBuoyancy = 1.5f;
 
     obj_set_hitbox(o, &sMovingBlueCoinHitbox);
+    if (o->coinInherited && !rando_coin_drop(o, o, 5, 1)) {
+        return;
+    }
+    rando_coin_mark(o, 5);
 }
 
 void bhv_moving_blue_coin_loop(void) {
@@ -146,6 +154,10 @@ void bhv_blue_coin_sliding_jumping_init(void) {
     o->oBuoyancy = 1.5;
 
     obj_set_hitbox(o, &sMovingBlueCoinHitbox);
+    if (o->coinInherited && !rando_coin_drop(o, o, 5, 1)) {
+        return;
+    }
+    rando_coin_mark(o, 5);
 }
 
 void blue_coin_sliding_away_from_mario(void) {

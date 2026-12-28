@@ -174,3 +174,31 @@ const Gfx coin_seg3_dl_030079B8[] = {
     gsSPVertex(coin_seg3_vertex_03005740, 4, 0),
     gsSPBranchList(coin_seg3_dl_030077D0),
 };
+
+// Coins that were collected before: grey and see-through.
+#define SPENT_COIN_VERTICES(r, h) { \
+    {{{ -r, 0, 0}, 0, {   0, 1984}, {0x90, 0x90, 0x90, 0x90}}}, \
+    {{{  r, 0, 0}, 0, {1984, 1984}, {0x90, 0x90, 0x90, 0x90}}}, \
+    {{{  r, h, 0}, 0, {1984,    0}, {0x90, 0x90, 0x90, 0x90}}}, \
+    {{{ -r, h, 0}, 0, {   0,    0}, {0x90, 0x90, 0x90, 0x90}}}, \
+}
+static const Vtx spent_coin_vertices[] = SPENT_COIN_VERTICES(32, 64);
+static const Vtx spent_blue_coin_vertices[] = SPENT_COIN_VERTICES(50, 100);
+
+#define SPENT_COIN_DISPLAY_LIST(name, vertices, texture) \
+const Gfx name[] = { \
+    gsDPPipeSync(), \
+    gsDPSetTextureImage(G_IM_FMT_IA, G_IM_SIZ_16b, 1, texture), \
+    gsSPDisplayList(coin_seg3_dl_03007780), \
+    gsSPVertex(vertices, 4, 0), \
+    gsSPBranchList(coin_seg3_dl_030077D0), \
+}
+
+SPENT_COIN_DISPLAY_LIST(spent_coin_dl_front, spent_coin_vertices, coin_seg3_texture_03005780);
+SPENT_COIN_DISPLAY_LIST(spent_coin_dl_tilt_right, spent_coin_vertices, coin_seg3_texture_03005F80);
+SPENT_COIN_DISPLAY_LIST(spent_coin_dl_side, spent_coin_vertices, coin_seg3_texture_03006780);
+SPENT_COIN_DISPLAY_LIST(spent_coin_dl_tilt_left, spent_coin_vertices, coin_seg3_texture_03006F80);
+SPENT_COIN_DISPLAY_LIST(spent_blue_coin_dl_front, spent_blue_coin_vertices, coin_seg3_texture_03005780);
+SPENT_COIN_DISPLAY_LIST(spent_blue_coin_dl_tilt_right, spent_blue_coin_vertices, coin_seg3_texture_03005F80);
+SPENT_COIN_DISPLAY_LIST(spent_blue_coin_dl_side, spent_blue_coin_vertices, coin_seg3_texture_03006780);
+SPENT_COIN_DISPLAY_LIST(spent_blue_coin_dl_tilt_left, spent_blue_coin_vertices, coin_seg3_texture_03006F80);

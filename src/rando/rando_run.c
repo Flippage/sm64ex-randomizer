@@ -6,7 +6,7 @@
 #include <string.h>
 #include <windows.h>
 
-#define PATH_LENGTH 1100
+#define PATH_LENGTH RANDO_PATH_LENGTH
 #define FILE_LENGTH 4096
 #define MAX_LEVELS 64
 
@@ -15,13 +15,13 @@ struct RandoRun gRandoRun;
 static char sFolder[PATH_LENGTH - 20];
 static u32 sVisits[MAX_LEVELS];
 
-static bool wide_path(const char *path, wchar_t out[PATH_LENGTH]) {
+bool rando_wide_path(const char *path, wchar_t out[PATH_LENGTH]) {
     return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, PATH_LENGTH) != 0;
 }
 
 bool rando_write_atomic(const char *path, const void *data, size_t size) {
     wchar_t target[PATH_LENGTH], temp[PATH_LENGTH + 4];
-    if (!wide_path(path, target)) {
+    if (!rando_wide_path(path, target)) {
         return false;
     }
     wcscpy(temp, target);
@@ -44,8 +44,8 @@ void rando_run_set_folder(const char *folder) {
     snprintf(sFolder, sizeof(sFolder), "%s", folder);
 }
 
-static void slot_path(int slot, char out[PATH_LENGTH]) {
-    snprintf(out, PATH_LENGTH, "%s/slot%d.run", sFolder, slot);
+void rando_slot_path(int slot, const char *ending, char out[PATH_LENGTH]) {
+    snprintf(out, PATH_LENGTH, "%s/slot%d.%s", sFolder, slot, ending);
 }
 
 static bool write_run(void) {
@@ -63,7 +63,7 @@ static bool write_run(void) {
         }
     }
     n += snprintf(text + n, sizeof(text) - n, "\n");
-    slot_path(gRandoRun.slot, path);
+    rando_slot_path(gRandoRun.slot, "run", path);
     return rando_write_atomic(path, text, n);
 }
 
@@ -135,8 +135,8 @@ static bool find_number(const char *text, const char *name, u32 max, u32 *out) {
 static enum RandoRunFile read_run(int slot, struct RandoRun *run, u32 visits[MAX_LEVELS]) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     wchar_t wide[PATH_LENGTH];
-    slot_path(slot, path);
-    if (!wide_path(path, wide)) {
+    rando_slot_path(slot, "run", path);
+    if (!rando_wide_path(path, wide)) {
         return RANDO_RUN_UNREADABLE;
     }
     if (GetFileAttributesW(wide) == INVALID_FILE_ATTRIBUTES) {

@@ -18,11 +18,13 @@
 #include "memory.h"
 #include "obj_behaviors.h"
 #include "object_helpers.h"
+#include "object_list_processor.h"
 #include "save_file.h"
 #include "seq_ids.h"
 #include "sm64.h"
 #include "sound_init.h"
 #include "thread6.h"
+#include "rando/rando_coins.h"
 #include "rando/rando_marks.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
@@ -744,10 +746,14 @@ void reset_mario_pitch(struct MarioState *m) {
 }
 
 u32 interact_coin(struct MarioState *m, UNUSED u32 interactType, struct Object *o) {
-    m->numCoins += o->oDamageOrCoinValue;
+    bool counts = rando_coin_collect(o);
     m->healCounter += 4 * o->oDamageOrCoinValue;
-
     o->oInteractStatus = INT_STATUS_INTERACTED;
+    if (!counts) {
+        return FALSE;
+    }
+
+    m->numCoins += o->oDamageOrCoinValue;
 
     if (COURSE_IS_MAIN_COURSE(gCurrCourseNum) && m->numCoins - o->oDamageOrCoinValue < 100
         && m->numCoins >= 100) {
@@ -1749,8 +1755,31 @@ void check_kick_or_punch_wall(struct MarioState *m) {
     }
 }
 
+/* Mario has 100 coins here but not their star, from before he died or left. Bring it back once he stands,
+   walks or swims, as the star starts above him. */
+static void return_coin_star(struct MarioState *m) {
+    u32 group = m->action & ACT_GROUP_MASK;
+    struct Object *star;
+    s32 i;
+    if (!rando_keep() || m->numCoins < 100 || !COURSE_IS_MAIN_COURSE(gCurrCourseNum) || gTimeStopState != 0
+        || (group != ACT_GROUP_STATIONARY && group != ACT_GROUP_MOVING && group != ACT_GROUP_SUBMERGED)
+        || (m->action & ACT_FLAG_INTANGIBLE)
+        || (save_file_get_star_flags(gCurrSaveFileNum - 1, gCurrCourseNum - 1) & (1 << 6))) {
+        return;
+    }
+    for (i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+        star = &gObjectPool[i];
+        if ((star->activeFlags & ACTIVE_FLAG_ACTIVE) && obj_has_behavior(star, bhvSpawnedStarNoLevelExit)
+            && (star->oBehParams >> 24) == 6) {
+            return;
+        }
+    }
+    bhv_spawn_star_no_level_exit(6);
+}
+
 void mario_process_interactions(struct MarioState *m) {
     sDelayInvincTimer = FALSE;
+    return_coin_star(m);
     sInvulnerable = (m->action & ACT_FLAG_INVULNERABLE) || m->invincTimer != 0;
 
     if (gFirstMarioFrames > 0) {

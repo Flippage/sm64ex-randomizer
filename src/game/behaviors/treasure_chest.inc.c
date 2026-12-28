@@ -119,6 +119,7 @@ void spawn_treasure_chest(s8 sp3B, s32 sp3C, s32 sp40, s32 sp44, s16 sp4A) {
                                      sp40, sp44, 0, sp4A, 0);
     sp34->oBehParams2ndByte = sp3B;
     sp34->randoId = rando_child_id(o->randoId, sp3B);
+    rando_coin_sibling(sp34, sp3B);
 }
 
 void bhv_treasure_chest_ship_init(void) {

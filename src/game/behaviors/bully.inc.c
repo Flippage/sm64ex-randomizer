@@ -177,6 +177,7 @@ void bully_step(void) {
 
 void bully_spawn_coin(void) {
     struct Object *coin = spawn_object(o, MODEL_YELLOW_COIN, bhvMovingYellowCoin);
+    rando_coin_drop(o, coin, 1, 1);
 #ifdef VERSION_JP //TODO: maybe move this ifdef logic to the header?
     cur_obj_play_sound_2(SOUND_GENERAL_COIN_SPURT);
 #elif VERSION_EU
@@ -274,6 +275,7 @@ void big_bully_spawn_minion(s32 index, s32 arg0, s32 arg1, s32 arg2, s16 arg3) {
     struct Object *bully =
         spawn_object_abs_with_rot(o, 0, MODEL_BULLY, bhvSmallBully, arg0, arg1, arg2, 0, arg3, 00);
     bully->randoId = rando_child_id(o->randoId, index);
+    rando_coin_sibling(bully, index);
     bully->oBullySubtype = BULLY_STYPE_MINION;
     bully->oBehParams2ndByte = BULLY_BP_SIZE_SMALL;
 }

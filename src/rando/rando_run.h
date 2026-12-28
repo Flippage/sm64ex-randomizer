@@ -15,6 +15,11 @@ struct RandoRun {
 
 extern struct RandoRun gRandoRun;
 
+/* Whether what Mario collects stays collected. */
+static inline bool rando_keep(void) {
+    return (gRandoRun.extras & RANDO_EXTRA_KEEP) != 0;
+}
+
 enum RandoRunFile { RANDO_RUN_MISSING, RANDO_RUN_READY, RANDO_RUN_UNREADABLE };
 
 /* Paths are UTF-8. */
@@ -30,6 +35,11 @@ u32 rando_run_count_visit(u32 level);
 u32 rando_run_visits(u32 level);
 bool rando_looks_parse(const char *text, struct RandoLooks *out);
 
+#define RANDO_PATH_LENGTH 1100
+/* A slot's file, such as slot1.run, as UTF-8. */
+void rando_slot_path(int slot, const char *ending, char out[RANDO_PATH_LENGTH]);
+/* For Windows, which wants UTF-16. Returns false for text that isn't UTF-8 or is too long. */
+bool rando_wide_path(const char *path, wchar_t out[RANDO_PATH_LENGTH]);
 /* The file is either fully replaced or not touched, even if the PC stops halfway. */
 bool rando_write_atomic(const char *path, const void *data, size_t size);
 

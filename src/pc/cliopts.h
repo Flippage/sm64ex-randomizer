@@ -17,6 +17,7 @@ struct PCCLIOptions  {
     char Looks[SYS_MAX_PATH];
     char DumpFile[SYS_MAX_PATH]; // rando/rando_dump.h
     char DumpSeeds[SYS_MAX_PATH];
+    bool DumpCollected;
     char DumpLevels[SYS_MAX_PATH];
 };
 

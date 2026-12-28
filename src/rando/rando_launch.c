@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "rando_launch.h"
+#include "rando_progress.h"
 #include "rando_run.h"
 #include "rando_warps.h"
 
@@ -100,6 +101,10 @@ static void start_new_run(void) {
     }
     /* Stars first: if the PC stops in between, the old run is empty instead of the new one half done. */
     save_file_erase(sNewRun.slot - 1);
+    if (!rando_progress_clear(sNewRun.slot)) {
+        rando_refuse("The old run in slot %d couldn't be cleared. Close anything that uses the save folder and try again.",
+                     sNewRun.slot);
+    }
     if (!rando_run_start(&sNewRun)) {
         rando_refuse("The run couldn't be saved. Check that the save folder can be written to.");
     }
@@ -108,6 +113,9 @@ static void start_new_run(void) {
 void rando_launch_begin(void) {
     if (sIsNew) {
         start_new_run();
+    }
+    if (rando_keep()) {
+        rando_progress_load(gRandoRun.slot);
     }
     rando_warps_init(gRandoRun.seed, &gRandoRun.settings);
     rando_looks_apply();

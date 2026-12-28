@@ -43,6 +43,7 @@ void bhv_red_coin_init(void) {
     }
 
     obj_set_hitbox(o, &sRedCoinHitbox);
+    rando_coin_mark(o, 2);
 }
 
 /**
@@ -53,9 +54,13 @@ void bhv_red_coin_loop(void) {
     // If Mario interacted with the object...
     if (o->oInteractStatus & INT_STATUS_INTERACTED) {
         // ...and there is a red coin star in the level...
-        if (o->parentObj != NULL) {
+        if (o->parentObj != NULL && !o->coinSpent) {
             // ...increment the star's counter.
-            o->parentObj->oHiddenStarTriggerCounter++;
+            if (rando_keep()) {
+                o->parentObj->oHiddenStarTriggerCounter = rando_red_coins_collected(); // this one too
+            } else {
+                o->parentObj->oHiddenStarTriggerCounter++;
+            }
 
             // For JP version, play an identical sound for all coins.
 #ifdef VERSION_JP

@@ -129,7 +129,7 @@ void bhv_lll_bowser_puzzle_loop(void) {
             if (o->oBowserPuzzleCompletionFlags == 3 && o->oDistanceToMario < 1000.0f) {
                 // Spawn 5 coins.
                 for (i = 0; i < 5; i++)
-                    sp28 = spawn_object(o, MODEL_YELLOW_COIN, bhvSingleCoinGetsSpawned);
+                    rando_coin_drop(o, spawn_object(o, MODEL_YELLOW_COIN, bhvSingleCoinGetsSpawned), 1, 5);
 
                 // Reset completion flags (even though they never get checked again).
                 o->oBowserPuzzleCompletionFlags = 0;

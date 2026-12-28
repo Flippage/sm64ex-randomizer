@@ -3,7 +3,8 @@
 Usage: python tests/rando/check_layouts.py [--seeds 20] [--first 0] [--settings Default,Extreme] [--levels 9,24]
                                            [--processes N] [--out FOLDER]
 
-Every seed is worked out twice, by separate launches that visit the levels in opposite orders.
+Every seed is worked out twice, by separate launches that visit the levels in opposite orders. In the second one
+everything has been collected before, which must not move anything.
 """
 import argparse, collections, concurrent.futures as F, os, re, subprocess, sys, tempfile
 
@@ -23,7 +24,7 @@ SLACK = 500
 SLACK_Y = 900
 TIMEOUT = 300
 
-Line = collections.namedtuple('Line', 'seed level area act id x y z yaw tries floor behavior')
+Line = collections.namedtuple('Line', 'seed level area act id x y z yaw tries floor behavior source')
 
 
 SKY = {29: (-2000, 2000, -1800, 1000, -2000, 2000), 31: (-4000, 4000, -2000, 4000, -4000, 4000)}
@@ -38,12 +39,12 @@ def limits():
     return found
 
 
-def dump(folder, name, code, first, last, levels):
+def dump(folder, name, code, first, last, levels, *more):
     save = os.path.join(folder, name)
     os.makedirs(save, exist_ok=True)
     out = os.path.join(save, 'layout.txt')
-    run = subprocess.run([EXE, '--savepath', save, '--new', f'SMR1-0-{code}-0', '--dump-layout', out,
-                          '--seed-range', f'{first}-{last}', '--levels', ','.join(map(str, levels))],
+    run = subprocess.run([EXE, '--savepath', save, '--new', f'SMR1-0-{code}-2', '--dump-layout', out,
+                          '--seed-range', f'{first}-{last}', '--levels', ','.join(map(str, levels)), *more],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT, cwd=os.path.dirname(EXE))
     with open(out, encoding='ascii') as f:
         lines = f.read().split('\n')
@@ -58,15 +59,15 @@ def check_chunk(job):
     """Returns (counts, problems) for one group of seeds."""
     folder, name, code, first, last, levels, areas = job
     lines = dump(folder, name + '_a', code, first, last, levels)
-    again = dump(folder, name + '_b', code, first, last, levels[::-1])
+    again = dump(folder, name + '_b', code, first, last, levels[::-1], '--all-collected')
     problems, count = [], collections.Counter()
     if sorted(lines) != sorted(again):
         differ = sorted(set(lines) ^ set(again))
         problems.append(f'{name}: two launches differ on {len(differ)} lines, such as {differ[:4]}')
-    seen, placed = set(), collections.Counter()
+    seen, sources, placed = set(), {}, collections.Counter()
     for text in lines:
         f = text.split()
-        o = Line(*map(int, f[:10]), f[10], f[11])
+        o = Line(*map(int, f[:10]), *f[10:])
         count['objects'] += 1
         placed[o.seed, o.level] += 1
         where = f'seed {o.seed} level {o.level} area {o.area} act {o.act} object {o.id} ({o.x}, {o.y}, {o.z}) {o.behavior}'
@@ -75,6 +76,9 @@ def check_chunk(job):
         elif (o.seed, o.level, o.id) in seen:
             problems.append('number used twice: ' + where)
         seen.add((o.seed, o.level, o.id))
+        # Two coins that count as the same one could never both be collected.
+        if o.source != '0' and sources.setdefault((o.seed, o.level, o.source), o.id) != o.id:
+            problems.append(f'same coin as object {sources[o.seed, o.level, o.source]}: ' + where)
         count['most tries'] = max(count['most tries'], o.tries)
         if o.tries > MAX_TRIES:
             count['given up'] += 1

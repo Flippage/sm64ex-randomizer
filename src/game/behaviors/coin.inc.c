@@ -32,6 +32,7 @@ void bhv_yellow_coin_init(void) {
     cur_obj_update_floor_height();
     if (500.0f < absf(o->oPosY - o->oFloorHeight))
         cur_obj_set_model(MODEL_YELLOW_COIN_NO_SHADOW);
+    rando_coin_mark(o, 1);
     if (o->oFloorHeight < -10000.0f)
         obj_mark_for_deletion(o);
 }
@@ -49,11 +50,17 @@ void bhv_temp_coin_loop(void) {
 }
 
 void bhv_coin_init(void) {
+    s32 value = cur_obj_has_model(MODEL_BLUE_COIN) ? 5 : 1;
     o->oVelY = random_float() * 10.0f + 30 + o->oCoinUnk110;
     o->oForwardVel = random_float() * 10.0f;
     o->oMoveAngleYaw = random_u16();
     cur_obj_set_behavior(bhvYellowCoin);
     obj_set_hitbox(o, &sYellowCoinHitbox);
+    // From a box: it hasn't been told which coin it is.
+    if (o->coinInherited && !rando_coin_drop(o, o, value, o->coinSlots)) {
+        return;
+    }
+    rando_coin_mark(o, value);
     cur_obj_become_intangible();
 }
 
@@ -124,6 +131,7 @@ void bhv_coin_formation_spawn_loop(void) {
             if (absf(o->oPosY - o->oFloorHeight) > 250.0f)
                 cur_obj_set_model(MODEL_YELLOW_COIN_NO_SHADOW);
         }
+        rando_coin_mark(o, 1);
     } else {
         if (bhv_coin_sparkles_init())
             o->parentObj->oCoinUnkF4 |= bit_shift_left(o->oBehParams2ndByte);
@@ -173,6 +181,7 @@ void spawn_coin_in_formation(s32 sp50, s32 sp54) {
         sp4C = spawn_object_relative(sp50, sp40[0], sp40[1], sp40[2], o, MODEL_YELLOW_COIN,
                                      bhvCoinFormationSpawn);
         sp4C->oCoinUnkF8 = sp38;
+        rando_coin_drop_exact(o, sp4C, 1, sp50);
     }
 }
 
@@ -189,7 +198,8 @@ void bhv_coin_formation_loop(void) {
             if (distance < 2000.0f) {
 #endif
                 for (bitIndex = 0; bitIndex < 8; bitIndex++) {
-                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
+                    // Collected ones come back grey.
+                    if (rando_keep() || !(o->oCoinUnkF4 & (1 << bitIndex)))
                         spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
                 }
                 o->oAction++;
@@ -224,7 +234,7 @@ void coin_inside_boo_act_1(void) {
     }
     cur_obj_move_standard(-30);
     bhv_coin_sparkles_init();
-    if (cur_obj_has_model(MODEL_BLUE_COIN))
+    if (cur_obj_has_model(MODEL_BLUE_COIN) || o->coinValue == 5)
         o->oDamageOrCoinValue = 5;
     if (cur_obj_wait_then_blink(400, 20))
         obj_mark_for_deletion(o);
@@ -242,6 +252,8 @@ void coin_inside_boo_act_0(void) {
     obj_copy_pos(o, parent);
     if (parent->oBooDeathStatus == BOO_DEATH_STATUS_DYING) {
         o->oAction = 1;
+        rando_coin_drop_exact(o, o, gCurrLevelNum == LEVEL_BBH ? 5 : 1, 0);
+        rando_coin_mark(o, o->coinValue);
         sp26 = gMarioObject->oMoveAngleYaw;
         sp20 = 3.0f;
         o->oVelX = sins(sp26) * sp20;

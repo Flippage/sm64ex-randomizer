@@ -5,6 +5,7 @@
 #endif
 
 #include "sm64.h"
+#include "rando_coins.h"
 #include "rando_dump.h"
 #include "rando_launch.h"
 #include "rando_place.h"
@@ -80,6 +81,9 @@ void rando_dump_prepare(void) {
     static struct Camera camera;
     gCamera = &camera;
     sLevelIndex = -1;
+    if (gCLIOpts.DumpCollected) {
+        rando_coin_pretend_all();
+    }
     gRandoDumping = true;
 }
 
@@ -143,9 +147,9 @@ void rando_dump_spot(struct Object *obj, u32 id, f32 x, f32 y, f32 z, u32 tries)
     char floorText[16] = "none";
     f32 height = find_floor(x, y, z, &floor);
     if (floor != NULL) snprintf(floorText, sizeof(floorText), "%d", (int) height);
-    fprintf(sOut, "%lu %d %d %d %u %d %d %d %d %u %s %llx\n", sSeed, gCurrLevelNum, gCurrAreaIndex, gCurrActNum,
+    fprintf(sOut, "%lu %d %d %d %u %d %d %d %d %u %s %llx %llx\n", sSeed, gCurrLevelNum, gCurrAreaIndex, gCurrActNum,
             id, (int) x, (int) y, (int) z, (u16) obj->oFaceAngleYaw, tries,
-            floorText, (unsigned long long) (uintptr_t) obj->behavior);
+            floorText, (unsigned long long) (uintptr_t) obj->behavior, (unsigned long long) obj->coinSource);
 }
 
 void rando_dump_object(struct Object *obj, u32 tries) {

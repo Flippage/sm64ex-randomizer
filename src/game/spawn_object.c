@@ -253,6 +253,12 @@ struct Object *allocate_object(struct ObjectNode *objList) {
 
     obj->randoId = 0;
     obj->starColor = 0;
+    obj->coinSource = 0;
+    obj->coinSlot = 0;
+    obj->coinSlots = 0;
+    obj->coinValue = 0;
+    obj->coinInherited = FALSE;
+    obj->coinSpent = FALSE;
     obj->bhvStackIndex = 0;
     obj->bhvDelayTimer = 0;
 

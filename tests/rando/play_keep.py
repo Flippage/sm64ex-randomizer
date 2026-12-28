@@ -1,0 +1,305 @@
+"""Plays with Keep progress: collects things, leaves in every way there is, and checks they stayed collected.
+
+Usage: python tests/rando/play_keep.py <folder for pictures and saves> [test names]
+"""
+import collections, os, struct, sys, time, zlib
+import drive, play_basics as P, play_modes as M, play_run as R
+
+SEED = 12345
+KEEP, RESET = f'SMR1-{SEED}-74606-2', f'SMR1-{SEED}-74606-0'
+BOB, COURSE, GROUNDS = 9, 1, 16
+WF, WF_COURSE = 24, 2  # Bob-omb Battlefield has no blue coins
+IDLE = 0x0C400201
+Coin = collections.namedtuple('Coin', 'source pos value spent at slot')
+
+
+def start(name, n, code=KEEP, slot=1, fresh=True):
+    save = R.folder(name, fresh)
+    args = ['--slot', str(slot)] + (['--new', code] if code else ['--continue'])
+    g = drive.Game(save, size=(960, 540), args=args, pos=(20 + 300 * (n % 3), 20 + 150 * (n % 3)))
+    try: g.start_slot()
+    except Exception: g.close(); raise
+    return g
+
+
+def write_progress(save, records, seed=SEED, slot=1):
+    """records: (source, slot, course, value, flags)"""
+    data = b'SMRP' + struct.pack('<3I', 1, seed, len(records)) + b''.join(struct.pack('<Q4B', *r) for r in records)
+    with open(os.path.join(save, f'slot{slot}.progress'), 'wb') as f: f.write(data + struct.pack('<I', zlib.crc32(data)))
+
+
+def read_progress(save, slot=1):
+    path = os.path.join(save, f'slot{slot}.progress')
+    if not os.path.exists(path): return []
+    data = open(path, 'rb').read()
+    P.expect(zlib.crc32(data[:-4]) == struct.unpack('<I', data[-4:])[0], 'the progress file is damaged')
+    return [struct.unpack_from('<Q4B', data, 16 + 12 * i) for i in range(struct.unpack_from('<I', data, 12)[0])]
+
+
+def coins(g, bhv):
+    return {(c.source, c.pos): c for c in (
+        Coin(g.obj(o, 'coinSource', 'Q'), tuple(round(v) for v in g.obj(o, 'oPosX', '3f')), g.obj(o, 'coinValue', 'B'),
+             g.obj(o, 'coinSpent', 'B'), o, g.obj(o, 'coinSlot', 'B')) for o in g.objects(bhv))}
+
+
+count = lambda g: g.mario('numCoins', 'h')
+
+
+def settle(g):
+    g.set_mario('health', 'h', 0x880)
+
+
+def grab(g, at, counts=True):
+    """Puts Mario on a coin and waits until it's gone. He may touch the next one in the row too."""
+    before, source, saved = count(g), g.obj(at, 'coinSource', 'Q'), read_progress(g.save)
+    for _ in range(30):
+        if not (g.obj(at, 'activeFlags', 'h') & 1) or g.obj(at, 'coinSource', 'Q') != source: break
+        settle(g)
+        x, y, z = g.obj(at, 'oPosX', '3f')
+        g.place(x, y - 20, z)
+        time.sleep(0.07)
+    else: raise RuntimeError(f"couldn't collect a coin at {(x, y, z)}")
+    time.sleep(0.2)
+    new = read_progress(g.save)[len(saved):]
+    P.expect(bool(new) == counts and count(g) == before + sum(r[3] for r in new), f'{before} coins became {count(g)}, saving {new}')
+
+
+def go(g, act=1, level=BOB, course=COURSE):
+    P.enter_act(g, level, course, act)
+    P.read_messages(g)
+    settle(g)
+
+
+def gone(g):
+    here = g.level()
+    P.press_until(g, lambda: g.level() != here, 30, 'leaving the level')
+    time.sleep(3)
+    P.press_until(g, lambda: g.mario('action', 'I') == IDLE, 25, 'Mario standing in the castle')
+
+
+def die(g):
+    g.set_mario('health', 'h', 0)
+    gone(g)
+
+
+def press_switch(g):
+    """Starts the blue coins, as pounding their switch does."""
+    switch = next(g.objects('bhvBlueCoinSwitch'))
+    g.set_obj(switch, 'oAction', 'i', 2)
+    g.set_obj(switch, 'oTimer', 'i', 0)
+    time.sleep(0.15)
+
+
+def collect_some(g):
+    """At least 10 yellow, 1 blue and 2 red."""
+    seen = {}
+    def look(bhv):
+        found = coins(g, bhv)
+        seen.update({(c.source, c.slot): c for c in found.values()})
+        return found
+    for c in list(look('bhvRedCoin').values())[:2]: grab(g, c.at)
+    while len(read_progress(g.save)) < 12:
+        near = [c for c in look('bhvYellowCoin').values() if not c.spent]
+        if not near:  # rows of coins only appear near Mario
+            row = next(o for o in g.objects('bhvCoinFormation') if g.obj(o, 'oAction', 'i') == 0)
+            g.place(*g.obj(row, 'oPosX', '3f')); time.sleep(0.3)
+            continue
+        grab(g, near[0].at)
+    press_switch(g)
+    grab(g, next(iter(look('bhvHiddenBlueCoin').values())).at)
+    saved = read_progress(g.save)
+    P.expect(count(g) == sum(r[3] for r in saved) >= 10 + 5 + 4, f'{count(g)} coins')
+    return [seen[r[:2]] for r in saved]
+
+
+def check_kept(g, taken):
+    total = sum(c.value for c in taken)
+    P.expect(count(g) == total and g.r('gHudDisplay', 'h', 2) == total, f"{count(g)} coins, {g.r('gHudDisplay', 'h', 2)} on screen, not {total}")
+    P.expect(g.r('gRedCoinsCollected', 'b') == 2, f"{g.r('gRedCoinsCollected', 'b')} red coins")
+    seen = {}
+    for c in taken:
+        if g.r('gDialogID', 'h') != -1: P.read_messages(g)
+        if c.value == 1: g.place(c.pos[0], c.pos[1] + 200, c.pos[2]); time.sleep(0.3)
+        for bhv in ('bhvYellowCoin', 'bhvRedCoin', 'bhvHiddenBlueCoin'): seen.update(coins(g, bhv))
+    for c in taken:
+        now = seen.get((c.source, c.pos))
+        P.expect(now is not None, f'{c} is not where it was')
+        P.expect(now.spent, f'{c} came back')
+    settle(g)
+
+
+def survives():
+    g = start('survives', 0)
+    try:
+        go(g, 1, WF, WF_COURSE)
+        taken = collect_some(g)
+        die(g)
+        go(g, 1, WF, WF_COURSE)
+        check_kept(g, taken)
+        red = next(c for c in coins(g, 'bhvRedCoin').values() if c.spent)
+        x, y, z = red.pos
+        g.place(x, y - 20, z + 300, -0x8000)
+        time.sleep(0.4); P.pic(g, '1_grey')
+        # A grey coin heals but isn't counted.
+        g.set_mario('health', 'h', 0x280)
+        at = red.at
+        for _ in range(30):
+            if g.mario('health', 'h') > 0x300: break
+            g.place(x, y - 20, z); time.sleep(0.07)
+        P.expect(g.mario('health', 'h') > 0x300 and count(g) == sum(c.value for c in taken), f"health {g.mario('health', 'h'):#x}, {count(g)} coins")
+        settle(g)
+        fresh = [c for c in coins(g, 'bhvRedCoin').values() if not c.spent][0]
+        grab(g, fresh.at)
+        P.expect(g.r('gRedCoinsCollected', 'b') == 3, 'the third red coin was not the third')
+        taken.append(fresh)
+        g.p.kill()  # as from Task Manager
+        g.p.wait(5)
+        g.out.close()
+        g = start('survives', 0, None, fresh=False)
+        go(g, 2, WF, WF_COURSE)
+        P.expect(count(g) == sum(c.value for c in taken) and g.r('gRedCoinsCollected', 'b') == 3, f'{count(g)} coins after the game was ended')
+        g.place(x, y - 20, z + 300, -0x8000); time.sleep(0.4); P.pic(g, '2_after_kill')
+        P.expect(any(c.source == fresh.source and c.spent for c in coins(g, 'bhvRedCoin').values()), 'the last coin before the end came back')
+    finally: g.close()
+    return 'coins stay collected and grey through dying, another act and ending the game'
+
+
+def leaving():
+    g = start('leaving', 1)
+    try:
+        go(g, 1, WF, WF_COURSE)
+        taken = collect_some(g)
+        M.pause_and_choose(g, 1)
+        gone(g)
+        go(g, 1, WF, WF_COURSE)
+        check_kept(g, taken)
+        # Run out of lives.
+        g.set_mario('numLives', 'b', 0)
+        g.set_mario('health', 'h', 0)
+        P.press_until(g, lambda: g.level() == GROUNDS and g.mario('action', 'I') == IDLE, 60, 'a new start after the game over', 'start')
+        time.sleep(1)
+        go(g, 1, WF, WF_COURSE)
+        check_kept(g, taken)
+    finally: g.close()
+    return 'coins stay collected after Exit course and a game over'
+
+
+def star_of(g, bhv, number):
+    return next((o for o in g.objects(bhv) if g.obj(o, 'oBehParams', 'I') >> 24 & 0xFF == number), None)
+
+
+def hundred():
+    # 99 coins from places that don't exist, so one real coin makes it 100.
+    save = R.folder('hundred')
+    g = start('hundred', 2); g.close()
+    write_progress(save, [(1000 + i, 0, COURSE, 1, 0) for i in range(99)])
+    g = start('hundred', 2, None, fresh=False)
+    try:
+        go(g)
+        P.expect(count(g) == 99, f'{count(g)} coins')
+        red = next(iter(coins(g, 'bhvYellowCoin').values()))
+        time.sleep(1)
+        P.expect(star_of(g, 'bhvSpawnedStarNoLevelExit', 6) is None, 'the star came with 99 coins')
+        grab(g, red.at)
+        g.wait(lambda: star_of(g, 'bhvSpawnedStarNoLevelExit', 6), 5, 'the 100-coin star')
+        time.sleep(4)
+        die(g)
+        go(g)
+        star = g.wait(lambda: star_of(g, 'bhvSpawnedStarNoLevelExit', 6), 8, 'the missed star to come back')
+        time.sleep(4); P.pic(g, '1_star_again')
+        P.expect(sum(1 for _ in g.objects('bhvSpawnedStarNoLevelExit')) == 1, 'more than one star')
+        for _ in range(60):
+            if g.saved()[1][0] & 0x40: break
+            settle(g)
+            g.place(*g.obj(star, 'oPosX', '3f')); time.sleep(0.1)
+        slot = g.saved()[1][0]
+        P.expect(slot & 0x40, 'the star was not saved')
+        P.press_until(g, lambda: g.mario('action', 'I') == IDLE, 20, 'the star dance to end')
+        die(g)
+        go(g)
+        time.sleep(4)
+        P.expect(star_of(g, 'bhvSpawnedStarNoLevelExit', 6) is None and count(g) == 100, 'the star came back after it was taken')
+    finally: g.close()
+    return 'the 100-coin star comes back until it is taken, then stays away'
+
+
+def red_star():
+    g = start('red star', 0)
+    try:
+        go(g)
+        for i in range(8):
+            c = next(c for c in coins(g, 'bhvRedCoin').values() if not c.spent)
+            grab(g, c.at)
+        g.wait(lambda: any(g.objects('bhvStarSpawnCoordinates')), 6, 'the red coin star')
+        time.sleep(6)
+        spot = tuple(round(v) for v in g.obj(next(g.objects('bhvStarSpawnCoordinates')), 'oPosX', '3f'))
+        die(g)
+        go(g)
+        P.expect(g.r('gRedCoinsCollected', 'b') == 8, 'the red coins were forgotten')
+        waiting = [o for o in g.objects('bhvStarNoRandom')]
+        P.expect(len(waiting) == 1, f'{len(waiting)} stars waiting')
+        now = tuple(round(v) for v in g.obj(waiting[0], 'oPosX', '3f'))
+        P.expect(max(abs(a - b) for a, b in zip(spot, now)) <= 5, f'the star was at {spot} and waits at {now}')
+        g.place(now[0], now[1] - 60, now[2] + 400, -0x8000); time.sleep(0.4); P.pic(g, '1_waiting')
+        g.w('gSaveBuffer', 'B', 0, off=g.i['SaveFile.courseStars'])  # go() marks stars to open the acts
+        for _ in range(40):
+            if g.saved()[1][0]: break
+            g.place(now[0], now[1] - 60, now[2]); time.sleep(0.1)
+        P.expect(g.saved()[1][0], 'the star was not saved')
+        P.press_until(g, lambda: g.level() != BOB, 25, 'the star to end the level')
+    finally: g.close()
+    return 'with all 8 red coins, their star waits where it appeared and can be taken'
+
+
+def enemies():
+    g = start('enemies', 1)
+    try:
+        go(g)
+        kill = lambda o: g.set_obj(o, 'oInteractStatus', 'I', 1 << 15 | 1 << 14 | 3)
+        found = lambda: [o for o in g.objects('bhvSingleCoinGetsSpawned')] + [
+            o for o in g.objects('bhvYellowCoin') if g.obj(o, 'oIntangibleTimer', 'i') != 0 or g.obj(o, 'coinSource', 'Q') in sources]
+        sources = set()
+        for visit in range(2):
+            goomba = next(o for o in g.objects('bhvGoomba') if g.obj(o, 'oBehParams', 'I') >> 16 & 3 == 0)
+            x, y, z = g.obj(goomba, 'oPosX', '3f')
+            sources.add(g.obj(goomba, 'coinSource', 'Q'))
+            P.expect(len(sources) == 1, 'another goomba came first')
+            g.place(x, y + 100, z + 500); time.sleep(0.3)
+            kill(goomba)
+            coin = g.wait(lambda: next((o for o in g.objects('bhvYellowCoin') if g.obj(o, 'coinSource', 'Q') in sources), None), 5, 'its coin')
+            P.expect(g.obj(coin, 'coinSpent', 'B') == visit, f"visit {visit}: spent {g.obj(coin, 'coinSpent', 'B')}")
+            time.sleep(0.6); P.pic(g, f'{visit + 1}_coin')
+            grab(g, coin, counts=visit == 0)
+            if visit == 0: die(g); go(g)
+        P.expect(count(g) == 1, f'{count(g)} coins from one goomba')
+    finally: g.close()
+    return "an enemy comes back, but its coin is grey the second time"
+
+
+def slots_and_off():
+    save = R.folder('off')
+    g = start('off', 2, RESET)
+    try:
+        go(g)
+        red = next(g.objects('bhvRedCoin'))
+        P.expect(g.obj(red, 'coinSource', 'Q') == 0, 'coins are tracked with Keep progress off')
+        for _ in range(30):
+            if count(g) == 2: break
+            g.place(*g.obj(red, 'oPosX', '3f')); time.sleep(0.07)
+        P.expect(count(g) == 2, f'{count(g)} coins')
+        die(g)
+        go(g)
+        P.expect(count(g) == 0 and len(list(g.objects('bhvRedCoin'))) == 8, 'coins were kept with Keep progress off')
+    finally: g.close()
+    P.expect(not os.path.exists(os.path.join(save, 'slot1.progress')), 'progress was saved with Keep progress off')
+    save = R.folder('slots')
+    for slot in (1, 2): start('slots', 2, KEEP, slot, fresh=False).close()
+    for slot in (1, 2): write_progress(save, [(5, 0, COURSE, 5, 0)], slot=slot)
+    start('slots', 2, KEEP, 1, fresh=False).close()
+    P.expect(read_progress(save, 1) == [] and len(read_progress(save, 2)) == 1, 'a new run in slot 1 cleared the wrong things')
+    return 'with Keep progress off levels reset, and a new run clears only its own slot'
+
+
+TESTS = [survives, leaving, hundred, red_star, enemies, slots_and_off]
+if __name__ == '__main__':
+    sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

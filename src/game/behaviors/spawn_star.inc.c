@@ -151,11 +151,17 @@ void bhv_hidden_red_coin_star_init(void) {
 
     spawn_object(o, MODEL_TRANSPARENT_STAR, bhvRedCoinStarMarker);
 
-    sp36 = count_objects_with_behavior(bhvRedCoin);
+    sp36 = rando_keep() ? 8 - rando_red_coins_collected() : count_objects_with_behavior(bhvRedCoin);
     if (sp36 == 0) {
         sp30 =
             spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStarNoRandom, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
         sp30->oBehParams = o->oBehParams;
+        if (rando_keep()) {
+            gRedCoinsCollected = 8;
+            if (cur_obj_has_behavior(bhvBowserCourseRedCoinStar)) {
+                sp30->oInteractionSubtype |= INT_SUBTYPE_NO_EXIT;
+            }
+        }
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
 

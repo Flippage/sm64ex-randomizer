@@ -10,6 +10,8 @@
 void bhv_hidden_blue_coin_loop(void) {
     struct Object *blueCoinSwitch;
 
+    rando_coin_mark(o, 5);
+
     switch (o->oAction) {
         case HIDDEN_BLUE_COIN_ACT_INACTIVE:
             // Become invisible and intangible

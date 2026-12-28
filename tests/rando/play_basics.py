@@ -3,7 +3,7 @@
 Usage: python tests/rando/play_basics.py <folder for pictures and saves>
 Mario is moved straight to things, but the game's own code does the collecting, opening and saving.
 """
-import concurrent.futures as F, os, shutil, sys, time
+import traceback, concurrent.futures as F, os, shutil, sys, time
 import drive
 
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else '.'
@@ -59,7 +59,8 @@ def enter(g, level):
 def enter_act(g, level, course, act):
     """Goes into a course through its star screen, choosing an act even when the save hasn't reached it."""
     slot = g.r('gCurrSaveFileNum', 'h') - 1
-    g.w('gSaveBuffer', 'B', 0x3F, off=slot * 2 * g.i['SaveFile.size'] + g.i['SaveFile.courseStars'] + course - 1)
+    at = slot * 2 * g.i['SaveFile.size'] + g.i['SaveFile.courseStars'] + course - 1
+    g.w('gSaveBuffer', 'B', g.r('gSaveBuffer', 'B', at) | 0x3F, off=at)
     enter(g, level)
     g.w('sSelectableStarIndex', 'b', act - 1)
     time.sleep(0.2)
@@ -179,7 +180,7 @@ def run_parts(parts):
     with F.ThreadPoolExecutor(len(parts)) as ex:
         for f, job in [(f, ex.submit(f)) for f in parts]:
             try: print(f'PASS: {f.__name__}: {job.result()}')
-            except Exception as e: failed += 1; print(f'FAIL: {f.__name__}: {e}')
+            except Exception as e: failed += 1; print(f'FAIL: {f.__name__}: {e!r} at line {[t.lineno for t in traceback.extract_tb(e.__traceback__)][1:]}')
     return failed > 0
 
 

@@ -101,6 +101,9 @@ void parse_cli_opts(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--seed-range") == 0 && (i + 1) < argc)
             arg_string("--seed-range", argv[++i], gCLIOpts.DumpSeeds);
 
+        else if (strcmp(argv[i], "--all-collected") == 0)
+            gCLIOpts.DumpCollected = true;
+
         else if (strcmp(argv[i], "--levels") == 0 && (i + 1) < argc)
             arg_string("--levels", argv[++i], gCLIOpts.DumpLevels);
 

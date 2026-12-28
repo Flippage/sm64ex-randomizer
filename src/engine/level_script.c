@@ -450,6 +450,7 @@ static void place_object(bool inEveryAct, bool never) {
         spawnInfo->behaviorScript = CMD_GET(void *, 20);
         spawnInfo->unk18 = gLoadedGraphNodes[model];
         spawnInfo->next = gAreas[sCurrAreaIndex].objectSpawnInfos;
+        spawnInfo->model = model;
         spawnInfo->randoId = rando_object_id(RANDO_ID_LEVEL, gCurrLevelNum, sCurrAreaIndex, objectIndex);
 
         gAreas[sCurrAreaIndex].objectSpawnInfos = spawnInfo;

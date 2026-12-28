@@ -19,6 +19,7 @@
 #include "platform_displacement.h"
 #include "profiler.h"
 #include "spawn_object.h"
+#include "rando/rando_coins.h"
 #include "rando/rando_place.h"
 
 
@@ -393,8 +394,9 @@ s32 unload_deactivated_objects_in_list(struct ObjectNode *objList) {
 
         if ((gCurrentObject->activeFlags & ACTIVE_FLAG_ACTIVE) != ACTIVE_FLAG_ACTIVE) {
             // Prevent object from respawning after exiting and re-entering the
-            // area
-            if (!(gCurrentObject->oFlags & OBJ_FLAG_PERSISTENT_RESPAWN)) {
+            // area. A collected coin does come back, grey, so that the other
+            // objects find the same places again.
+            if (!(gCurrentObject->oFlags & OBJ_FLAG_PERSISTENT_RESPAWN) && !rando_coin_stays(gCurrentObject)) {
                 set_object_respawn_info_bits(gCurrentObject, RESPAWN_INFO_DONT_RESPAWN);
             }
 
@@ -497,6 +499,8 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
 
             object->behavior = script;
             object->randoId = spawnInfo->randoId;
+            rando_coin_source(object, spawnInfo->areaIndex, spawnInfo->model, spawnInfo->startPos[0],
+                              spawnInfo->startPos[1], spawnInfo->startPos[2], spawnInfo->behaviorArg);
 
             // Done here so that it's known before Mario is put there.
             if (script == segmented_to_virtual(bhvSpinAirborneWarp)) {
@@ -651,6 +655,7 @@ void update_objects(UNUSED s32 unused) {
     stub_debug_5();
 
     gObjectLists = gObjectListArray;
+    rando_coin_restore_count();
 
     // If time stop is not active, unload object surfaces
     cycleCounts[1] = get_clock_difference(cycleCounts[0]);

@@ -12,10 +12,16 @@
 #include "special_presets.h"
 
 #include "game/area.h"
+#include "rando/rando_coins.h"
 #include "rando/rando_rng.h"
 
 // The number for the object spawn_special_objects is making.
 static u32 sSpecialRandoId;
+
+static void identify_special_object(struct Object *obj, u32 model, s16 x, s16 y, s16 z) {
+    obj->randoId = sSpecialRandoId;
+    rando_coin_source(obj, gMacroObjectDefaultParent.header.gfx.unk18, model, x, y, z, obj->oBehParams);
+}
 
 /*
  * Converts the rotation value supplied by macro objects into one
@@ -54,7 +60,7 @@ void spawn_macro_abs_yrot_2params(u32 model, const BehaviorScript *behavior, s16
         struct Object *newObj = spawn_object_abs_with_rot(
             &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) params) << 16;
-        newObj->randoId = sSpecialRandoId;
+        identify_special_object(newObj, model, x, y, z);
     }
 }
 
@@ -68,7 +74,7 @@ void spawn_macro_abs_yrot_param1(u32 model, const BehaviorScript *behavior, s16 
         struct Object *newObj = spawn_object_abs_with_rot(
             &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) param) << 24;
-        newObj->randoId = sSpecialRandoId;
+        identify_special_object(newObj, model, x, y, z);
     }
 }
 
@@ -85,7 +91,7 @@ void spawn_macro_abs_special(u32 model, const BehaviorScript *behavior, s16 x, s
     newObj->oMacroUnk108 = (f32) unkA;
     newObj->oMacroUnk10C = (f32) unkB;
     newObj->oMacroUnk110 = (f32) unkC;
-    newObj->randoId = sSpecialRandoId;
+    identify_special_object(newObj, model, x, y, z);
 }
 
 static void spawn_macro_coin_unknown(const BehaviorScript *behavior, s16 a1[]) {
@@ -178,6 +184,8 @@ void spawn_macro_objects(s16 areaIndex, s16 *macroObjList) {
             newObj->respawnInfo = macroObjList - 1;
             newObj->parentObj = newObj;
             newObj->randoId = rando_object_id(RANDO_ID_MACRO, gCurrLevelNum, areaIndex, index);
+            rando_coin_source(newObj, areaIndex, preset.model, macroObject[MACRO_OBJ_X], macroObject[MACRO_OBJ_Y],
+                              macroObject[MACRO_OBJ_Z], newObj->oBehParams);
         }
     }
 }

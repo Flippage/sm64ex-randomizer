@@ -31,6 +31,7 @@
 #include "save_file.h"
 #include "spawn_object.h"
 #include "spawn_sound.h"
+#include "rando/rando_coins.h"
 #include "rando/rando_marks.h"
 #include "rando/rando_place.h"
 #include "rando/rando_rng.h"
@@ -629,6 +630,7 @@ void obj_spawn_yellow_coins(struct Object *obj, s8 nCoins) {
 
     for (count = 0; count < nCoins; count++) {
         coin = spawn_object(obj, MODEL_YELLOW_COIN, bhvMovingYellowCoin);
+        rando_coin_drop(obj, coin, 1, nCoins);
         coin->oForwardVel = random_float() * 20;
         coin->oVelY = random_float() * 40 + 20;
         coin->oMoveAngleYaw = random_u16();

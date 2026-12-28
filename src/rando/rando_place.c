@@ -538,6 +538,7 @@ static void replace_object(struct Object *obj, u32 model, const BehaviorScript *
                                                      obj->oPosX, obj->oPosY, obj->oPosZ, 0, 0, 0);
     other->oBehParams = behParams;
     other->randoId = obj->randoId;
+    other->coinSource = obj->coinSource;
     obj_mark_for_deletion(obj);
 }
 

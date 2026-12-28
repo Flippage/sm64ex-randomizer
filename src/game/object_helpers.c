@@ -24,6 +24,7 @@
 #include "object_helpers.h"
 #include "object_list_processor.h"
 #include "rendering_graph_node.h"
+#include "rando/rando_coins.h"
 #include "spawn_object.h"
 #include "spawn_sound.h"
 
@@ -538,6 +539,7 @@ struct Object *spawn_object_at_origin(struct Object *parent, UNUSED s32 unusedAr
     obj->parentObj = parent;
     obj->header.gfx.unk18 = parent->header.gfx.unk18;
     obj->header.gfx.unk19 = parent->header.gfx.unk18;
+    rando_coin_inherit(obj, parent);
 
     geo_obj_init((struct GraphNodeObject *) &obj->header.gfx, gLoadedGraphNodes[model], gVec3fZero,
                  gVec3sZero);
@@ -1609,6 +1611,9 @@ void cur_obj_set_hurtbox_radius_and_height(f32 radius, f32 height) {
 static void obj_spawn_loot_coins(struct Object *obj, s32 numCoins, f32 sp30,
                                     const BehaviorScript *coinBehavior,
                                     s16 posJitter, s16 model) {
+    // A small whomp has five coins for landing on it and five more for a ground pound.
+    s32 firstCoin = obj_has_behavior(obj, bhvSmallWhomp) ? 5 : 0;
+    s32 allCoins = MAX(numCoins, obj->oNumLootCoins);
     s32 i;
     f32 spawnHeight;
     struct Surface *floor;
@@ -1627,6 +1632,7 @@ static void obj_spawn_loot_coins(struct Object *obj, s32 numCoins, f32 sp30,
         obj->oNumLootCoins--;
 
         coin = spawn_object(obj, model, coinBehavior);
+        rando_coin_drop_part(obj, coin, model == MODEL_BLUE_COIN ? 5 : 1, firstCoin, allCoins);
         obj_translate_xz_random(coin, posJitter);
         coin->oPosY = spawnHeight;
         coin->oCoinUnk110 = sp30;
@@ -1650,6 +1656,7 @@ void cur_obj_spawn_loot_coin_at_mario_pos(void) {
     o->oNumLootCoins--;
 
     coin = spawn_object(o, MODEL_YELLOW_COIN, bhvSingleCoinGetsSpawned);
+    rando_coin_drop_exact(o, coin, 1, 4 - o->oNumLootCoins);
     coin->oVelY = 30.0f;
 
     obj_copy_pos(coin, gMarioObject);
@@ -2903,7 +2910,7 @@ s32 cur_obj_check_interacted(void) {
 
 void cur_obj_spawn_loot_blue_coin(void) {
     if (o->oNumLootCoins >= 5) {
-        spawn_object(o, MODEL_BLUE_COIN, bhvMrIBlueCoin);
+        rando_coin_drop(o, spawn_object(o, MODEL_BLUE_COIN, bhvMrIBlueCoin), 5, 1);
         o->oNumLootCoins -= 5;
     }
 }
