@@ -48,6 +48,22 @@ def locked_at_the_start():
     return "a star file that can't be read is left alone, and the game says so"
 
 
+def coins_locked_at_the_start():
+    """With a backup that lacks the last coin, and with no backup at all."""
+    save = R.folder('locked_coins')
+    R.play(save, ['--slot', '1', '--new', K.KEEP], 2)
+    main, bak = (os.path.join(save, f'slot1.progress{e}') for e in ('', '.bak'))
+    K.write_progress(save, [(1, 0, 1, 1, 0)]); shutil.move(main, bak)
+    K.write_progress(save, [(1, 0, 1, 1, 0), (2, 0, 1, 1, 0)])
+    whole = open(main, 'rb').read()
+    for backup in (True, False):
+        if not backup: os.remove(bak)
+        with locked(main): said, code = drive.refused(save, ['--slot', '1', '--continue'], timeout=12)
+        P.expect(code == 2 and 'coins' in said, f'backup {backup}: exit {code}, said {said!r}')
+        P.expect(open(main, 'rb').read() == whole, 'the file was changed')
+    return "a coin file that can't be read is left alone, and the game says so"
+
+
 def damaged_files():
     save = with_stars('damaged')
     good = open(stars_file(save), 'rb').read()
@@ -140,7 +156,7 @@ def demos_save_nothing():
     return f'seven demos took {len(took)} coins and stars, and nothing was saved'
 
 
-TESTS = [locked_at_the_start, damaged_files, cannon_is_saved, saves_again, demos_save_nothing]
+TESTS = [locked_at_the_start, coins_locked_at_the_start, damaged_files, cannon_is_saved, saves_again, demos_save_nothing]
 if __name__ == '__main__':
     os.makedirs(R.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

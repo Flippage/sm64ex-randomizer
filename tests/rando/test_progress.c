@@ -205,6 +205,44 @@ static void missing_uses_backup(void) {
     CHECK(rando_record_has(1, 0));
 }
 
+static HANDLE lock(const char *ending) {
+    HANDLE f = CreateFileW(file_path(1, ending), GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    CHECK(f != INVALID_HANDLE_VALUE);
+    return f;
+}
+
+static DWORD WINAPI unlock_soon(void *f) {
+    Sleep(300);
+    CloseHandle(f);
+    return 0;
+}
+
+/* Another program is using the file. It must not be taken for a damaged or missing one. */
+static void busy_is_not_damaged(void) {
+    two_saves();
+    HANDLE f = lock("progress");
+    CHECK(!rando_progress_load(1));
+    CloseHandle(f);
+    CHECK(rando_progress_load(1));
+    CHECK(rando_record_has(2, 0));
+
+    f = lock("progress");
+    HANDLE thread = CreateThread(NULL, 0, unlock_soon, f, 0, NULL);
+    CHECK(rando_progress_load(1)); /* it waits a moment */
+    CHECK(rando_record_has(2, 0));
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+
+    DeleteFileW(file_path(1, "progress"));
+    f = lock("progress.bak");
+    CHECK(!rando_progress_load(1)); /* the backup is all there is */
+    CloseHandle(f);
+    CHECK(rando_progress_load(1));
+    CHECK(rando_record_has(1, 0));
+    clean();
+    CHECK(rando_progress_load(1)); /* nothing there is fine */
+}
+
 static void leftover_temp_ignored(void) {
     two_saves();
     write_file(1, "progress.tmp", "half a file", 11);
@@ -278,6 +316,7 @@ int main(int argc, char **argv) {
     writes_only_changes();
     damaged_uses_backup();
     missing_uses_backup();
+    busy_is_not_damaged();
     leftover_temp_ignored();
     other_seed_left_alone();
     clears_one_slot();

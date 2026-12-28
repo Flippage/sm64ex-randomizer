@@ -9,8 +9,9 @@
 
 #define RANDO_RECORD_SECRET 2 /* in flags */
 
-/* Replaces what's in memory with the slot's file, if it belongs to the current run's seed. */
-void rando_progress_load(int slot);
+/* Replaces what's in memory with the slot's file, if it belongs to the current run's seed.
+   Returns false when another program keeps the file busy. Then nothing may be saved, or what's in it is lost. */
+bool rando_progress_load(int slot);
 /* Saves to the current run's slot if anything was added since the last time.
    The writing happens beside the game, so a slow disk doesn't hold it up. Call this on every step. */
 void rando_progress_flush(void);

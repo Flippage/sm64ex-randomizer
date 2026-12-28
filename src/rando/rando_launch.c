@@ -119,8 +119,9 @@ void rando_launch_begin(void) {
     if (sIsNew) {
         start_new_run();
     }
-    if (rando_keep()) {
-        rando_progress_load(gRandoRun.slot);
+    if (rando_keep() && !rando_progress_load(gRandoRun.slot)) {
+        rando_refuse("The file with the coins you collected in slot %d can't be read, so the game stopped before changing "
+                     "it. Another program may be using it. Try again in a moment.", gRandoRun.slot);
     }
     rando_warps_init(gRandoRun.seed, &gRandoRun.settings);
     rando_looks_apply();

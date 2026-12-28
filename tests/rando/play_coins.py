@@ -33,6 +33,16 @@ def five_from_chuckya(g):
     return source
 
 
+def lay_out(g, coins, seconds):
+    """Puts the coins in a row, since they roll anywhere, and keeps Mario above them so he takes none."""
+    for i, c in enumerate(coins):
+        g.set_obj(c.at, 'oForwardVel', 'f', 0.0)
+        g.set_obj(c.at, 'oPosX', '3f', -1800 + 500 * i, 100, 3500)
+    end = time.time() + seconds
+    while time.time() < end:
+        K.settle(g); g.place(-1154, 1500, 4558); time.sleep(0.05)
+
+
 def kinds(coins): return dict(collections.Counter('grey' if c.spent else 'gold' for c in coins))
 
 
@@ -49,10 +59,10 @@ def two_grey_three_gold():
     try:
         source = five_from_chuckya(g)
         P.expect(kinds(loose(g, source)) == {'gold': 5}, f'the first time: {kinds(loose(g, source))}')
-        time.sleep(17)  # they used to vanish after 15 seconds
+        lay_out(g, loose(g, source), 17)  # they used to vanish after 15 seconds
         coins = loose(g, source)
         P.expect(len(coins) == 5, f'{len(coins)} of 5 coins left after 17 seconds, {saved_from(g, source)} saved, Mario at {g.mario("pos", "3f")}, coins {[g.obj(c.at, "oPosX", "3f") for c in coins]}')
-        # Take exactly two, though they lie close together.
+        # Take exactly two, and none of the others.
         for c in coins[2:]: g.set_obj(c.at, 'oIntangibleTimer', 'i', -1)
         for c in coins[:2]: K.grab(g, c.at, untouchable=[o.at for o in coins[2:]])
         P.expect(saved_from(g, source) == 2, f'{saved_from(g, source)} taken instead of 2')
@@ -61,7 +71,7 @@ def two_grey_three_gold():
         source2 = five_from_chuckya(g)
         coins = loose(g, source2)
         P.expect(source2 == source and kinds(coins) == {'grey': 2, 'gold': 3}, f'the second time: {kinds(coins)}')
-        time.sleep(4)  # they bounce at first
+        lay_out(g, coins, 4)  # they bounce at first
         x, y, z = g.obj(coins[0].at, 'oPosX', '3f')
         g.place(x, y, z + 700, -0x8000); time.sleep(0.5); P.pic(g, '2_grey_3_gold')
         for c in sorted(coins, key=lambda c: not c.spent):  # the grey ones first
@@ -129,9 +139,9 @@ def lost_in_lava():
             coin = g.wait(lambda: loose(g, source, 'bhvMovingYellowCoin'), 8, "the bully's coin")[0]
             if lose: drop_at(g, [coin], lava)
             else:
-                x, y, z = g.mario('pos', '3f')
-                g.set_obj(coin.at, 'oForwardVel', 'f', 0)  # or it rolls into the lava and is collected
-                g.set_obj(coin.at, 'oPosX', '3f', x, y + 100, z + 300)
+                g.place(516, 307, 3381)  # a wide, flat place away from the lava
+                g.set_obj(coin.at, 'oForwardVel', 'f', 0)
+                g.set_obj(coin.at, 'oPosX', '3f', 516, 407, 3681)
                 time.sleep(13)  # it used to vanish after 11 seconds
                 P.expect(loose(g, source, 'bhvMovingYellowCoin'), f"the bully's coin vanished, {saved_from(g, source)} saved")
                 continue
