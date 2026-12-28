@@ -36,7 +36,8 @@ sealed class Launcher {
     readonly Button customPill, newRun, continueRun;
     readonly TextBox seed;
     readonly TextBlock code, note;
-    CheckBox fullscreen, dark;
+    readonly CheckBox dark;
+    CheckBox fullscreen, drawFar, textureFix; // for this PC, so they aren't in the code and change any run
 
     RunPlan plan = new RunPlan();  // what's on screen
     RunPlan draft = new RunPlan(); // your own choices, kept while you look at files that have a run
@@ -66,7 +67,7 @@ sealed class Launcher {
 
     void PaintTitle() {
         IntPtr handle = new WindowInteropHelper(window).Handle;
-        int on = dark != null && dark.IsChecked == true ? 1 : 0;
+        int on = IsOn(dark) ? 1 : 0;
         if (handle != IntPtr.Zero) DwmSetWindowAttribute(handle, 20, ref on, 4); // dark title bar; older Windows ignores it
     }
 
@@ -81,6 +82,9 @@ sealed class Launcher {
         using (Stream xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml")) {
             window = (Window)XamlReader.Load(xaml);
         }
+        dark = Find<CheckBox>("Dark");
+        dark.Checked += (s, e) => Paint(true);
+        dark.Unchecked += (s, e) => Paint(false);
         Paint(false);
         seed = Find<TextBox>("Seed");
         code = Find<TextBlock>("Code");
@@ -175,16 +179,21 @@ sealed class Launcher {
     void BuildOptions() {
         Panel left = Find<Panel>("LeftOptions"), right = Find<Panel>("RightOptions");
         AddGroup(left, "Extras");
-        fullscreen = new CheckBox { Style = StyleOf("Switch") };
-        AddRow(left, "Fullscreen", "Alt+Enter changes it in the game", true, fullscreen);
-        dark = new CheckBox { Style = StyleOf("Switch") };
-        dark.Checked += (s, e) => Paint(true);
-        dark.Unchecked += (s, e) => Paint(false);
-        AddRow(left, "Dark mode", "For this launcher only", true, dark);
+        drawFar = AddSwitch(left, "Unlimited draw distance", "Coins, enemies and objects show from afar");
+        textureFix = AddSwitch(left, "Texture fixes", "Smooth smoke, no pink shorts on Koopas");
+        fullscreen = AddSwitch(left, "Fullscreen", "Alt+Enter changes it in the game");
         AddGroup(left, "Looks");
         AddGroup(right, "Levels", "Warps", "Exits", "Castle", "Doors", "Door", "Spawn");
         AddGroup(right, "Objects", "Objects", "Difficulty", "StarSpawns");
         AddGroup(right, "Modes");
+    }
+
+    static bool IsOn(CheckBox box) { return box.IsChecked == true; }
+
+    CheckBox AddSwitch(Panel panel, string name, string help) {
+        var box = new CheckBox { Style = StyleOf("Switch") };
+        AddRow(panel, name, help, true, box);
+        return box;
     }
 
     void AddGroup(Panel panel, string group, params string[] order) {
@@ -258,7 +267,7 @@ sealed class Launcher {
     }
 
     void Highlight(Panel row) {
-        byte strength = (byte)(dark.IsChecked == true ? 70 : 150); // the words stay readable
+        byte strength = (byte)(IsOn(dark) ? 70 : 150); // the words stay readable
         var brush = new SolidColorBrush(Color.FromArgb(0, 255, 214, 92));
         row.Background = brush;
         brush.BeginAnimation(SolidColorBrush.ColorProperty,
@@ -431,7 +440,8 @@ sealed class Launcher {
         }
         Remember();
         try {
-            using (Process.Start(new ProcessStartInfo(gamePath, arguments + (fullscreen.IsChecked == true ? " --fullscreen" : " --windowed") + saveArgument) {
+            using (Process.Start(new ProcessStartInfo(gamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
+                + (IsOn(drawFar) ? " --draw-far" : "") + (IsOn(textureFix) ? " --texture-fix" : "") + saveArgument) {
                 UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(gamePath)
             })) { }
         } catch (Win32Exception e) {
@@ -467,17 +477,21 @@ sealed class Launcher {
     void Remember() {
         try {
             Directory.CreateDirectory(saveFolder);
-            File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks, dark.IsChecked == true ? "dark" : "light" });
+            File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks, IsOn(dark) ? "dark" : "light",
+                IsOn(drawFar) ? "draw far" : "draw near", IsOn(textureFix) ? "fixed textures" : "original textures" });
         } catch (IOException) { // only the last choices are lost
         } catch (UnauthorizedAccessException) {
         }
     }
 
     void Recall() {
+        drawFar.IsChecked = textureFix.IsChecked = true; // until you turn them off
         try {
             string[] lines = File.Exists(MemoryFile) ? File.ReadAllLines(MemoryFile) : new string[0];
             int file;
             dark.IsChecked = lines.Contains("dark");
+            drawFar.IsChecked = !lines.Contains("draw near");
+            textureFix.IsChecked = !lines.Contains("original textures");
             if (lines.Length < 3) return;
             if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
             if (draft.TryPaste(lines[1]) == CodeResult.Ok) draft.TrySetLooks(lines[2]);

@@ -18,6 +18,7 @@
 #include "surface_load.h"
 #include "game/game_init.h"
 #include "math_util.h"
+#include "rando/rando_extras.h"
 #include "rando/rando_place.h"
 
 s32 unused8038BE90;
@@ -810,15 +811,11 @@ void load_object_collision_model(void) {
         }
     }
 
-#ifndef NODRAWINGDISTANCE
-    if (marioDist < gCurrentObject->oDrawingDistance) {
-#endif
+    if (rando_draw_far() || marioDist < gCurrentObject->oDrawingDistance) {
         gCurrentObject->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
-#ifndef NODRAWINGDISTANCE
     } else {
         gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
     }
-#endif
 }
 
 /**

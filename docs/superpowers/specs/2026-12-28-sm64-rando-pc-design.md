@@ -37,12 +37,16 @@ You chose design C, "Quick start", with every option always open on the right.
 - **Right:** every option: Extras, Looks, Levels, Objects and Modes.
 - **Clicking a preset** moves all the options at once, and the ones that changed
   light up. Changing any option turns the preset into **Custom**. Presets switch
-  every extra on. Fullscreen and the seed aren't part of a preset.
+  every extra on. The seed and this PC's own choices (below) aren't part of a preset.
 - **Extras:** Keep progress, Extended Moveset, Easy airborne coins, Skip star spawn
   animations, Skip cannon animations, Skip popups, Respawning Koopa Shell blocks.
   All on by default and part of the share code. Codes with only the first two still
-  work. Fullscreen and Dark mode (the launcher's own colors)
-  are this PC's own choices and aren't shared.
+  work.
+- **This PC's own choices**, also under Extras: Unlimited draw distance and Texture
+  fixes (Spicy Mycena's NODRAWINGDISTANCE and TEXTURE_FIX, both on by default), and
+  Fullscreen. They aren't shared, and work in runs that were started without them.
+- **Light or dark** is a sun and moon switch at the bottom left, away from the
+  game's options.
 - **Looks, Objects and Modes** explain each option's choices under its name.
 - **A file with a run** shows that run's seed and options. **Continue** always plays
   it as it was started. **New run** uses what's on screen; if the file is in use, it

@@ -20,6 +20,8 @@ static void print_help(void) {
     printf("%-20s\tContinues the run in the save file.\n", "--continue");
     printf("%-20s\tStarts a new run from a share code, erasing the save file.\n", "--new CODE");
     printf("%-20s\tSets Mario colors, music, skies, coins and star colors, such as 1,1,1,1,1.\n", "--looks M,U,S,C,T");
+    printf("%-20s\tDraws everything in the level, however far away.\n", "--draw-far");
+    printf("%-20s\tFixes a few textures that are wrong in the original game.\n", "--texture-fix");
     printf("%-20s\tPrints drawn frames and game steps every second.\n", "--fps-log");
     printf("%-20s\tSaves the configuration file as CONFIGNAME.\n", "--configfile CONFIGNAME");
     printf("%-20s\tSets additional data directory name (only 'res' is used by default).\n", "--gamedir DIRNAME");
@@ -73,6 +75,12 @@ void parse_cli_opts(int argc, char* argv[]) {
 
         else if (strcmp(argv[i], "--fullscreen") == 0) // Open game in fullscreen
             gCLIOpts.FullScreen = 1;
+
+        else if (strcmp(argv[i], "--draw-far") == 0)
+            gCLIOpts.DrawFar = true;
+
+        else if (strcmp(argv[i], "--texture-fix") == 0)
+            gCLIOpts.TextureFix = true;
 
         else if (strcmp(argv[i], "--windowed") == 0) // Open game in windowed mode
             gCLIOpts.FullScreen = 2;

@@ -7,6 +7,7 @@
 #include "engine/math_util.h"
 #include "game/memory.h"
 #include "game/rendering_graph_node.h"
+#include "pc/cliopts.h"
 #include "seq_ids.h"
 
 extern Lights1 mario_blue_lights_group, mario_red_lights_group, mario_white_lights_group, mario_brown1_lights_group,
@@ -16,6 +17,8 @@ extern Vtx coin_seg3_vertex_030056C0[4], coin_seg3_vertex_03005740[4], coin_seg3
 extern const u8 star_seg3_texture_0302A6F0[];
 extern u8 gTintedStarTexture[];
 extern const Gfx star_seg3_dl_0302B870[], star_seg3_dl_tinted[];
+extern const Gfx koopa_no_shorts_dl[], burn_smoke_smooth_dl[];
+extern Gfx koopa_shorts_dl[], burn_smoke_texture_dl[];
 
 #define STAR_TEXELS (32 * 32)
 
@@ -65,6 +68,11 @@ void rando_looks_apply(void) {
     const struct RandoLooks *looks = &gRandoRun.looks;
     u8 colors[RANDO_MARIO_COLORS][3], coins[3][3];
     s32 i, count = rando_mario_colors(gRandoRun.seed, looks->mario, colors);
+
+    if (gCLIOpts.TextureFix) { /* the title screen's sparkles are in goddard/renderer.c */
+        gSPBranchList(koopa_shorts_dl, koopa_no_shorts_dl);
+        gSPBranchList(burn_smoke_texture_dl, burn_smoke_smooth_dl);
+    }
 
     for (i = 0; i < count; i++) set_light(lights[i], colors[i]);
     if (looks->mario != 0 && gRandoRun.seed == RANDO_LUIGI_SEED) set_light(&mario_red_lights_group, green);

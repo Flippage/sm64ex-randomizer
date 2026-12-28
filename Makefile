@@ -39,10 +39,6 @@ TARGET_BITS ?= 0
 
 # Disable better camera by default
 BETTERCAMERA ?= 0
-# Disable no drawing distance by default
-NODRAWINGDISTANCE ?= 0
-# Disable texture fixes by default (helps with them purists)
-TEXTURE_FIX ?= 0
 # Enable extended options menu by default
 EXT_OPTIONS_MENU ?= 1
 # Disable text-based save-files by default
@@ -595,22 +591,10 @@ ifeq ($(TEXTSAVES),1)
   CFLAGS += -DTEXTSAVES
 endif
 
-# Check for no drawing distance option
-ifeq ($(NODRAWINGDISTANCE),1)
-  CC_CHECK += -DNODRAWINGDISTANCE
-  CFLAGS += -DNODRAWINGDISTANCE
-endif
-
 # Check for Discord Rich Presence option
 ifeq ($(DISCORDRPC),1)
   CC_CHECK += -DDISCORDRPC
   CFLAGS += -DDISCORDRPC
-endif
-
-# Check for texture fix option
-ifeq ($(TEXTURE_FIX),1)
-  CC_CHECK += -DTEXTURE_FIX
-  CFLAGS += -DTEXTURE_FIX
 endif
 
 # Check for extended options menu option

@@ -184,24 +184,18 @@ void bhv_coin_formation_loop(void) {
     f32 distance = lateral_dist_between_objects(o, gMarioObject); // it can be high above him
     switch (o->oAction) {
         case 0:
-#ifndef NODRAWINGDISTANCE
-            if (distance < 2000.0f) {
-#endif
+            if (rando_draw_far() || distance < 2000.0f) {
                 for (bitIndex = 0; bitIndex < 8; bitIndex++) {
                     // Collected ones come back grey.
                     if (rando_keep() || !(o->oCoinUnkF4 & (1 << bitIndex)))
                         spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
                 }
                 o->oAction++;
-#ifndef NODRAWINGDISTANCE
             }
-#endif
             break;
         case 1:
-#ifndef NODRAWINGDISTANCE
-            if (distance > 2100.0f)
+            if (!rando_draw_far() && distance > 2100.0f)
                 o->oAction++;
-#endif
             break;
         case 2:
             o->oAction = 0;

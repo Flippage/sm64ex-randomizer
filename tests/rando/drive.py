@@ -12,6 +12,7 @@ u32.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 for f in (u32.GetDC, g32.CreateCompatibleDC, g32.CreateCompatibleBitmap, g32.SelectObject):
     f.restype = C.c_void_p
 k32.OpenProcess.restype = C.c_void_p
+MORE = os.environ.get('RANDO_ARGS', '').split()  # such as --draw-far, to run any test with it
 KEYS = dict(dpad_right=0x10, a=0x26, b=0x33, start=0x39, z=0x25, r=0x36, up=0x11, down=0x1F, left=0x1E, right=0x20)
 BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0)
 
@@ -27,7 +28,7 @@ class Game:
         with open(os.path.join(save, 'sm64config.txt'), 'w') as f:
             f.writelines(f'{k} {v}\n' for k, v in cfg.items())
         self.out = open(os.path.join(save, 'out.txt'), 'ab')
-        self.p = subprocess.Popen([exe, '--savepath', save, *args], stdout=self.out, stderr=self.out)
+        self.p = subprocess.Popen([exe, '--savepath', save, *args, *MORE], stdout=self.out, stderr=self.out)
         self.h = C.c_void_p(k32.OpenProcess(0x38, False, self.p.pid))
         self.wnd = self.wait(self._window, 20, 'window')
         self.wait(lambda: self.r('gGlobalTimer', 'I') > 10, 20, 'first frames')

@@ -28,6 +28,14 @@ Extras are part of a run, and are chosen when you start it:
 | Skip popups | Bosses, races and cap switches have no text boxes, and don't wait for you to come and talk. |
 | Respawning Koopa Shell blocks | A shell or cap block comes back once what was in it is gone. |
 
+These are for your PC only. They work in any run, also one you go on with, and aren't in the code:
+
+| Extra | What it does |
+| --- | --- |
+| Unlimited draw distance | Coins, enemies and objects show from anywhere in the level, not only when Mario comes near. Enemies are awake from far away too. |
+| Texture fixes | Smooth smoke when Mario burns, no pink shorts under a Koopa's shell, and the title screen's missing sparkle. |
+| Fullscreen | Alt+Enter changes it in the game. |
+
 ### Extended Moveset
 
 | Move | How |

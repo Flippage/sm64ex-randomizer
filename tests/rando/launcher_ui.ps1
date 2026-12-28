@@ -65,6 +65,7 @@ function Red($name) { Shot 'red'; $b = New-Object Drawing.Bitmap (Join-Path $Out
   $at = (Get-Item2 $name Button).Current.BoundingRectangle; $c = $b.GetPixel([int]($at.Left + 24 - $r.L), [int]($at.Top + $at.Height / 2 - $r.T)); $b.Dispose()
   $c.R -gt 150 -and $c.G -lt 90 }
 function Press($key) { [void][Win]::PostMessage($h, 0x100, [IntPtr]$key, [IntPtr]::Zero); Start-Sleep -Milliseconds 500 }
+function Game-Line { (Get-CimInstance Win32_Process -Filter "Name='sm64.us.f3dex2e.exe'").CommandLine }
 function Read-Run($n) { (Get-Content (Join-Path $save "slot$n.run")) -join ';' }
 
 if (Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
@@ -77,6 +78,11 @@ try {
   [Spoken]::Listen($w)
   Shot '1-start'
   Is "$(State 'Dark mode') $(Corner '1-start')" 'Off light' 'starts light'
+  $sun = (Get-Item2 'Dark mode' CheckBox).Current.BoundingRectangle; $options = (Get-Item2 'Extended Moveset' CheckBox).Current.BoundingRectangle.Left - 300
+  Is "$($sun.Right -lt $options) $($sun.Width -gt 40)" 'True True' 'the sun and moon are on the left, away from the options'
+  Is "$(State 'Unlimited draw distance') $(State 'Texture fixes')" 'On On' 'draw distance and texture fixes start on'
+  $code = Get-Text 'Code'; Flip 'Texture fixes'
+  Is "$(Chosen) $((Get-Text 'Code') -eq $code)" 'Default True' "and aren't part of a preset or the share code"
   foreach ($about in 'Random: songs are swapped*', 'Stars: only stars*', '*moneybags*', '*after getting a star*', '*chases Mario*') {
     Is ([bool](Get-Code | Where-Object { $_ -like "|$about" })) 'True' "a line says $about" }
   Flip 'Dark mode'; Shot '1-dark'
@@ -119,6 +125,7 @@ try {
   $g = Wait-Game $true; Start-Sleep 5
   Is ([Win]::IsIconic($h)) 'True' 'the launcher steps aside'
   Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'the game started that run'
+  Is "$((Game-Line) -like '* --draw-far*') $((Game-Line) -like '* --texture-fix*')" 'True False' 'with the draw distance, and without the texture fixes'
   Is (Get-Item2 'Continue' Button).Current.IsEnabled '' 'nothing to continue meanwhile'
   $running = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $running.SetWindowVisualState('Normal'); Start-Sleep 1
   Is (Red 'Start new run') 'False' 'Start is not red while the game runs'
@@ -132,8 +139,10 @@ try {
   (Get-Item2 'Seed' Edit).SetFocus(); Press 0x0D
   Is "$([bool](Get-Item2 'Erase and start' Button)) $([bool](Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue))" 'True False' 'and Enter asks before it erases, instead of playing the old run'
   if (Get-Item2 'Cancel' Button) { Push-Button 'Cancel' }
+  Flip 'Unlimited draw distance'; Flip 'Texture fixes'
   Push-Button 'Continue'
   $g = Wait-Game $true; Start-Sleep 5
+  Is "$((Game-Line) -like '* --draw-far*') $((Game-Line) -like '* --texture-fix*')" 'False True' 'a run you go on with uses them as they are now'
   Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'Continue keeps the run as it was'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   # A new run on a used file asks first. Cancel is the default.
@@ -160,6 +169,7 @@ try {
   Open-Launcher
   Is "$(Get-Text 'Seed') $(Chosen)" '11111 Custom' 'it remembers your last choices'
   Is (State 'Fullscreen') 'On' 'and the game''s own fullscreen choice'
+  Is "$(State 'Unlimited draw distance') $(State 'Texture fixes')" 'Off On' 'and both of those'
   Shot '4-dark'
   Is "$(State 'Dark mode') $(Corner '4-dark')" 'On dark' 'and dark mode'
   $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize(960, 540)

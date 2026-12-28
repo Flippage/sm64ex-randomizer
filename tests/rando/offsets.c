@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
     O(parentObj); O(oKoopaRaceEndpointRaceStatus); O(oRacingPenguinMarioWon); O(oWigglerTextStatus); O(oWigglerSquishSpeed);
     F(Camera, cutscene); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
     F(Object, header.gfx.unk38.animFrame);
+    O(header.gfx.node.flags); O(oDrawingDistance); O(oDistanceToMario);
     fprintf(f, "Vtx.cn=%u\n", (unsigned) offsetof(Vtx, v.cn));
     F(SaveFile, flags); F(SaveFile, courseStars); F(SaveFile, courseCoinScores);
     fprintf(f, "Object.size=%u\nSaveFile.size=%u\npool=%d\n", (unsigned) sizeof(struct Object),

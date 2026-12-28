@@ -10,6 +10,8 @@ struct PCCLIOptions  {
     unsigned int FullScreen;
     unsigned int PoolSize;
     unsigned int FpsLog;
+    bool DrawFar;
+    bool TextureFix;
     char ConfigFile[SYS_MAX_PATH];
     char SavePath[SYS_MAX_PATH];
     char GameDir[SYS_MAX_PATH];

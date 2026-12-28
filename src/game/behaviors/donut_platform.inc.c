@@ -20,6 +20,9 @@ void bhv_donut_platform_spawner_update(void) {
     f32 dz;
     f32 marioSqDist;
 
+    // While things get their places, or they'd depend on where Mario happens to start.
+    if (gIgnoreCollisionDistance) return;
+
     for (i = 0, platformFlag = 1; i < 31; i++, platformFlag = platformFlag << 1) {
         if (!(o->oDonutPlatformSpawnerSpawnedPlatforms & platformFlag)) {
             dx = gMarioObject->oPosX - sDonutPlatformPositions[i][0];

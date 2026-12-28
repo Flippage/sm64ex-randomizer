@@ -24,11 +24,7 @@
  * The maximum number of objects that can be loaded at once.
  */
 
-#ifdef NODRAWINGDISTANCE
-#define OBJECT_POOL_CAPACITY 960
-#else
-#define OBJECT_POOL_CAPACITY 480 // was 240; stars have numbers and more objects are near each other
-#endif
+#define OBJECT_POOL_CAPACITY 960 // was 240; stars have numbers, and everything can be there at once
 
 /**
  * Every object is categorized into an object list, which controls the order

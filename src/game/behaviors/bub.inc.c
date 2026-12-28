@@ -8,19 +8,15 @@
 void bub_spawner_act_0(void) {
     s32 i;
     s32 sp18 = o->oBirdChirpChirpUnkF4;
-#ifndef NODRAWINGDISTANCE
-    if (o->oDistanceToMario < 1500.0f) {
-#endif
+    if (rando_draw_far() || o->oDistanceToMario < 1500.0f) {
         for (i = 0; i < sp18; i++)
             spawn_object(o, MODEL_BUB, bhvBub)->randoId = rando_child_id(o->randoId, i);
         o->oAction = 1;
-#ifndef NODRAWINGDISTANCE
     }
-#endif
 }
 
 void bub_spawner_act_1(void) {
-    if (gMarioObject->oPosY - o->oPosY > 2000.0f)
+    if (!rando_draw_far() && gMarioObject->oPosY - o->oPosY > 2000.0f)
         o->oAction = 2;
 }
 

@@ -17,9 +17,9 @@ CASTLE = 6
 Coin = collections.namedtuple('Coin', 'source pos value spent at slot')
 
 
-def start(name, n, code=KEEP, slot=1, fresh=True):
+def start(name, n, code=KEEP, slot=1, fresh=True, more=()):
     save = R.folder(name, fresh)
-    args = ['--slot', str(slot)] + (['--new', code] if code else ['--continue'])
+    args = ['--slot', str(slot)] + (['--new', code] if code else ['--continue']) + list(more)
     g = drive.Game(save, size=(960, 540), args=args, pos=(20 + 300 * (n % 3), 20 + 150 * (n % 3)))
     try: g.start_slot()
     except Exception: g.close(); raise
