@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -34,7 +35,7 @@ sealed class Launcher {
     readonly Button customPill, newRun, continueRun;
     readonly TextBox seed;
     readonly TextBlock code, note;
-    CheckBox fullscreen;
+    CheckBox fullscreen, dark;
 
     RunPlan plan = new RunPlan();  // what's on screen
     RunPlan draft = new RunPlan(); // your own choices, kept while you look at files that have a run
@@ -44,7 +45,28 @@ sealed class Launcher {
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
     Style StyleOf(string name) { return (Style)window.FindResource(name); }
-    Brush BrushOf(string name) { return (Brush)window.FindResource(name); }
+
+    /* Name, light, dark. Warn is red as text, which needs more contrast than red as a button. */
+    static readonly string[,] Colors = {
+        { "Page", "#F7F8F4", "#161D1A" }, { "Panel", "#E4EBE2", "#1F2925" }, { "Field", "#FFFFFF", "#2A3631" },
+        { "Ink", "#20302A", "#EEF3EF" }, { "Soft", "#53625B", "#A9B8B0" }, { "Line", "#8D9C95", "#6B7C74" },
+        { "Hover", "#E4EBE2", "#34423C" }, { "Red", "#C8322B", "#C8322B" }, { "Warn", "#C8322B", "#FF8A80" },
+        { "Link", "#A5241E", "#FF9C93" }, { "Focused", "#1F6FE0", "#7FB2FF" },
+    };
+
+    void Paint(bool isDark) {
+        for (int i = 0; i < Colors.GetLength(0); i++)
+            window.Resources[Colors[i, 0]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Colors[i, isDark ? 2 : 1]));
+        PaintTitle();
+    }
+
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    void PaintTitle() {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        int on = dark != null && dark.IsChecked == true ? 1 : 0;
+        if (handle != IntPtr.Zero) DwmSetWindowAttribute(handle, 20, ref on, 4); // dark title bar; older Windows ignores it
+    }
 
     Launcher(string[] args) {
         int at = Array.IndexOf(args, "--savepath"); // the game's own option, passed on
@@ -57,6 +79,7 @@ sealed class Launcher {
         using (Stream xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml")) {
             window = (Window)XamlReader.Load(xaml);
         }
+        Paint(false);
         seed = Find<TextBox>("Seed");
         code = Find<TextBlock>("Code");
         note = Find<TextBlock>("Note");
@@ -84,7 +107,7 @@ sealed class Launcher {
             int value;
             if (!filling && int.TryParse(seed.Text, out value)) Change(p => p.Seed = value);
         };
-        seed.GotKeyboardFocus += (s, e) => seed.BorderBrush = BrushOf("Line");
+        seed.GotKeyboardFocus += (s, e) => seed.SetResourceReference(Control.BorderBrushProperty, "Line");
         seed.LostKeyboardFocus += (s, e) => { seed.BorderBrush = Brushes.Transparent; Refresh(); };
         DataObject.AddPastingHandler(seed, (s, e) => {
             string text = (e.DataObject.GetData(DataFormats.UnicodeText) as string ?? "").Trim();
@@ -108,7 +131,7 @@ sealed class Launcher {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (s, e) => WatchGame();
         timer.Start();
-        window.SourceInitialized += (s, e) => FitScreen();
+        window.SourceInitialized += (s, e) => { FitScreen(); PaintTitle(); };
         window.SizeChanged += (s, e) => Arrange(window.ActualWidth < 1120);
     }
 
@@ -146,6 +169,10 @@ sealed class Launcher {
         AddGroup(left, "Extras");
         fullscreen = new CheckBox { Style = StyleOf("Switch") };
         AddRow(left, "Fullscreen", "Alt+Enter changes it in the game", true, fullscreen);
+        dark = new CheckBox { Style = StyleOf("Switch") };
+        dark.Checked += (s, e) => Paint(true);
+        dark.Unchecked += (s, e) => Paint(false);
+        AddRow(left, "Dark mode", "For this launcher only", true, dark);
         AddGroup(left, "Looks");
         AddGroup(right, "Levels", "Warps", "Exits", "Castle", "Doors", "Door", "Spawn");
         AddGroup(right, "Objects", "Objects", "Difficulty", "StarSpawns");
@@ -174,22 +201,34 @@ sealed class Launcher {
                 control = list;
             }
             controls[key] = control;
-            rows[key] = AddRow(panel, option.Name, option.Help, option.IsSwitch, control);
+            rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels", control);
         }
     }
 
+    /* Help sits under a switch's name, and under the whole row where there's a list. */
     Panel AddRow(Panel panel, string name, string help, bool showHelp, Control control) {
-        var row = new DockPanel { MinHeight = showHelp ? 42 : 37, Background = Brushes.Transparent, LastChildFill = true };
+        var box = control as CheckBox;
+        var row = new DockPanel { MinHeight = box != null ? 42 : 37, Background = Brushes.Transparent, LastChildFill = true };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = name });
-        if (showHelp) text.Children.Add(new TextBlock { Text = help, FontSize = 12, Foreground = BrushOf("Soft"), FontFamily = new FontFamily("Segoe UI") });
-        else row.ToolTip = help;
+        if (showHelp) {
+            var about = new TextBlock { Text = help, FontSize = 12, FontFamily = new FontFamily("Segoe UI"), TextWrapping = TextWrapping.Wrap };
+            about.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+            if (box != null) {
+                text.Children.Add(about);
+            } else {
+                about.Margin = new Thickness(0, 1, 0, 9);
+                DockPanel.SetDock(about, Dock.Bottom);
+                row.Children.Add(about);
+            }
+        } else {
+            row.ToolTip = help;
+        }
         AutomationProperties.SetName(control, name);
         AutomationProperties.SetHelpText(control, help);
         DockPanel.SetDock(control, Dock.Right);
         row.Children.Add(control);
         row.Children.Add(text);
-        var box = control as CheckBox;
         if (box != null) { // the words work too
             text.Background = Brushes.Transparent;
             text.Cursor = Cursors.Hand;
@@ -210,11 +249,12 @@ sealed class Launcher {
         foreach (string key in moved.Where(k => moved.Length > 1 || !controls[k].IsKeyboardFocusWithin)) Highlight(rows[key]);
     }
 
-    static void Highlight(Panel row) {
+    void Highlight(Panel row) {
+        byte strength = (byte)(dark.IsChecked == true ? 70 : 150); // the words stay readable
         var brush = new SolidColorBrush(Color.FromArgb(0, 255, 214, 92));
         row.Background = brush;
         brush.BeginAnimation(SolidColorBrush.ColorProperty,
-            new ColorAnimation(Color.FromArgb(150, 255, 214, 92), Color.FromArgb(0, 255, 214, 92), TimeSpan.FromSeconds(1.1)));
+            new ColorAnimation(Color.FromArgb(strength, 255, 214, 92), Color.FromArgb(0, 255, 214, 92), TimeSpan.FromSeconds(1.1)));
     }
 
     void ShowFile(int n) {
@@ -233,7 +273,11 @@ sealed class Launcher {
             string second = s.State == SlotState.Run ? CountStars(s.Stars) + ", " + PresetName(s.Plan) : s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
-            foreach (string line in new[] { first, second }) text.Children.Add(new TextBlock { Text = line, FontSize = 12, Foreground = BrushOf("Soft") });
+            foreach (string line in new[] { first, second }) {
+                var small = new TextBlock { Text = line, FontSize = 12 };
+                small.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
+                text.Children.Add(small);
+            }
             files[i].Content = text;
             AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second));
         }
@@ -276,9 +320,14 @@ sealed class Launcher {
         Button main = hasRun ? continueRun : newRun;
         foreach (Button b in new[] { newRun, continueRun }) {
             b.IsDefault = b == main;
-            b.Background = b == main ? BrushOf("Red") : Brushes.Transparent;
-            b.BorderBrush = BrushOf(b == main ? "Red" : "Ink");
-            b.Foreground = b == main ? Brushes.White : BrushOf("Ink");
+            if (b == main) {
+                b.SetResourceReference(Control.BackgroundProperty, "Red");
+                b.Foreground = Brushes.White;
+            } else {
+                b.Background = Brushes.Transparent;
+                b.SetResourceReference(Control.ForegroundProperty, "Ink");
+            }
+            b.SetResourceReference(Control.BorderBrushProperty, b == main ? "Red" : "Ink");
         }
         bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
         note.Text = !hasGame ? "The game is missing. Keep " + GameFile + " in the same folder as this launcher."
@@ -286,7 +335,7 @@ sealed class Launcher {
             : problem ?? (changed ? "Your changes are for a new run. Continue plays seed " + file.Plan.Seed + " as it was."
             : file.State == SlotState.Unreadable ? "This file's run is damaged, or from a newer version of the game."
             : file.State == SlotState.StarsOnly ? "This file has stars from before it had a run. A new run erases them." : "");
-        note.Foreground = !hasGame || problem != null || file.State == SlotState.Unreadable ? BrushOf("Red") : BrushOf("Soft");
+        note.SetResourceReference(TextBlock.ForegroundProperty, !hasGame || problem != null || file.State == SlotState.Unreadable ? "Warn" : "Soft");
         filling = false;
     }
 
@@ -387,7 +436,7 @@ sealed class Launcher {
     void Remember() {
         try {
             Directory.CreateDirectory(saveFolder);
-            File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks });
+            File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks, dark.IsChecked == true ? "dark" : "light" });
         } catch (IOException) { // only the last choices are lost
         } catch (UnauthorizedAccessException) {
         }
@@ -397,6 +446,7 @@ sealed class Launcher {
         try {
             string[] lines = File.Exists(MemoryFile) ? File.ReadAllLines(MemoryFile) : new string[0];
             int file;
+            dark.IsChecked = lines.Contains("dark");
             if (lines.Length < 3) return;
             if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
             if (draft.TryPaste(lines[1]) == CodeResult.Ok) draft.TrySetLooks(lines[2]);

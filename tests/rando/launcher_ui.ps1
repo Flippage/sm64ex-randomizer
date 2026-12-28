@@ -44,6 +44,10 @@ function Chosen { (Get-Code | Where-Object { $_ -like 'Selected|*' }) -replace '
 function Shot($name) { Start-Sleep -Milliseconds 1300; $r = New-Object Win+R; [void][Win]::GetWindowRect($h, [ref]$r)
   $b = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
   [void][Win]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc); $b.Save((Join-Path $Out "$name.png")); $b.Dispose() }
+function Corner { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).png"); $c = $b.GetPixel(30, $b.Height - 30); $b.Dispose(); if ($c.GetBrightness() -lt 0.3) { 'dark' } else { 'light' } }
+# How bright the brightest dot of File 1's title is, in tenths
+function Title-Light { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).png"); $most = 0
+  foreach ($x in 48..84) { foreach ($y in 62..76) { $most = [Math]::Max($most, $b.GetPixel($x, $y).GetBrightness()) } }; $b.Dispose(); [int][Math]::Floor($most * 10) }
 function Wait-Game($running) { for ($i = 0; $i -lt 150; $i++) { $g = Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue; if ([bool]$g -eq $running) { return $g }; Start-Sleep -Milliseconds 100 } throw "game running is not $running" }
 function Read-Run($n) { (Get-Content (Join-Path $save "slot$n.run")) -join ';' }
 
@@ -55,6 +59,19 @@ try {
   Open-Launcher
   Is (Chosen) 'Default' 'starts on Default'
   Shot '1-start'
+  Is "$(State 'Dark mode') $(Corner '1-start')" 'Off light' 'starts light'
+  foreach ($about in 'Random: songs are swapped*', 'Stars: only stars*', '*moneybags*', '*after getting a star*', '*chases Mario*') {
+    Is ([bool](Get-Code | Where-Object { $_ -like "|$about" })) 'True' "a line says $about" }
+  Flip 'Dark mode'; Shot '1-dark'
+  Is (Corner '1-dark') 'dark' 'Dark mode makes it dark'
+  Is ((Title-Light '1-dark') -ge 8) 'True' 'with light titles'
+  Is (Chosen) 'Default' 'and changes no option'
+  $list = (Get-Item2 'Final door' ComboBox).GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern); $list.Expand(); Start-Sleep -Milliseconds 500
+  $popup = $A::RootElement.FindAll($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $p.Id))) | Where-Object { $_.Current.NativeWindowHandle -ne $h } | Select-Object -First 1
+  if (-not $popup) { $popup = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'Popup'))) }
+  if ($popup) { $main = $h; $script:h = [IntPtr]$popup.Current.NativeWindowHandle; Shot '1-list'; $script:h = $main }
+  Is ([bool]$popup) 'True' 'a list opens'
+  $list.Collapse(); Start-Sleep -Milliseconds 250
   Push-Button 'Easy'
   Is "$(Chosen) $(List-Value 'Star doors') $(List-Value 'Nonstop')" 'Easy No stars On' 'a preset moves the options'
   Flip 'Skip popups'
@@ -107,6 +124,8 @@ try {
   Open-Launcher
   Is "$(Get-Text 'Seed') $(Chosen)" '54321 Extreme' 'it remembers your last choices'
   Is (State 'Fullscreen') 'On' 'and the game''s own fullscreen choice'
+  Shot '4-dark'
+  Is "$(State 'Dark mode') $(Corner '4-dark')" 'On dark' 'and dark mode'
   $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize(960, 540)
   Is (Get-Item2 'Start new run' Button).Current.IsOffscreen 'False' 'Start stays in view in a small window'
   Shot '4-small'

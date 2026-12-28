@@ -41,7 +41,9 @@ You chose design C, "Quick start", with every option always open on the right.
 - **Extras:** Keep progress, Extended Moveset, Easy airborne coins, Skip star spawn
   animations, Skip cannon animations, Skip popups, Respawning Koopa Shell blocks.
   All on by default and part of the share code. Codes with only the first two still
-  work. Fullscreen is this PC's own choice and isn't shared.
+  work. Fullscreen and Dark mode (the launcher's own colors)
+  are this PC's own choices and aren't shared.
+- **Looks, Objects and Modes** explain each option's choices under its name.
 - **A file with a run** shows that run's seed and options. **Continue** always plays
   it as it was started. **New run** uses what's on screen; if the file is in use, it
   asks first and names what will be erased.
