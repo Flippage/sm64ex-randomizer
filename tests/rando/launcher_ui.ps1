@@ -1,0 +1,117 @@
+# Works the real launcher, and starts the real game from it. Saves only in its own folder.
+# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves>
+param([Parameter(Mandatory)][string]$Out)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Win {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+}
+'@
+[void][Win]::SetProcessDPIAware()
+$A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
+$root = Split-Path (Split-Path $PSScriptRoot); $exe = Join-Path $root 'build\us_pc\SM64 Randomizer.exe'
+$save = Join-Path $Out "launcher s$([char]0xE4)ves"
+if (Test-Path $save) { Remove-Item $save -Recurse -Force }
+New-Item -ItemType Directory -Force $save | Out-Null
+$script:bad = 0
+function Is($got, $want, $what) { if ("$got" -ceq "$want") { "ok   $what" } else { $script:bad++; "FAIL $what`: got <$got>, not <$want>" } }
+function Open-Launcher { $script:p = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru
+  for ($i = 0; $i -lt 100; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break } }
+  $script:h = $p.MainWindowHandle; $script:w = $A::FromHandle($h); Start-Sleep -Milliseconds 500 }
+function Get-Item2($name, $type) { $c = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $name)
+  if ($type) { $c = New-Object System.Windows.Automation.AndCondition($c, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::$type))) }
+  $w.FindFirst($T::Descendants, $c) }
+function Get-Pattern($e, $name) { $e.GetCurrentPattern([type]"System.Windows.Automation.${name}Pattern"::Pattern) }
+function Push-Button($name) { (Get-Item2 $name Button).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 250 }
+function Flip($name) { (Get-Item2 $name CheckBox).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 250 }
+function State($name) { (Get-Item2 $name CheckBox).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
+function Pick-File($n) { $all = $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))
+  $all[$n - 1].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 250 }
+function File-Name($n) { $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))[$n - 1].Current.Name }
+function Get-Text($id) { $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id)))
+  if ($id -eq 'Seed') { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $e.Current.Name } }
+function Set-Seed($v) { (Get-Item2 'Seed' Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($v); Start-Sleep -Milliseconds 250 }
+function List-Value($name) { (Get-Item2 $name ComboBox).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name }
+function Get-Code { $w.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.GetCurrentPropertyValue($A::ItemStatusProperty) + '|' + $_.Current.Name } }
+function Chosen { (Get-Code | Where-Object { $_ -like 'Selected|*' }) -replace '.*\|' }
+function Shot($name) { Start-Sleep -Milliseconds 1300; $r = New-Object Win+R; [void][Win]::GetWindowRect($h, [ref]$r)
+  $b = New-Object Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
+  [void][Win]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc); $b.Save((Join-Path $Out "$name.png")); $b.Dispose() }
+function Wait-Game($running) { for ($i = 0; $i -lt 150; $i++) { $g = Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue; if ([bool]$g -eq $running) { return $g }; Start-Sleep -Milliseconds 100 } throw "game running is not $running" }
+function Read-Run($n) { (Get-Content (Join-Path $save "slot$n.run")) -join ';' }
+
+if (Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
+[IO.File]::WriteAllText((Join-Path $save 'slot2.run'), "layout=1`nseed=40277`nsettings=78758`nextras=127`nlooks=1,0,1,0,1`nvisits=`n")
+[IO.File]::WriteAllText((Join-Path $save 'slot4.run'), "nonsense")
+$clip = [Windows.Forms.Clipboard]::GetDataObject(); $keep = if ([Windows.Forms.Clipboard]::ContainsText()) { [Windows.Forms.Clipboard]::GetText() }
+try {
+  Open-Launcher
+  Is (Chosen) 'Default' 'starts on Default'
+  Shot '1-start'
+  Push-Button 'Easy'
+  Is "$(Chosen) $(List-Value 'Star doors') $(List-Value 'Nonstop')" 'Easy No stars On' 'a preset moves the options'
+  Flip 'Skip popups'
+  Is "$(Chosen) $(State 'Skip popups')" 'Custom Off' 'changing a switch makes it Custom'
+  Shot '2-custom'
+  Flip 'Skip popups'
+  Is (Chosen) 'Easy' 'changing it back is Easy again'
+  Push-Button 'Calm'
+  Is (Get-Item2 'Leaving a level' ComboBox).Current.IsEnabled 'False' 'no exits choice while levels are not shuffled'
+  Pick-File 2
+  Is "$(Get-Text 'Seed') $(Chosen)" '40277 Sprint' 'a used file shows its own run'
+  Is (File-Name 2) 'File 2, Seed 40277, 0 stars, Sprint' 'and says so'
+  Pick-File 3
+  Is (Chosen) 'Calm' 'an empty file shows your own choices'
+  Pick-File 4
+  Is (Get-Text 'Note') "This file's run is damaged, or from a newer version of the game." 'a damaged run'
+  Is ([bool](Get-Item2 'Continue' Button)) 'False' 'which cannot be continued'
+  Pick-File 1
+  [Windows.Forms.Clipboard]::SetText('hello'); Push-Button 'Paste'
+  Is (Get-Text 'Note').Substring(0, 39) "That doesn't look like a share code. Co" 'a wrong code'
+  [Windows.Forms.Clipboard]::SetText('SMR1-00777-222580-65'); Push-Button 'Paste'
+  Is "$(Get-Text 'Seed') $(State 'Keep progress') $(State 'Extended Moveset') $(State 'Respawning Koopa Shell blocks')" '777 Off On On' 'a pasted code'
+  Set-Seed '54321'; Push-Button 'Copy'
+  Is ([Windows.Forms.Clipboard]::GetText()) 'SMR1-54321-222580-65' 'a copied code'
+  Push-Button 'Default Plus'; Flip 'Easy airborne coins'
+  Push-Button 'Start new run'
+  $g = Wait-Game $true; Start-Sleep 5
+  Is ([Win]::IsIconic($h)) 'True' 'the launcher steps aside'
+  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'the game started that run'
+  Is (Get-Item2 'Continue' Button).Current.IsEnabled '' 'nothing to continue meanwhile'
+  $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
+  Is ([Win]::IsIconic($h)) 'False' 'and comes back'
+  Is (File-Name 1) 'File 1, Seed 54321, 0 stars, Custom' 'with the new run in its file'
+  Push-Button 'Extreme'
+  Is (Get-Text 'Note').Substring(0, 32) 'Your changes are for a new run. ' 'changes are for a new run'
+  Shot '3-changed'
+  Push-Button 'Continue'
+  $g = Wait-Game $true; Start-Sleep 5
+  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1;visits=' 'Continue keeps the run as it was'
+  $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
+  # A new run on a used file asks first. No is the default.
+  $b = (Get-Item2 'New run' Button).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $b.Invoke(); Start-Sleep 1
+  $q = $w.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)))
+  $said = ($q.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join '|'
+  Is ($said -like '*This erases your run on seed 54321 and its 0 stars.*') 'True' 'it asks before erasing'
+  [void][Win]::PostMessage([IntPtr]$q.Current.NativeWindowHandle, 0x111, [IntPtr]7, [IntPtr]::Zero); Start-Sleep 1
+  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=54321' 'No keeps the run'
+  Pick-File 3; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
+  [IO.File]::WriteAllText((Join-Path $save 'sm64config.txt'), "fullscreen true`n")
+  Open-Launcher
+  Is "$(Get-Text 'Seed') $(Chosen)" '54321 Extreme' 'it remembers your last choices'
+  Is (State 'Fullscreen') 'On' 'and the game''s own fullscreen choice'
+  $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize(960, 540)
+  Is (Get-Item2 'Start new run' Button).Current.IsOffscreen 'False' 'Start stays in view in a small window'
+  Shot '4-small'
+} finally {
+  if ($keep) { [Windows.Forms.Clipboard]::SetText($keep) }
+  if ($p -and -not $p.HasExited) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(3000)) { $p.Kill() } }
+}
+if ($bad) { "FAIL launcher window: $bad"; exit 1 } else { 'PASS launcher window' }

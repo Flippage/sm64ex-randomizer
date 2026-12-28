@@ -1,0 +1,62 @@
+using System;
+using System.IO;
+using System.Linq;
+
+/* StarsOnly: a save from before the slot had a run. Unreadable: damaged, or from a newer game. */
+public enum SlotState { Empty, Run, StarsOnly, Unreadable }
+
+/* What's in one of the four save files. The launcher only reads them; the game does the writing. */
+public sealed class SaveSlot {
+    const int FileSize = 56, SaveSize = 512;
+
+    public SlotState State;
+    public RunPlan Plan; // only for Run
+    public int Stars;
+
+    public static SaveSlot Read(string folder, int slot) {
+        var result = new SaveSlot { Stars = ReadStars(Path.Combine(folder, "sm64_save_file.bin"), slot) };
+        string run = Path.Combine(folder, "slot" + slot + ".run");
+        if (!File.Exists(run)) {
+            result.State = result.Stars > 0 ? SlotState.StarsOnly : SlotState.Empty;
+            return result;
+        }
+        try {
+            result.Plan = ReadPlan(File.ReadAllLines(run));
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) {
+        }
+        result.State = result.Plan != null ? SlotState.Run : SlotState.Unreadable;
+        return result;
+    }
+
+    static RunPlan ReadPlan(string[] lines) {
+        Func<string, string> value = name =>
+            lines.Where(l => l.StartsWith(name + "=", StringComparison.Ordinal)).Select(l => l.Substring(name.Length + 1)).FirstOrDefault() ?? "";
+        var plan = new RunPlan();
+        bool ok = value("layout") == "1"
+            && plan.TryPaste("SMR1-" + value("seed") + "-" + value("settings") + "-" + value("extras")) == CodeResult.Ok
+            && plan.TrySetLooks(value("looks"));
+        return ok ? plan : null;
+    }
+
+    static int ReadStars(string path, int slot) {
+        byte[] data;
+        try {
+            data = File.ReadAllBytes(path);
+        } catch (IOException) {
+            return 0;
+        } catch (UnauthorizedAccessException) {
+            return 0;
+        }
+        if (data.Length != SaveSize) return 0;
+        for (int copy = 0; copy < 2; copy++) { // the second is a backup
+            byte[] file = data.Skip((slot - 1) * 2 * FileSize + copy * FileSize).Take(FileSize).ToArray();
+            if ((file.Take(54).Sum(b => b) & 0xFFFF) != (file[54] << 8 | file[55]) || file[52] != 0x44 || file[53] != 0x41) continue;
+            // the castle's stars, then one byte for each of 25 courses; the top bit means something else
+            return Bits(file[8]) + file.Skip(12).Take(25).Sum(b => Bits(b));
+        }
+        return 0;
+    }
+
+    static int Bits(byte b) { return Enumerable.Range(0, 7).Count(i => (b >> i & 1) != 0); }
+}

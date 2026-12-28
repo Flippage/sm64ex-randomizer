@@ -5,7 +5,6 @@
 #include <PR/ultratypes.h>
 
 #define RANDO_SEED_MAX 99999
-#define RANDO_EXTRAS_MAX 3
 
 /* What the seed is played with. Everyone sharing a code must have the same values. */
 struct RandoSettings {
@@ -31,7 +30,16 @@ struct RandoLooks {
     u8 stars; /* 0 original, 1 per star, 2 per level, 3 one color */
 };
 
-enum { RANDO_EXTRA_MOVESET = 1, RANDO_EXTRA_KEEP = 2 };
+enum {
+    RANDO_EXTRA_MOVESET = 1,
+    RANDO_EXTRA_KEEP = 2,
+    RANDO_EXTRA_AIRBORNE_COINS = 4,
+    RANDO_EXTRA_SKIP_STAR_SPAWN = 8,
+    RANDO_EXTRA_SKIP_CANNON = 16,
+    RANDO_EXTRA_SKIP_POPUPS = 32,
+    RANDO_EXTRA_SHELL_BLOCKS = 64,
+    RANDO_EXTRAS_MAX = 127 /* all of them */
+};
 
 enum RandoCodeResult {
     RANDO_CODE_OK,

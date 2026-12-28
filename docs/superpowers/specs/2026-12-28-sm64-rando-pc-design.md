@@ -30,36 +30,27 @@ collected coin comes back, or the game needs a server to start.
 
 ## The launcher
 
-```
-+- SM64 Randomizer PC ------------------------------------+
-| Save slot  (•) 1: seed 12345   ( ) 2: empty             |
-|            ( ) 3: empty        ( ) 4: empty             |
-|                                                         |
-| Seed    [ 12345 ]  [Random]     Preset [ Default     v] |
-|                                                         |
-| [Objects] [Warps] [Modes] [Looks] [Extras]              |
-|   Spawn difficulty     Safe  (Normal)  Danger           |
-|   Object types         Key   (All)                      |
-|   Random star spawns   Off   (On)                       |
-|                                                         |
-| Share code  [ SMR1-12345-74606-3 ]     [Copy] [Paste]   |
-|                                                         |
-|                        [ Continue ]    [ New run ]      |
-+---------------------------------------------------------+
-```
+You chose design C, "Quick start", with every option always open on the right.
 
-- It has every option from the in-game menu, all seven presets, and "random
-  options". **Extras** holds Extended Moveset, Keep progress and Fullscreen.
-- Extended Moveset and Keep progress are on by default.
-- **Continue** resumes the slot with the seed and options it was started with.
-- **New run** starts a slot over. If the slot is in use, it asks first and names
-  the seed that will be erased.
-- The game opens on the title screen. Start goes straight into that slot, with no
-  file menu and no Peach intro.
-- The launcher remembers your last choices.
-- **It replaces the in-game seed and options menu.** Earlier I said I'd keep that
-  menu; with a launcher it would be a second place to set the same things. The
-  pause screen still shows the seed and preset.
+- **Left:** four save files with their seed, stars and preset; a big seed with
+  Random; the seven presets and "random options"; the share code with Copy and
+  Paste; and Continue / New run.
+- **Right:** every option: Extras, Looks, Levels, Objects and Modes.
+- **Clicking a preset** moves all the options at once, and the ones that changed
+  light up. Changing any option turns the preset into **Custom**. Presets switch
+  every extra on. Fullscreen and the seed aren't part of a preset.
+- **Extras:** Keep progress, Extended Moveset, Easy airborne coins, Skip star spawn
+  animations, Skip cannon animations, Skip popups, Respawning Koopa Shell blocks.
+  All on by default and part of the share code. Codes with only the first two still
+  work. Fullscreen is this PC's own choice and isn't shared.
+- **A file with a run** shows that run's seed and options. **Continue** always plays
+  it as it was started. **New run** uses what's on screen; if the file is in use, it
+  asks first and names what will be erased.
+- The launcher steps aside while you play and comes back with new star counts.
+- It remembers your last choices, and refuses a bad code with a clear message.
+- The game opens on the title screen. Start goes straight into that file, with no
+  file menu and no Peach intro. There is no in-game seed and options menu. The pause
+  screen shows the seed and preset.
 
 ## Playing the same seed
 

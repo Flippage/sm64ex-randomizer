@@ -58,7 +58,7 @@ def new_and_continue():
 def no_arguments():
     save = folder('no arguments')
     first = play(save, [], 1)
-    P.expect(first['settings'] == '74606' and first['extras'] == '3', first)
+    P.expect(first['settings'] == '74606' and first['extras'] == '127', first)
     second = play(save, [], 1)
     P.expect(first['seed'] == second['seed'], 'the second start used another seed')
     return f'double-clicking starts a Default run (seed {first["seed"]}) and later continues it'

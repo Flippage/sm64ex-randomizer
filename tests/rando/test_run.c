@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
     refuses("no seed", "layout=1\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n");
     refuses("a bad seed", "layout=1\nseed=100000\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n");
     refuses("bad settings", "layout=1\nseed=5\nsettings=262143\nextras=3\nlooks=0,0,0,0,0\nvisits=\n");
-    refuses("bad extras", "layout=1\nseed=5\nsettings=74606\nextras=9\nlooks=0,0,0,0,0\nvisits=\n");
+    refuses("bad extras", "layout=1\nseed=5\nsettings=74606\nextras=128\nlooks=0,0,0,0,0\nvisits=\n");
     refuses("bad looks", "layout=1\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,7\nvisits=\n");
     refuses("a cut off end", "layout=1\nseed=5\nsettings=74606\nextras=3\n");
     refuses("bad visits", "layout=1\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=900:1\n");

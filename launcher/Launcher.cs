@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+
+[assembly: AssemblyTitle("SM64 Randomizer PC")]
+[assembly: TargetFramework(".NETFramework,Version=v4.8")] // sharp text on every monitor
+
+sealed class Launcher {
+    const string GameFile = "sm64.us.f3dex2e.exe";
+
+    readonly Window window;
+    readonly string saveFolder, saveArgument = "";
+    readonly string gamePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, GameFile);
+    readonly Random random = new Random();
+    readonly SaveSlot[] slots = new SaveSlot[4];
+    readonly RadioButton[] files = new RadioButton[4];
+    readonly List<Button> presets = new List<Button>();
+    readonly Dictionary<string, Control> controls = new Dictionary<string, Control>();
+    readonly Dictionary<string, Panel> rows = new Dictionary<string, Panel>();
+    readonly Button customPill, newRun, continueRun;
+    readonly TextBox seed;
+    readonly TextBlock code, note;
+    CheckBox fullscreen;
+
+    RunPlan plan = new RunPlan();  // what's on screen
+    RunPlan draft = new RunPlan(); // your own choices, kept while you look at files that have a run
+    int slot;                      // 0 to 3
+    string problem;                // shown until the next change
+    bool filling, gameRunning;
+
+    T Find<T>(string name) where T : class { return (T)window.FindName(name); }
+    Style StyleOf(string name) { return (Style)window.FindResource(name); }
+    Brush BrushOf(string name) { return (Brush)window.FindResource(name); }
+
+    Launcher(string[] args) {
+        int at = Array.IndexOf(args, "--savepath"); // the game's own option, passed on
+        if (at >= 0 && at + 1 < args.Length) {
+            saveFolder = Path.GetFullPath(args[at + 1]).TrimEnd('\\');
+            saveArgument = " --savepath \"" + saveFolder + "\"";
+        } else {
+            saveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "sm64-rando-pc");
+        }
+        using (Stream xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml")) {
+            window = (Window)XamlReader.Load(xaml);
+        }
+        seed = Find<TextBox>("Seed");
+        code = Find<TextBlock>("Code");
+        note = Find<TextBlock>("Note");
+        newRun = Find<Button>("NewRun");
+        continueRun = Find<Button>("Continue");
+
+        for (int i = 0; i < 4; i++) {
+            int n = i;
+            files[i] = new RadioButton { Style = StyleOf("File") };
+            files[i].Checked += (s, e) => { if (!filling) ShowFile(n); };
+            Find<Panel>("Files").Children.Add(files[i]);
+        }
+        for (int i = 0; i < RunPlan.Presets.Length; i++) {
+            int n = i;
+            AddPill(RunPlan.Presets[i], () => Change(p => p.UsePreset(n)));
+        }
+        AddPill("Random options", () => Change(p => p.Randomize(random)));
+        customPill = AddPill("Custom", null);
+        customPill.IsHitTestVisible = customPill.Focusable = false; // it only tells
+        BuildOptions();
+
+        seed.PreviewTextInput += (s, e) => e.Handled = e.Text.Any(c => c < '0' || c > '9');
+        seed.PreviewKeyDown += (s, e) => e.Handled = e.Key == Key.Space;
+        seed.TextChanged += (s, e) => {
+            int value;
+            if (!filling && int.TryParse(seed.Text, out value)) Change(p => p.Seed = value);
+        };
+        seed.GotKeyboardFocus += (s, e) => seed.BorderBrush = BrushOf("Line");
+        seed.LostKeyboardFocus += (s, e) => { seed.BorderBrush = Brushes.Transparent; Refresh(); };
+        DataObject.AddPastingHandler(seed, (s, e) => {
+            string text = (e.DataObject.GetData(DataFormats.UnicodeText) as string ?? "").Trim();
+            if (text.Length > 0 && text.All(c => c >= '0' && c <= '9')) return;
+            e.CancelCommand();
+            UseCode(text);
+        });
+        Find<Button>("RandomSeed").Click += (s, e) => Change(p => p.Seed = random.Next(RunPlan.SeedMax + 1));
+        Find<Button>("CopyCode").Click += (s, e) => CopyCode();
+        Find<Button>("PasteCode").Click += (s, e) => UseCode(ReadClipboard());
+        newRun.Click += (s, e) => StartNew();
+        continueRun.Click += (s, e) => Start("--slot " + (slot + 1) + " --continue");
+        window.Closing += (s, e) => Remember();
+        window.Activated += (s, e) => { if (!gameRunning) ReadFiles(); };
+
+        draft.Seed = random.Next(RunPlan.SeedMax + 1);
+        Recall();
+        gameRunning = IsGameRunning();
+        ReadFiles();
+        ShowFile(slot);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (s, e) => WatchGame();
+        timer.Start();
+        window.SourceInitialized += (s, e) => FitScreen();
+        window.SizeChanged += (s, e) => Arrange(window.ActualWidth < 1120);
+    }
+
+    /* Smaller screens get a smaller window, and the options scroll. */
+    void FitScreen() {
+        window.Width = Math.Min(window.Width, SystemParameters.WorkArea.Width);
+        window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height);
+        window.Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - window.Width) / 2;
+        window.Top = SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - window.Height) / 2;
+    }
+
+    /* Narrow windows get all the options in one column. */
+    void Arrange(bool narrow) {
+        var second = Find<FrameworkElement>("RightOptions");
+        Grid.SetColumn(second, narrow ? 0 : 2);
+        Grid.SetRow(second, narrow ? 1 : 0);
+        second.Margin = new Thickness(0, narrow ? 18 : 0, 0, 0);
+        Find<ColumnDefinition>("OptionsWidth").Width = new GridLength(narrow ? 400 : 700);
+        Find<ColumnDefinition>("Gap").Width = new GridLength(narrow ? 0 : 28);
+        Find<ColumnDefinition>("SecondColumn").Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+    }
+
+    Button AddPill(string text, Action click) {
+        var pill = new Button { Content = text, Style = StyleOf("Pill") };
+        if (click != null) {
+            pill.Click += (s, e) => click();
+            presets.Add(pill);
+        }
+        Find<Panel>("Presets").Children.Add(pill);
+        return pill;
+    }
+
+    void BuildOptions() {
+        Panel left = Find<Panel>("LeftOptions"), right = Find<Panel>("RightOptions");
+        AddGroup(left, "Extras");
+        fullscreen = new CheckBox { Style = StyleOf("Switch") };
+        AddRow(left, "Fullscreen", "Alt+Enter changes it in the game", true, fullscreen);
+        AddGroup(left, "Looks");
+        AddGroup(right, "Levels", "Warps", "Exits", "Castle", "Doors", "Door", "Spawn");
+        AddGroup(right, "Objects", "Objects", "Difficulty", "StarSpawns");
+        AddGroup(right, "Modes");
+    }
+
+    void AddGroup(Panel panel, string group, params string[] order) {
+        panel.Children.Add(new TextBlock { Text = group, FontSize = 18, Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 18, 0, 4) });
+        foreach (Option option in Option.All.Where(o => o.Group == group).OrderBy(o => Array.IndexOf(order, o.Key))) {
+            string key = option.Key;
+            Control control;
+            if (option.IsSwitch) {
+                var box = new CheckBox { Style = StyleOf("Switch") };
+                RoutedEventHandler flip = (s, e) => { if (!filling) Change(p => p[key] = box.IsChecked == true ? 1 : 0); };
+                box.Checked += flip;
+                box.Unchecked += flip;
+                control = box;
+            } else {
+                var list = new ComboBox { Style = StyleOf("List"), ItemsSource = option.Choices };
+                list.SelectionChanged += (s, e) => { if (!filling) Change(p => p[key] = list.SelectedIndex); };
+                list.PreviewMouseWheel += (s, e) => { // scrolling past a list mustn't change it
+                    if (list.IsDropDownOpen) return;
+                    e.Handled = true;
+                    ((UIElement)list.Parent).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+                };
+                control = list;
+            }
+            controls[key] = control;
+            rows[key] = AddRow(panel, option.Name, option.Help, option.IsSwitch, control);
+        }
+    }
+
+    Panel AddRow(Panel panel, string name, string help, bool showHelp, Control control) {
+        var row = new DockPanel { MinHeight = showHelp ? 42 : 37, Background = Brushes.Transparent, LastChildFill = true };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name });
+        if (showHelp) text.Children.Add(new TextBlock { Text = help, FontSize = 12, Foreground = BrushOf("Soft"), FontFamily = new FontFamily("Segoe UI") });
+        else row.ToolTip = help;
+        AutomationProperties.SetName(control, name);
+        AutomationProperties.SetHelpText(control, help);
+        DockPanel.SetDock(control, Dock.Right);
+        row.Children.Add(control);
+        row.Children.Add(text);
+        var box = control as CheckBox;
+        if (box != null) { // the words work too
+            text.Background = Brushes.Transparent;
+            text.Cursor = Cursors.Hand;
+            text.MouseLeftButtonUp += (s, e) => box.IsChecked = box.IsChecked != true;
+        }
+        panel.Children.Add(row);
+        return row;
+    }
+
+    /* Everything you do goes through here. Options that moved along light up for a moment. */
+    void Change(Action<RunPlan> change) {
+        RunPlan before = plan.Copy();
+        change(plan);
+        draft = plan.Copy();
+        problem = null;
+        Refresh();
+        string[] moved = Option.All.Where(o => before[o.Key] != plan[o.Key]).Select(o => o.Key).ToArray();
+        foreach (string key in moved.Where(k => moved.Length > 1 || !controls[k].IsKeyboardFocusWithin)) Highlight(rows[key]);
+    }
+
+    static void Highlight(Panel row) {
+        var brush = new SolidColorBrush(Color.FromArgb(0, 255, 214, 92));
+        row.Background = brush;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty,
+            new ColorAnimation(Color.FromArgb(150, 255, 214, 92), Color.FromArgb(0, 255, 214, 92), TimeSpan.FromSeconds(1.1)));
+    }
+
+    void ShowFile(int n) {
+        slot = n;
+        problem = null;
+        plan = (slots[n].State == SlotState.Run ? slots[n].Plan : draft).Copy();
+        Refresh();
+    }
+
+    void ReadFiles() {
+        for (int i = 0; i < 4; i++) {
+            slots[i] = SaveSlot.Read(saveFolder, i + 1);
+            SaveSlot s = slots[i];
+            string first = s.State == SlotState.Run ? "Seed " + s.Plan.Seed : s.State == SlotState.Empty ? "Empty"
+                         : s.State == SlotState.StarsOnly ? "No run" : "Can't be read";
+            string second = s.State == SlotState.Run ? CountStars(s.Stars) + ", " + PresetName(s.Plan) : s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
+            foreach (string line in new[] { first, second }) text.Children.Add(new TextBlock { Text = line, FontSize = 12, Foreground = BrushOf("Soft") });
+            files[i].Content = text;
+            AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second));
+        }
+        string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers this one
+        try {
+            if (!fullscreenRead) fullscreen.IsChecked = File.Exists(config) && File.ReadAllLines(config).Contains("fullscreen true");
+            fullscreenRead = true;
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) {
+        }
+        if (plan != null) Refresh();
+    }
+    bool fullscreenRead;
+
+    static string CountStars(int n) { return n == 1 ? "1 star" : n + " stars"; }
+    static string PresetName(RunPlan p) { return p.Preset == RunPlan.Custom ? "Custom" : RunPlan.Presets[p.Preset]; }
+
+    void Refresh() {
+        filling = true;
+        files[slot].IsChecked = true;
+        int typed;
+        if (!int.TryParse(seed.Text, out typed) || typed != plan.Seed) seed.Text = plan.Seed.ToString();
+        foreach (Option option in Option.All) {
+            var box = controls[option.Key] as CheckBox;
+            if (box != null) box.IsChecked = plan[option.Key] == 1;
+            else ((ComboBox)controls[option.Key]).SelectedIndex = plan[option.Key];
+        }
+        controls["Exits"].IsEnabled = plan["Warps"] == 1;
+        int preset = plan.Preset;
+        for (int i = 0; i < presets.Count; i++) SetOn(presets[i], i == preset);
+        SetOn(customPill, true);
+        customPill.Visibility = preset == RunPlan.Custom ? Visibility.Visible : Visibility.Hidden;
+        code.Text = plan.Code;
+
+        SaveSlot file = slots[slot];
+        bool used = file.State != SlotState.Empty, hasRun = file.State == SlotState.Run, hasGame = File.Exists(gamePath);
+        newRun.Content = used ? "New run" : "Start new run";
+        newRun.IsEnabled = continueRun.IsEnabled = hasGame && !gameRunning;
+        continueRun.Visibility = hasRun ? Visibility.Visible : Visibility.Collapsed;
+        Button main = hasRun ? continueRun : newRun;
+        foreach (Button b in new[] { newRun, continueRun }) {
+            b.IsDefault = b == main;
+            b.Background = b == main ? BrushOf("Red") : Brushes.Transparent;
+            b.BorderBrush = BrushOf(b == main ? "Red" : "Ink");
+            b.Foreground = b == main ? Brushes.White : BrushOf("Ink");
+        }
+        bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
+        note.Text = !hasGame ? "The game is missing. Keep " + GameFile + " in the same folder as this launcher."
+            : gameRunning ? "The game is running."
+            : problem ?? (changed ? "Your changes are for a new run. Continue plays seed " + file.Plan.Seed + " as it was."
+            : file.State == SlotState.Unreadable ? "This file's run is damaged, or from a newer version of the game."
+            : file.State == SlotState.StarsOnly ? "This file has stars from before it had a run. A new run erases them." : "");
+        note.Foreground = !hasGame || problem != null || file.State == SlotState.Unreadable ? BrushOf("Red") : BrushOf("Soft");
+        filling = false;
+    }
+
+    static void SetOn(Button pill, bool on) {
+        pill.Tag = on ? "on" : null;
+        AutomationProperties.SetItemStatus(pill, on ? "Selected" : "");
+    }
+
+    void ShowProblem(string text) {
+        problem = text;
+        Refresh();
+    }
+
+    static string ReadClipboard() {
+        try {
+            return Clipboard.GetText();
+        } catch (ExternalException) { // another program is using it
+            return "";
+        }
+    }
+
+    void CopyCode() {
+        try {
+            Clipboard.SetDataObject(plan.Code, true);
+            var copy = Find<Button>("CopyCode");
+            copy.Content = "Copied";
+            var back = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            back.Tick += (s, e) => { back.Stop(); copy.Content = "Copy"; };
+            back.Start();
+        } catch (ExternalException) {
+            ShowProblem("The code couldn't be copied. Try again.");
+        }
+    }
+
+    void UseCode(string text) {
+        CodeResult result = CodeResult.Ok;
+        Change(p => result = p.TryPaste(text));
+        if (result == CodeResult.BadFormat) ShowProblem("That doesn't look like a share code. Copy one first, such as SMR1-12345-74606-127.");
+        if (result == CodeResult.WrongVersion) ShowProblem("That code is from a different version of the game.");
+        if (result == CodeResult.BadValue) ShowProblem("That code has a setting this game doesn't know.");
+    }
+
+    void StartNew() {
+        if (seed.Text == "") { // don't start on a seed that isn't on screen
+            Refresh();
+            ShowProblem("Type a seed from 0 to " + RunPlan.SeedMax + ".");
+            return;
+        }
+        SaveSlot file = slots[slot] = SaveSlot.Read(saveFolder, slot + 1);
+        if (file.State != SlotState.Empty) {
+            string erased = file.State == SlotState.Run ? "your run on seed " + file.Plan.Seed + " and its " + CountStars(file.Stars)
+                          : file.Stars > 0 ? CountStars(file.Stars) : "what's in it";
+            if (MessageBox.Show(window, "Start over in file " + (slot + 1) + "?\n\nThis erases " + erased + ".", window.Title,
+                                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
+        Start(plan.NewArguments(slot + 1));
+    }
+
+    void Start(string arguments) {
+        if (IsGameRunning()) {
+            WatchGame();
+            return;
+        }
+        Remember();
+        try {
+            using (Process.Start(new ProcessStartInfo(gamePath, arguments + (fullscreen.IsChecked == true ? " --fullscreen" : " --windowed") + saveArgument) {
+                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(gamePath)
+            })) { }
+        } catch (Win32Exception e) {
+            ShowProblem("The game couldn't be started. " + e.Message);
+            return;
+        }
+        gameRunning = true;
+        Refresh();
+        window.WindowState = WindowState.Minimized;
+    }
+
+    static bool IsGameRunning() {
+        Process[] games = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameFile));
+        foreach (Process p in games) p.Dispose();
+        return games.Length > 0;
+    }
+
+    /* Comes back, with new star counts, when the game closes. */
+    void WatchGame() {
+        bool running = IsGameRunning();
+        if (running == gameRunning) return;
+        gameRunning = running;
+        fullscreenRead = running;
+        ReadFiles();
+        if (running) return;
+        ShowFile(slot);
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+    }
+
+    string MemoryFile { get { return Path.Combine(saveFolder, "launcher.txt"); } }
+
+    void Remember() {
+        try {
+            Directory.CreateDirectory(saveFolder);
+            File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks });
+        } catch (IOException) { // only the last choices are lost
+        } catch (UnauthorizedAccessException) {
+        }
+    }
+
+    void Recall() {
+        try {
+            string[] lines = File.Exists(MemoryFile) ? File.ReadAllLines(MemoryFile) : new string[0];
+            int file;
+            if (lines.Length < 3) return;
+            if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
+            if (draft.TryPaste(lines[1]) == CodeResult.Ok) draft.TrySetLooks(lines[2]);
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) {
+        }
+    }
+
+    [STAThread]
+    static void Main(string[] args) {
+        new Application().Run(new Launcher(args).window);
+    }
+}

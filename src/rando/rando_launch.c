@@ -79,7 +79,7 @@ void rando_launch_prepare(const char *saveFolder) {
                 sNewRun.seed = random_seed();
                 sNewRun.settings = gRandoPresets[RANDO_PRESET_DEFAULT].settings;
                 sNewRun.looks = gRandoPresets[RANDO_PRESET_DEFAULT].looks;
-                sNewRun.extras = RANDO_EXTRA_MOVESET | RANDO_EXTRA_KEEP;
+                sNewRun.extras = RANDO_EXTRAS_MAX;
                 break;
         }
     } else {
