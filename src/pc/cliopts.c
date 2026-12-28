@@ -16,6 +16,7 @@ struct PCCLIOptions gCLIOpts;
 static void print_help(void) {
     printf("Super Mario 64 PC Port\n");
     printf("%-20s\tEnables the cheat menu.\n", "--cheats");
+    printf("%-20s\tPrints drawn frames and game steps every second.\n", "--fps-log");
     printf("%-20s\tSaves the configuration file as CONFIGNAME.\n", "--configfile CONFIGNAME");
     printf("%-20s\tSets additional data directory name (only 'res' is used by default).\n", "--gamedir DIRNAME");
     printf("%-20s\tOverrides the default save/config path ('!' expands to executable path).\n", "--savepath SAVEPATH");
@@ -57,6 +58,9 @@ void parse_cli_opts(int argc, char* argv[]) {
 
         else if (strcmp(argv[i], "--cheats") == 0) // Enable cheats menu
             Cheats.EnableCheats = true;
+
+        else if (strcmp(argv[i], "--fps-log") == 0) // Print frame rate every second
+            gCLIOpts.FpsLog = 1;
 
         else if (strcmp(argv[i], "--poolsize") == 0) // Main pool size
             arg_uint("--poolsize", argv[++i], &gCLIOpts.PoolSize);

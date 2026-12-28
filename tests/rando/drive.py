@@ -57,6 +57,11 @@ class Game:
         for n in names: self.key(n, False)
         time.sleep(after)
 
+    def shot_size(self):
+        r = W.RECT()
+        u32.GetClientRect(C.c_void_p(self.wnd), C.byref(r))
+        return r.right, r.bottom
+
     def shot(self, path):
         r = W.RECT()
         h = C.c_void_p(self.wnd)
