@@ -3,14 +3,22 @@
 Super Mario 64 Randomizer 1.1.2 as a Windows game: widescreen, 60 fps, progress that stays collected, and a launcher
 for the seed, options and save file. Built on the sm64ex PC port.
 
-This repository has only source code. It has no ROM, and none of the game's pictures, sounds or levels, so there is no
-finished game to download: you build it from your own Super Mario 64 (USA) ROM, see [Building](#building).
+You need your own Super Mario 64 ROM, the original USA version. This page and its downloads have no ROM, and no pictures,
+sounds or music from the game.
 
 ![The launcher, with the seed, presets and save files on the left and all options on the right](docs/launcher.png)
 
 ## Playing
 
-Open `SM64 Randomizer.exe`, pick a file, seed and options, and press Start. The game starts in that file.
+1. Download `SM64-Randomizer-PC.zip` from [Releases](https://github.com/Flippage/sm64ex-randomizer/releases) and unpack
+   it: right-click it and choose **Extract All**. It needs Windows 10 or 11, and nothing to install.
+2. Open `SM64 Randomizer.exe`. The first time, it asks for your ROM: a `.z64`, `.n64` or `.v64` file. It takes the levels,
+   pictures and sounds from it, which takes a few seconds. A ROM in the same folder is found by itself.
+3. Pick a file, seed and options, and press Start. The game starts in that file.
+
+Windows may warn about the launcher because it's a small program that isn't signed: **More info > Run anyway** opens it.
+The launcher remembers your ROM, and **Choose another** at the bottom left changes it. To update, unpack the new zip over
+the old folder.
 
 **Same seed as a friend:** send them the code under the seed (like `SMR2-12345-74606-3`). It holds the seed, the
 options and the extras. Colors, music and sky aren't in it, so each of you can choose your own.
@@ -68,17 +76,19 @@ Buttons can be changed in the game: pause, then R, then Controls. Saves are in `
 
 ## Building
 
-The game contains parts of Super Mario 64, so **don't share the built game, or a copy of this folder**: building puts
-pictures, sounds and levels from the ROM in between the source files. Share the address of this repository instead, or
-right-click `share.ps1` and choose **Run with PowerShell** for a zip with only the source. Everyone builds it from their
-own original USA ROM, on Windows 10 or 11:
+Only needed to change the game. On Windows 10 or 11:
 
 1. Get the source: **Code > Download ZIP** on GitHub, unpacked somewhere without spaces in its path, such as
    `C:\sm64-rando-pc`. Or with git:
    `git clone -c core.autocrlf=false -c core.eol=lf https://github.com/Flippage/sm64ex-randomizer C:\sm64-rando-pc`
-2. Right-click `build-from-rom.ps1` and choose **Run with PowerShell**. It asks for the ROM, and before installing
-   anything.
-3. The finished game is in `dist\SM64 Randomizer`. That folder can be moved anywhere.
+2. Open PowerShell in that folder and run `powershell -ExecutionPolicy Bypass -File build-from-rom.ps1`. It asks for the
+   ROM, and before installing anything.
+3. The game is in `dist\SM64 Randomizer`, and `dist\SM64-Randomizer-PC.zip` is the release.
+
+**What may be shared:** the release zip. Its `game.dat` is the game with gaps where levels, models, animations, pictures,
+sounds, music and text go, and a list of where those are in the ROM. Don't share a folder you have played from
+(`SM64 Randomizer Game.exe` is the finished game) or built in: building puts pictures and sounds from the ROM in between
+the source files. `share.ps1` makes a zip of only the source.
 
 Tests are in `tests/rando`; each file says at the top how to run it.
 

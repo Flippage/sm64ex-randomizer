@@ -14,7 +14,10 @@ public sealed class SaveSlot {
     public int Stars;
 
     public static SaveSlot Read(string folder, int slot) {
-        var result = new SaveSlot { Stars = ReadStars(Path.Combine(folder, "sm64_save_file.bin"), slot) };
+        var result = new SaveSlot {
+            // The game goes on with the backup when the star file is gone or damaged, so what's in it isn't lost.
+            Stars = ReadStars(Path.Combine(folder, "sm64_save_file.bin"), slot) ?? ReadStars(Path.Combine(folder, "sm64_save_file.bak"), slot) ?? 0
+        };
         string run = Path.Combine(folder, "slot" + slot + ".run");
         if (!File.Exists(run)) {
             result.State = result.Stars > 0 ? SlotState.StarsOnly : SlotState.Empty;
@@ -41,23 +44,24 @@ public sealed class SaveSlot {
         return plan;
     }
 
-    static int ReadStars(string path, int slot) {
+    /* Null when the slot can't be read from this file. */
+    static int? ReadStars(string path, int slot) {
         byte[] data;
         try {
             data = File.ReadAllBytes(path);
         } catch (IOException) {
-            return 0;
+            return null;
         } catch (UnauthorizedAccessException) {
-            return 0;
+            return null;
         }
-        if (data.Length != SaveSize) return 0;
+        if (data.Length != SaveSize) return null;
         for (int copy = 0; copy < 2; copy++) { // the second is a backup
             byte[] file = data.Skip((slot - 1) * 2 * FileSize + copy * FileSize).Take(FileSize).ToArray();
             if ((file.Take(54).Sum(b => b) & 0xFFFF) != (file[54] << 8 | file[55]) || file[52] != 0x44 || file[53] != 0x41) continue;
             // the castle's stars, then one byte for each of 25 courses; the top bit means something else
             return Bits(file[8]) + file.Skip(12).Take(25).Sum(b => Bits(b));
         }
-        return 0;
+        return null;
     }
 
     static int Bits(byte b) { return Enumerable.Range(0, 7).Count(i => (b >> i & 1) != 0); }

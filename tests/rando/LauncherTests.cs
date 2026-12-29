@@ -174,6 +174,23 @@ static class LauncherTests {
             File.WriteAllBytes(saves, new byte[7]);
             Eq(SaveSlot.Read(folder, 2).Stars, 0, "a cut off star file");
 
+            // As in the game, the backup counts when the star file is gone or damaged.
+            string backup = Path.Combine(folder, "sm64_save_file.bak");
+            File.WriteAllBytes(backup, Saves(2, 0x03000001, 0xFF, 0x81));
+            Eq(SaveSlot.Read(folder, 2).Stars, 10, "stars from the backup of a cut off file");
+            File.Delete(saves);
+            Eq(SaveSlot.Read(folder, 2).Stars, 10, "stars from the backup of a missing file");
+            File.WriteAllBytes(saves, Saves(2, 0));
+            Eq(SaveSlot.Read(folder, 2).Stars, 0, "a whole star file counts, not its backup");
+            byte[] both = Saves(2, 1);
+            both[112 + 12] = both[112 + 56 + 12] = 77;
+            File.WriteAllBytes(saves, both);
+            Eq(SaveSlot.Read(folder, 2).Stars, 10, "stars from the backup of a damaged slot");
+            using (File.Open(saves, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                Eq(SaveSlot.Read(folder, 2).Stars, 10, "stars while another program keeps the file busy");
+            }
+            File.Delete(backup);
+
             File.WriteAllBytes(saves, Saves(3, 1, 1));
             Eq(SaveSlot.Read(folder, 3).State, SlotState.StarsOnly, "stars without a run");
             foreach (string bad in new[] { "", "layout=3\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n",
@@ -182,6 +199,96 @@ static class LauncherTests {
                 File.WriteAllText(run, bad);
                 Eq(SaveSlot.Read(folder, 2).State, SlotState.Unreadable, "damaged run");
             }
+        } finally {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    static string Refusal(Action action) {
+        try {
+            action();
+            return "";
+        } catch (RomException e) {
+            return e.Message;
+        }
+    }
+
+    static byte[] Reversed(byte[] data, int size) {
+        var r = new byte[data.Length];
+        for (int i = 0; i < r.Length; i++) r[i] = data[i ^ (size - 1)];
+        return r;
+    }
+
+    /* A player's ROM, and the game that is made with it. */
+    static void Roms(string real) {
+        string folder = Path.Combine(Path.GetTempPath(), "launcher r\u00f6m " + Guid.NewGuid()), chosen = Path.Combine(folder, "my \u30de\u30ea\u30aa.n64");
+        Directory.CreateDirectory(folder);
+        try {
+            byte[] data = File.ReadAllBytes(real);
+            var files = new GameFiles(folder);
+            Eq(files.IsRelease, false, "a folder without game.dat");
+            Eq(files.FindRom(null), null, "no ROM anywhere");
+            File.WriteAllBytes(chosen, Reversed(data, 4));
+            Eq(Rom.Read(chosen).Data.SequenceEqual(data), true, "an .n64 ROM");
+            string other = Path.Combine(folder, "other.v64");
+            File.WriteAllBytes(other, Reversed(data, 2));
+            Eq(Rom.Read(other).Data.SequenceEqual(data), true, "a .v64 ROM");
+            File.Delete(other);
+
+            byte[] changed = (byte[])data.Clone();
+            changed[0x700000] ^= 1;
+            string bad = Path.Combine(folder, "a changed.z64");
+            File.WriteAllBytes(bad, changed);
+            Eq(Refusal(() => Rom.Read(bad)).Contains("original USA version"), true, "a changed ROM");
+            string zip = Path.Combine(folder, "rom.zip");
+            File.WriteAllBytes(zip, new byte[] { (byte)'P', (byte)'K', 3, 4 });
+            Eq(Refusal(() => Rom.Read(zip)).Contains("Unpack"), true, "a zip");
+            File.WriteAllBytes(zip, new byte[0]);
+            Eq(Refusal(() => Rom.Read(zip)).Contains("original USA version"), true, "an empty file");
+            Eq(Refusal(() => Rom.Read(Path.Combine(folder, "none.z64"))) != "", true, "a missing file");
+            using (File.Open(chosen, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                Eq(Refusal(() => Rom.Read(chosen)).Contains("can't be read"), true, "a busy file");
+            }
+
+            // A small game with something of the ROM in every form
+            Rom rom = Rom.Read(real);
+            byte[] game = Enumerable.Range(0, 5000).Select(i => (byte)(i * 7)).ToArray();
+            var pieces = new System.Collections.Generic.List<Piece>();
+            for (int i = 0; i < (int)Form.Count; i++) {
+                var piece = new Piece { To = 100 + i * 300, Part = i * 5, Form = (Form)i, From = 48 * i, Length = 200 + i };
+                Buffer.BlockCopy(rom.Get(piece.Part, piece.Form), piece.From, game, piece.To, piece.Length);
+                pieces.Add(piece);
+            }
+            GameData.Write(files.DataPath, game, pieces);
+            Eq(files.IsRelease, true, "a folder with game.dat");
+            Eq(files.IsReady, false, "no game yet");
+            Eq(files.FindRom(null), chosen, "a ROM beside the launcher is found, and the wrong one isn't");
+            Eq(files.FindRom(real), real, "the ROM from last time comes first");
+            Eq(files.FindRom(bad), chosen, "unless it's no longer right");
+            Eq(Refusal(() => files.Make(bad)) != "", true, "no game from a wrong ROM");
+            Eq(File.Exists(files.GamePath), false, "which leaves nothing behind");
+            Eq(Refusal(() => files.Make(chosen)), "", "the game is made");
+            Eq(File.ReadAllBytes(files.GamePath).SequenceEqual(game), true, "exactly as it was built");
+            Eq(files.IsReady, true, "and is ready");
+
+            byte[] old = (byte[])game.Clone();
+            old[0]++;
+            File.WriteAllBytes(files.GamePath, old);
+            Eq(files.IsReady, false, "the game of another version isn't ready");
+            using (File.Open(files.GamePath, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                Eq(Refusal(() => files.Make(chosen)).Contains("Close the game"), true, "a game that is running can't be replaced");
+            }
+            Eq(File.ReadAllBytes(files.GamePath).SequenceEqual(old), true, "and stays whole");
+            Eq(Refusal(() => files.Make(chosen)), "", "then it is replaced");
+            Eq(files.IsReady, true, "by the right one");
+
+            byte[] cut = File.ReadAllBytes(files.DataPath);
+            foreach (int length in new[] { 0, 3, 30, 200, cut.Length - 20 }) {
+                File.WriteAllBytes(files.DataPath, cut.Take(length).ToArray());
+                Eq(files.IsReady && length < 39, false, "game.dat cut off at " + length);
+                Eq(Refusal(() => files.Make(chosen)).Contains("game.dat is damaged"), true, "says so at " + length);
+            }
+            Eq(Directory.GetFiles(folder, "*.tmp").Length, 0, "nothing is left lying around");
         } finally {
             Directory.Delete(folder, true);
         }
@@ -198,6 +305,8 @@ static class LauncherTests {
         Codes();
         CastleHelp();
         PresetsMatchTheGame(File.ReadAllText(args[0]));
+        if (File.Exists(args[1])) Roms(args[1]);
+        else Console.WriteLine("SKIP the ROM's checks: there is no " + args[1]);
         PresetAndCustom();
         ExitsNeedShuffledLevels();
         RandomOptions();

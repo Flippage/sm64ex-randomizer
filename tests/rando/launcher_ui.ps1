@@ -1,6 +1,7 @@
-# Works the real launcher, and starts the real game from it. Saves only in its own folder.
+# Works the real launcher from the release's zip, and starts the real game from it. Saves only in its own folder.
+# Run tools/package.sh first. Needs baserom.us.z64 in the source folder.
 # Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves>
-param([Parameter(Mandatory)][string]$Out)
+param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'options', 'all')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase @'
@@ -12,6 +13,20 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  static string Class(IntPtr h) { var s = new System.Text.StringBuilder(99); GetClassName(h, s, 99); return s.ToString(); }
+  public static IntPtr FileWindow(int process) { IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => { int p; GetWindowThreadProcessId(h, out p); if (p == process && IsWindowVisible(h) && Class(h) == "#32770" && NameBox(h) != IntPtr.Zero) found = h; return found == IntPtr.Zero; }, IntPtr.Zero); return found; }
+  static IntPtr NameBox(IntPtr box) { IntPtr found = IntPtr.Zero;
+    EnumChildWindows(box, (h, l) => { if (GetDlgCtrlID(h) == 1148 && Class(h) == "Edit") found = h; return found == IntPtr.Zero; }, IntPtr.Zero); return found; }
+  public static void OpenFile(IntPtr box, string path) { SendMessage(NameBox(box), 0xC, IntPtr.Zero, path); PostMessage(box, 0x111, (IntPtr)1, IntPtr.Zero); }
 }
 public static class Spoken { // what a screen reader is told without asking
   public static string All = "";
@@ -23,9 +38,10 @@ public static class Spoken { // what a screen reader is told without asking
 '@
 [void][Win]::SetProcessDPIAware()
 $A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
-$root = Split-Path (Split-Path $PSScriptRoot); $exe = Join-Path $root 'build\us_pc\SM64 Randomizer.exe'
+$root = Split-Path (Split-Path $PSScriptRoot); $app = Join-Path $Out "launcher $Part"; $exe = Join-Path $app 'SM64 Randomizer.exe'; $game = Join-Path $app 'SM64 Randomizer Game.exe'
 $save = Join-Path $Out "launcher s$([char]0xE4)ves"
-if (Test-Path $save) { Remove-Item $save -Recurse -Force }
+foreach ($old in $save, $app) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+Expand-Archive (Join-Path $root 'dist\SM64-Randomizer-PC.zip') $app
 New-Item -ItemType Directory -Force $save | Out-Null
 $script:bad = 0
 function Is($got, $want, $what) { if ("$got" -ceq "$want") { "ok   $what" } else { $script:bad++; "FAIL $what`: got <$got>, not <$want>" } }
@@ -46,7 +62,7 @@ function State($name) { (Get-Item2 $name CheckBox).GetCurrentPattern([System.Win
 function Pick-File($n) { $all = $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))
   $all[$n - 1].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 250 }
 function File-Name($n) { $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))[$n - 1].Current.Name }
-function Get-Text($id) { $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id)))
+function Get-Text($id) { $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))); if (-not $e) { return '' }
   if ($id -eq 'Seed') { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $e.Current.Name } }
 function Set-Seed($v) { (Get-Item2 'Seed' Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($v); Start-Sleep -Milliseconds 250 }
 function List-Value($name) { (Get-Item2 $name ComboBox).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name }
@@ -59,21 +75,81 @@ function Corner { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).pn
 # How bright the brightest dot of File 1's title is, in tenths
 function Title-Light { $b = New-Object Drawing.Bitmap (Join-Path $Out "$($args[0]).png"); $most = 0
   foreach ($x in 48..84) { foreach ($y in 62..76) { $most = [Math]::Max($most, $b.GetPixel($x, $y).GetBrightness()) } }; $b.Dispose(); [int][Math]::Floor($most * 10) }
-function Wait-Game($running) { for ($i = 0; $i -lt 150; $i++) { $g = Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue; if ([bool]$g -eq $running) { return $g }; Start-Sleep -Milliseconds 100 } throw "game running is not $running" }
+function Wait-Game($running) { for ($i = 0; $i -lt 150; $i++) { $g = Get-Process 'SM64 Randomizer Game' -ErrorAction SilentlyContinue; if ([bool]$g -eq $running) { return $g }; Start-Sleep -Milliseconds 100 } throw "game running is not $running" }
 # The red button is the one that Enter presses
 function Red($name) { Shot 'red'; $b = New-Object Drawing.Bitmap (Join-Path $Out 'red.png'); $r = New-Object Win+R; [void][Win]::GetWindowRect($h, [ref]$r)
   $at = (Get-Item2 $name Button).Current.BoundingRectangle; $c = $b.GetPixel([int]($at.Left + 24 - $r.L), [int]($at.Top + $at.Height / 2 - $r.T)); $b.Dispose()
   $c.R -gt 150 -and $c.G -lt 90 }
 function Press($key) { [void][Win]::PostMessage($h, 0x100, [IntPtr]$key, [IntPtr]::Zero); Start-Sleep -Milliseconds 500 }
-function Game-Line { (Get-CimInstance Win32_Process -Filter "Name='sm64.us.f3dex2e.exe'").CommandLine }
+function Game-Line { (Get-CimInstance Win32_Process -Filter "Name='SM64 Randomizer Game.exe'").CommandLine }
 function Read-Run($n) { (Get-Content (Join-Path $save "slot$n.run")) -join ';' }
 
-if (Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
+if (Get-Process 'SM64 Randomizer Game' -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
 [IO.File]::WriteAllText((Join-Path $save 'slot2.run'), "layout=1`nseed=40277`nsettings=78758`nextras=127`nlooks=1,0,1,0,1`nvisits=`n")
 [IO.File]::WriteAllText((Join-Path $save 'slot4.run'), "nonsense")
+function Wait-For($what, [scriptblock]$ready) { for ($i = 0; $i -lt 150; $i++) { if (& $ready) { return }; Start-Sleep -Milliseconds 100 }; throw "$what never came" }
+function Close-Launcher { [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000) }
+# Presses a button that opens Windows' own file window, and gives it a path
+function Choose-Rom($path, $right) {
+  Push-Button 'Choose ROM'
+  Wait-For 'the file window' { [Win]::FileWindow($p.Id) -ne [IntPtr]::Zero }
+  Start-Sleep -Milliseconds 500; [Win]::OpenFile([Win]::FileWindow($p.Id), $path)
+  Wait-For 'the end of the file window' { [Win]::FileWindow($p.Id) -eq [IntPtr]::Zero }
+  if ($right) { Wait-For 'the game' { (Get-Item2 'Start new run' Button).Current.IsEnabled } }
+  else { Wait-For 'the reason' { (Asking) -and (Get-Text 'RomProblem') } } }
+function Asking { [bool](Get-Item2 'Choose ROM' Button) }
+function Test-Rom {
+  $rom = Join-Path $root 'baserom.us.z64'; $bytes = [IO.File]::ReadAllBytes($rom)
+  $wrong = Join-Path $save 'wrong.z64'; $turned = Join-Path $save 'turned.n64'
+  $bytes[7000000] = $bytes[7000000] -bxor 1; [IO.File]::WriteAllBytes($wrong, $bytes); $bytes[7000000] = $bytes[7000000] -bxor 1
+  for ($i = 0; $i -lt $bytes.Length; $i += 4) { [Array]::Reverse($bytes, $i, 4) }; [IO.File]::WriteAllBytes($turned, $bytes)
+  Open-Launcher; Wait-For 'the question' { Asking }
+  Is (Get-Text 'RomTitle') 'Choose your Super Mario 64 ROM' 'the first time it asks for a ROM'
+  Is "$([bool](Get-Item2 'Cancel' Button)) $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'False False' 'and nothing else works before that'
+  Is $A::FocusedElement.Current.Name 'Choose ROM' 'with its button chosen'
+  Is "$(Get-Text 'RomName') <$(Get-Text 'Note')>" 'None yet <>' 'and nothing about a missing game'
+  Shot 'rom-1-first'
+  Choose-Rom $wrong $false
+  Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'a wrong ROM is refused, with the reason'
+  Is (Test-Path $game) 'False' 'and makes no game'
+  Shot 'rom-2-wrong'
+  Choose-Rom $rom $true
+  Is "$(Asking) $(Test-Path $game)" 'False True' 'the right one makes the game'
+  Is "$(Get-Text 'RomName') $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'baserom.us.z64 True' 'and the launcher shows which ROM it is'
+  Shot 'rom-3-ready'
+  $made = (Get-Item $game).LastWriteTime
+  Close-Launcher; Open-Launcher; Start-Sleep 1
+  Is "$(Asking) $(Get-Text 'RomName') $((Get-Item $game).LastWriteTime -eq $made)" 'False baserom.us.z64 True' 'the next time it goes on without asking'
+  Push-Button 'Choose another'
+  Is "$(Asking) $([bool](Get-Item2 'Cancel' Button))" 'True True' 'another ROM can be chosen, or not'
+  Shot 'rom-4-another'
+  Choose-Rom $wrong $false
+  Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'a wrong one is refused there too'
+  Push-Button 'Cancel'
+  Is "$(Asking) $(Get-Text 'RomName') $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'False baserom.us.z64 True' 'and the one from before still works'
+  Push-Button 'Choose another'; Choose-Rom $turned $true
+  Is "$(Asking) $(Get-Text 'RomName')" 'False turned.n64' 'an .n64 file works as well'
+  Close-Launcher; Remove-Item $game; Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
+  Is (Get-Text 'RomName') 'turned.n64' 'a missing game is made again with that ROM, without asking'
+  Close-Launcher; [IO.File]::WriteAllText($game, 'an older version'); Open-Launcher; Start-Sleep 3
+  Is "$(Asking) $((Get-Item $game).Length -gt 1mb)" 'False True' 'and so is the game after an update'
+  Close-Launcher; Remove-Item $game, $turned; Open-Launcher; Wait-For 'the question' { Asking }
+  Is (Get-Text 'RomTitle') 'Choose your Super Mario 64 ROM' 'when that ROM is gone too, it asks again'
+  Choose-Rom $rom $true
+  Push-Button 'Start new run'; $g = Wait-Game $true; Start-Sleep 5; $g.Refresh()
+  Is ([bool]$g.MainWindowHandle) 'True' 'the game that was made runs'
+  Is ((Get-Item2 'Choose another' Button).Current.IsEnabled -eq $true) 'False' 'and its ROM stays while it does'
+  $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
+  Close-Launcher; Remove-Item $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
+}
 $clip = [Windows.Forms.Clipboard]::GetDataObject(); $keep = if ([Windows.Forms.Clipboard]::ContainsText()) { [Windows.Forms.Clipboard]::GetText() }
 try {
-  Open-Launcher
+  if ($Part -ne 'options') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Rom; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
+  if ($Part -ne 'rom') {
+  Remove-Item $game -ErrorAction SilentlyContinue
+  New-Item -ItemType HardLink (Join-Path $app 'any name.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null
+  Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
+  Is (Get-Text 'RomName') 'any name.z64' 'a ROM beside the launcher is used without asking'
   Is (Chosen) 'Default' 'starts on Default'
   [Spoken]::Listen($w)
   Shot '1-start'
@@ -137,7 +213,7 @@ try {
   Shot '3-changed'
   Is "$(Red 'New run') $(Red 'Continue')" 'True False' 'so New run is the red button'
   (Get-Item2 'Seed' Edit).SetFocus(); Press 0x0D
-  Is "$([bool](Get-Item2 'Erase and start' Button)) $([bool](Get-Process 'sm64.us.f3dex2e' -ErrorAction SilentlyContinue))" 'True False' 'and Enter asks before it erases, instead of playing the old run'
+  Is "$([bool](Get-Item2 'Erase and start' Button)) $([bool](Get-Process 'SM64 Randomizer Game' -ErrorAction SilentlyContinue))" 'True False' 'and Enter asks before it erases, instead of playing the old run'
   if (Get-Item2 'Cancel' Button) { Push-Button 'Cancel' }
   Flip 'Unlimited draw distance'; Flip 'Texture fixes'
   Push-Button 'Continue'
@@ -187,6 +263,7 @@ try {
     $edge = (Get-Item2 'Extended Moveset' CheckBox).Current.BoundingRectangle.Left - 200
     foreach ($n in 1..4) { $one = $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))[$n - 1].Current
       $text = $one.BoundingRectangle; Is "$($one.IsOffscreen) $($text.Width -gt 60 -and $text.Right -lt $edge)" 'False True' "File $n is in view at width $size" } }
+  }
 } finally {
   if ($keep) { [Windows.Forms.Clipboard]::SetText($keep) }
   if ($p -and -not $p.HasExited) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(3000)) { $p.Kill() } }

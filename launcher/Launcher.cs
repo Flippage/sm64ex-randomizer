@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -17,16 +18,15 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("SM64 Randomizer PC")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")] // sharp text on every monitor
 
 sealed class Launcher {
-    const string GameFile = "sm64.us.f3dex2e.exe";
-
     readonly Window window;
     readonly string saveFolder, saveArgument = "";
-    readonly string gamePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, GameFile);
+    readonly GameFiles game = new GameFiles(AppDomain.CurrentDomain.BaseDirectory);
     readonly Random random = new Random();
     readonly SaveSlot[] slots = new SaveSlot[4];
     readonly RadioButton[] files = new RadioButton[4];
@@ -44,7 +44,8 @@ sealed class Launcher {
     int slot;                      // 0 to 3
     string problem;                // shown until the next change
     string askedArguments;         // what the erase question would start, or null
-    bool filling, gameRunning;
+    string romPath;                // the ROM the game was made with
+    bool filling, gameRunning, making;
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
     Style StyleOf(string name) { return (Style)window.FindResource(name); }
@@ -132,14 +133,23 @@ sealed class Launcher {
             CloseAsk();
             if (arguments != null) Start(arguments);
         };
-        window.Closing += (s, e) => Remember();
-        window.Activated += (s, e) => { if (!gameRunning) ReadFiles(); };
+        Find<Button>("ChangeRom").Click += (s, e) => AskRom("Choose another ROM",
+            "The game works with the original USA version of Super Mario 64, as a .z64, .n64 or .v64 file. Your saves stay as they are.", null, true);
+        Find<Button>("RomPick").Click += (s, e) => PickRom();
+        Find<Button>("RomCancel").Click += (s, e) => CloseRom();
+        window.Closing += (s, e) => { if (making) e.Cancel = true; else Remember(); };
+        window.Activated += (s, e) => {
+            if (gameRunning || making) return;
+            ReadFiles();
+            if (game.IsRelease && !File.Exists(game.GamePath)) PrepareGame(); // something removed it
+        };
 
         draft.Seed = random.Next(RunPlan.SeedMax + 1);
         Recall();
         gameRunning = IsGameRunning();
         ReadFiles();
         ShowFile(slot);
+        window.Loaded += (s, e) => PrepareGame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (s, e) => WatchGame();
         timer.Start();
@@ -331,9 +341,10 @@ sealed class Launcher {
         code.Text = plan.Code;
 
         SaveSlot file = slots[slot];
-        bool used = file.State != SlotState.Empty, hasRun = file.State == SlotState.Run, hasGame = File.Exists(gamePath);
+        bool used = file.State != SlotState.Empty, hasRun = file.State == SlotState.Run, hasGame = File.Exists(game.GamePath);
         newRun.Content = used ? "New run" : "Start new run";
         newRun.IsEnabled = continueRun.IsEnabled = hasGame && !gameRunning;
+        Find<Button>("ChangeRom").IsEnabled = !gameRunning; // it can't be replaced while it runs
         continueRun.Visibility = hasRun ? Visibility.Visible : Visibility.Collapsed;
         bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
         Button main = hasRun && !changed ? continueRun : newRun; // red, and what Enter presses
@@ -342,7 +353,8 @@ sealed class Launcher {
             b.Tag = b == main ? "main" : null;
         }
         string before = note.Text;
-        note.Text = !hasGame ? "The game is missing. Keep " + GameFile + " in the same folder as this launcher."
+        note.Text = !hasGame && game.IsRelease ? "" // it asks for the ROM
+            : !hasGame ? "The game's files are missing. If you opened this inside a zip file, unpack the whole zip first."
             : gameRunning ? "The game is running."
             : problem ?? (changed ? "Your changes are for a new run. Continue plays seed " + file.Plan.Seed + " as it was."
             : file.State == SlotState.Unreadable ? "This file's run is damaged, or from a newer version of the game."
@@ -434,6 +446,80 @@ sealed class Launcher {
         newRun.Focus();
     }
 
+    /* A release makes its game from the player's ROM: the first time, and again after an update. */
+    void PrepareGame() {
+        ShowRom();
+        // Windows can say that the window is loaded and activated at the same time: only one makes the game.
+        if (making || !game.IsRelease || gameRunning || game.IsReady) return;
+        string last = romPath;
+        MakeGame(() => {
+            string found = game.FindRom(last);
+            if (found != null) game.Make(found);
+            return found;
+        }, false);
+    }
+
+    const string FirstRomTitle = "Choose your Super Mario 64 ROM";
+    const string FirstRomText = "The game takes its levels, pictures and sounds from your own ROM. It has to be the original USA version, "
+                              + "as a .z64, .n64 or .v64 file. You only choose it once, and the file isn't changed.";
+
+    void PickRom() {
+        var dialog = new OpenFileDialog { Title = FirstRomTitle, Filter = "N64 ROMs|*.z64;*.n64;*.v64|All files|*.*" };
+        if (dialog.ShowDialog(window) != true) return;
+        string chosen = dialog.FileName;
+        MakeGame(() => { game.Make(chosen); return chosen; }, Find<UIElement>("RomCancel").Visibility == Visibility.Visible);
+    }
+
+    /* The work returns the ROM it used, or null when there was none. The window stays alive meanwhile. */
+    void MakeGame(Func<string> work, bool canCancel) {
+        making = true;
+        AskRom("Getting the game ready", "This takes a few seconds.", null, false);
+        Find<UIElement>("RomButtons").Visibility = Visibility.Collapsed;
+        Task.Factory.StartNew(work).ContinueWith(done => {
+            making = false;
+            Exception e = done.Exception == null ? null : done.Exception.GetBaseException();
+            if (e == null && done.Result != null) {
+                romPath = done.Result;
+                Remember();
+                CloseRom();
+                ShowRom();
+                return;
+            }
+            string wrong = e == null ? null : e is RomException ? e.Message : "Something went wrong: " + e.Message;
+            AskRom(FirstRomTitle, FirstRomText, wrong, canCancel);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    void AskRom(string title, string text, string wrong, bool canCancel) {
+        Find<TextBlock>("RomTitle").Text = title;
+        Find<TextBlock>("RomText").Text = text;
+        var problemText = Find<TextBlock>("RomProblem");
+        problemText.Text = wrong ?? "";
+        problemText.Visibility = wrong == null ? Visibility.Collapsed : Visibility.Visible;
+        Find<UIElement>("RomButtons").Visibility = Visibility.Visible;
+        Find<UIElement>("RomCancel").Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
+        Find<UIElement>("Main").IsEnabled = false;
+        Find<UIElement>("RomAsk").Visibility = Visibility.Visible;
+        window.UpdateLayout();
+        Say(wrong == null ? Find<TextBlock>("RomTitle") : problemText);
+        AutomationProperties.SetHelpText(Find<Button>("RomPick"), title + ". " + (wrong ?? text)); // read along with the button
+        Find<Button>("RomPick").Focus();
+    }
+
+    void CloseRom() {
+        Find<UIElement>("RomAsk").Visibility = Visibility.Collapsed;
+        Find<UIElement>("Main").IsEnabled = true;
+        Refresh();
+        (continueRun.IsDefault ? continueRun : newRun).Focus();
+    }
+
+    void ShowRom() {
+        Find<UIElement>("RomRow").Visibility = game.IsRelease ? Visibility.Visible : Visibility.Collapsed;
+        var name = Find<TextBlock>("RomName");
+        name.Text = string.IsNullOrEmpty(romPath) ? "None yet" : Path.GetFileName(romPath);
+        name.ToolTip = string.IsNullOrEmpty(romPath) ? null : romPath;
+    }
+
     void Start(string arguments) {
         if (IsGameRunning()) {
             WatchGame();
@@ -441,9 +527,9 @@ sealed class Launcher {
         }
         Remember();
         try {
-            using (Process.Start(new ProcessStartInfo(gamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
+            using (Process.Start(new ProcessStartInfo(game.GamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
                 + (IsOn(drawFar) ? " --draw-far" : "") + (IsOn(textureFix) ? " --texture-fix" : "") + saveArgument) {
-                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(gamePath)
+                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(game.GamePath)
             })) { }
         } catch (Win32Exception e) {
             ShowProblem("The game couldn't be started. " + e.Message);
@@ -455,7 +541,7 @@ sealed class Launcher {
     }
 
     static bool IsGameRunning() {
-        Process[] games = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameFile));
+        Process[] games = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameFiles.GameFile));
         foreach (Process p in games) p.Dispose();
         return games.Length > 0;
     }
@@ -479,11 +565,13 @@ sealed class Launcher {
         try {
             Directory.CreateDirectory(saveFolder);
             File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks, IsOn(dark) ? "dark" : "light",
-                IsOn(drawFar) ? "draw far" : "draw near", IsOn(textureFix) ? "fixed textures" : "original textures" });
+                IsOn(drawFar) ? "draw far" : "draw near", IsOn(textureFix) ? "fixed textures" : "original textures", RomLine + romPath });
         } catch (IOException) { // only the last choices are lost
         } catch (UnauthorizedAccessException) {
         }
     }
+
+    const string RomLine = "rom ";
 
     void Recall() {
         drawFar.IsChecked = textureFix.IsChecked = true; // until you turn them off
@@ -493,6 +581,7 @@ sealed class Launcher {
             dark.IsChecked = lines.Contains("dark");
             drawFar.IsChecked = !lines.Contains("draw near");
             textureFix.IsChecked = !lines.Contains("original textures");
+            romPath = lines.Where(l => l.StartsWith(RomLine, StringComparison.Ordinal)).Select(l => l.Substring(RomLine.Length)).FirstOrDefault(l => l != "");
             if (lines.Length < 3) return;
             if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
             if (draft.TryPaste(lines[1].Replace("SMR1-", "SMR2-")) == CodeResult.Ok) draft.TrySetLooks(lines[2]);

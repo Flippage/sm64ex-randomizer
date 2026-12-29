@@ -1,5 +1,5 @@
-# Makes a zip of the source to share with friends, who build the game from their own ROM. Nothing from your ROM is in it.
-# Right-click it and choose Run with PowerShell. Changes that aren't committed are left out.
+# Makes a zip of the source to share with friends, who build the game from their own ROM. It has no ROM, and no pictures or sounds from it.
+# Run it with: powershell -ExecutionPolicy Bypass -File share.ps1. Changes that aren't committed are left out.
 param([string]$Out)
 $ErrorActionPreference = 'Stop'
 $ask = -not $Out

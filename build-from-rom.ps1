@@ -1,4 +1,4 @@
-# Builds the game from your own Super Mario 64 (USA) ROM. Right-click it and choose Run with PowerShell.
+# Builds the game from your own Super Mario 64 (USA) ROM. Run it with: powershell -ExecutionPolicy Bypass -File build-from-rom.ps1
 # Everything stays in this folder, except the free build tools (MSYS2), which it asks about first.
 param([string]$Rom, [string]$Msys = 'C:\msys64')
 $ErrorActionPreference = 'Stop'

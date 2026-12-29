@@ -176,7 +176,12 @@
         </StackPanel>
       </Grid>
     </ScrollViewer>
-        <DockPanel Grid.Row="1" Margin="40,14,28,34">
+        <DockPanel Grid.Row="1" Margin="40,14,28,24">
+          <DockPanel x:Name="RomRow" DockPanel.Dock="Bottom" Margin="0,14,0,0" MinHeight="28" LastChildFill="False">
+            <TextBlock Text="ROM" Foreground="{DynamicResource Soft}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock x:Name="RomName" MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <Button x:Name="ChangeRom" Style="{StaticResource Link}" Content="Choose another"/>
+          </DockPanel>
           <CheckBox x:Name="Dark" DockPanel.Dock="Right" Style="{StaticResource SunMoon}" ToolTip="Light or dark" AutomationProperties.Name="Dark mode"/>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="NewRun" Style="{StaticResource Go}"/>
@@ -203,6 +208,20 @@
           <StackPanel Orientation="Horizontal">
             <Button x:Name="AskNo" Style="{StaticResource Go}" Content="Cancel" IsDefault="True" IsCancel="True"/>
             <Button x:Name="AskYes" Style="{StaticResource Go}" Content="Erase and start" Tag="main" Margin="0"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <Grid x:Name="RomAsk" Visibility="Collapsed" Background="#A0000000" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
+      <Border Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="36,30,36,32"
+              Width="560" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel>
+          <TextBlock x:Name="RomTitle" FontSize="26" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+          <TextBlock x:Name="RomText" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Soft}" Margin="0,12,0,0"/>
+          <TextBlock x:Name="RomProblem" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Warn}" Margin="0,16,0,0" AutomationProperties.LiveSetting="Assertive"/>
+          <StackPanel x:Name="RomButtons" Orientation="Horizontal" Margin="0,28,0,0">
+            <Button x:Name="RomPick" Style="{StaticResource Go}" Content="Choose ROM" Tag="main" IsDefault="True"/>
+            <Button x:Name="RomCancel" Style="{StaticResource Go}" Content="Cancel" IsCancel="True" Margin="0"/>
           </StackPanel>
         </StackPanel>
       </Border>

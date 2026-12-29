@@ -88,7 +88,9 @@ the N64's memory addresses and collision results are reproduced, and
 `tests/rando/check_original.py` compares them with places read from the ROM.
 
 **Sharing the game:** the finished program contains Nintendo's game data, so don't
-send it to anyone. Your friend builds it from their own ROM with one script.
+send it to anyone. Share the release zip: its `game.dat` is the program with that
+data taken out, and the launcher puts it back from the player's own ROM. It asks for
+the ROM the first time, remembers it, and has a button to choose another.
 
 ## Keep progress
 
