@@ -19,4 +19,4 @@ if [ "$actual" != "$expected" ]; then
     exit 1
 fi
 
-exec make -j$(( ($(nproc) + 1) / 2 )) VERSION=us WINDOWS_BUILD=1 TARGET_BITS=64 BETTERCAMERA=1 "$@"
+exec make -j$(( ($(nproc) + 1) / 2 )) "$@"

@@ -13,9 +13,7 @@
 
 static struct ControllerAPI *controller_implementations[] = {
     &controller_recorded_tas,
-    #if defined(CAPI_SDL2) || defined(CAPI_SDL1)
     &controller_sdl,
-    #endif
     &controller_keyboard,
 };
 

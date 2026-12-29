@@ -1,10 +1,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-#ifdef TARGET_WEB
-#include <emscripten.h>
-#include <emscripten/html5.h>
-#endif
 
 #include "sm64.h"
 
@@ -14,10 +10,7 @@
 #include "gfx/gfx_pc.h"
 
 #include "gfx/gfx_opengl.h"
-#include "gfx/gfx_direct3d11.h"
-#include "gfx/gfx_direct3d12.h"
 
-#include "gfx/gfx_dxgi.h"
 #include "gfx/gfx_sdl.h"
 
 #include "audio/audio_api.h"
@@ -41,9 +34,6 @@
 #include "game/main.h"
 #include "game/thread6.h"
 
-#ifdef DISCORDRPC
-#include "pc/discord/discordrpc.h"
-#endif
 
 OSMesg D_80339BEC;
 OSMesgQueue gSIEventMesgQueue;
@@ -155,9 +145,6 @@ void audio_shutdown(void) {
 
 void game_deinit(void) {
     rando_save_before_closing();
-#ifdef DISCORDRPC
-    discord_shutdown();
-#endif
     configfile_save(configfile_name());
     controller_shutdown();
     audio_shutdown();
@@ -167,44 +154,9 @@ void game_deinit(void) {
 
 void game_exit(void) {
     game_deinit();
-#ifndef TARGET_WEB
     exit(0);
-#endif
 }
 
-#ifdef TARGET_WEB
-static void em_main_loop(void) {
-}
-
-static void request_anim_frame(void (*func)(double time)) {
-    EM_ASM(requestAnimationFrame(function(time) {
-        dynCall("vd", $0, [time]);
-    }), func);
-}
-
-static void on_anim_frame(double time) {
-    static double target_time;
-
-    time *= 0.03; // milliseconds to frame count (33.333 ms -> 1)
-
-    if (time >= target_time + 10.0) {
-        // We are lagging 10 frames behind, probably due to coming back after inactivity,
-        // so reset, with a small margin to avoid potential jitter later.
-        target_time = time - 0.010;
-    }
-
-    for (int i = 0; i < 2; i++) {
-        // If refresh rate is 15 Hz or something we might need to generate two frames
-        if (time >= target_time) {
-            produce_one_frame();
-            target_time = target_time + 1.0;
-        }
-    }
-
-    if (inited) // only continue if the init flag is still set
-        request_anim_frame(on_anim_frame);
-}
-#endif
 
 void main_func(void) {
     const char *gamedir = gCLIOpts.GameDir[0] ? gCLIOpts.GameDir : FS_BASEDIR;
@@ -238,45 +190,17 @@ void main_func(void) {
         rando_dump_run();
     }
 
-    #if defined(WAPI_SDL1) || defined(WAPI_SDL2)
     wm_api = &gfx_sdl;
-    #elif defined(WAPI_DXGI)
-    wm_api = &gfx_dxgi;
-    #else
-    #error No window API!
-    #endif
 
-    #if defined(RAPI_D3D11)
-    rendering_api = &gfx_direct3d11_api;
-    # define RAPI_NAME "DirectX 11"
-    #elif defined(RAPI_D3D12)
-    rendering_api = &gfx_direct3d12_api;
-    # define RAPI_NAME "DirectX 12"
-    #elif defined(RAPI_GL) || defined(RAPI_GL_LEGACY)
     rendering_api = &gfx_opengl_api;
-    # ifdef USE_GLES
-    #  define RAPI_NAME "OpenGL ES"
-    # else
-    #  define RAPI_NAME "OpenGL"
-    # endif
-    #else
-    #error No rendering API!
-    #endif
 
-    char window_title[96] =
-    "Super Mario 64 Randomizer"
-    #ifdef NIGHTLY
-    " nightly " GIT_HASH
-    #endif
-    ;
+    char window_title[96] = "Super Mario 64 Randomizer";
 
     gfx_init(wm_api, rendering_api, window_title);
     wm_api->set_keyboard_callbacks(keyboard_on_key_down, keyboard_on_key_up, keyboard_on_all_keys_up);
 
-    #if defined(AAPI_SDL1) || defined(AAPI_SDL2)
     if (audio_api == NULL && audio_sdl.init()) 
         audio_api = &audio_sdl;
-    #endif
 
     if (audio_api == NULL) {
         audio_api = &audio_null;
@@ -298,21 +222,10 @@ void main_func(void) {
     }
 #endif
 
-#ifdef DISCORDRPC
-    discord_init();
-#endif
 
-#ifdef TARGET_WEB
-    emscripten_set_main_loop(em_main_loop, 0, 0);
-    request_anim_frame(on_anim_frame);
-#else
     while (true) {
         wm_api->main_loop(produce_one_frame);
-#ifdef DISCORDRPC
-        discord_update_rich_presence();
-#endif
     }
-#endif
 }
 
 int main(int argc, char *argv[]) {

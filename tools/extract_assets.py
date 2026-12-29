@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
+"""Takes the pictures, sounds and demos out of baserom.us.z64. Run it from the main folder.
+
+Usage: python3 tools/extract_assets.py [--clean]
+"""
 import sys
 import os
 import json
 import platform
 
 def read_asset_map():
-    with open("assets.json") as f:
+    with open("tools/assets.json") as f:
         ret = json.load(f)
     return ret
 
@@ -64,17 +68,11 @@ def main():
         local_asset_file = None
         local_version = -1
 
-    langs = sys.argv[1:]
-    if langs == ["--clean"]:
+    if sys.argv[1:] == ["--clean"]:
         clean_assets(local_asset_file)
         sys.exit(0)
 
-    all_langs = ["jp", "us", "eu", "sh"]
-    if not langs or not all(a in all_langs for a in langs):
-        langs_str = " ".join("[" + lang + "]" for lang in all_langs)
-        print("Usage: " + sys.argv[0] + " " + langs_str)
-        print("For each version, baserom.<version>.z64 must exist")
-        sys.exit(1)
+    langs = ["us"]
 
     asset_map = read_asset_map()
     all_assets = []
@@ -135,8 +133,7 @@ def main():
             print("Failed to open " + fname + "! " + str(e))
             sys.exit(1)
         sha1 = hashlib.sha1(roms[lang]).hexdigest()
-        with open("sm64." + lang + ".sha1", "r") as f:
-            expected_sha1 = f.read().split()[0]
+        expected_sha1 = "9bef1128717f958171a4afac3ed78ee2bb4e86ce"
         if sha1 != expected_sha1:
             print(
                 fname

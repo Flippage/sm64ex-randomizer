@@ -49,11 +49,6 @@ s8 gLevelToCourseNumTable[] = {
 STATIC_ASSERT(ARRAY_COUNT(gLevelToCourseNumTable) == LEVEL_COUNT - 1,
               "change this array if you are adding levels");
 
-#ifdef TEXTSAVES
-
-#include "text_save.inc.h"
-
-#endif
 
 // This was probably used to set progress to 100% for debugging, but
 // it was removed from the release ROM.
@@ -334,14 +329,6 @@ static s32 is_demo(void) {
 
 static void write_save(s32 fileIndex) {
     if (gSaveFileModified)
-#ifdef TEXTSAVES
-    {
-        // Write to text file
-        write_text_save(fileIndex);
-        gSaveFileModified = FALSE;
-        gMainMenuDataModified = FALSE;
-    }
-#else 
     {
         // Compute checksum
         add_save_block_signature(&gSaveBuffer.files[fileIndex][0],
@@ -362,7 +349,6 @@ static void write_save(s32 fileIndex) {
         }
     }
     save_main_menu_data();
-#endif
 }
 
 void save_file_do_save(s32 fileIndex) {
@@ -410,7 +396,6 @@ BAD_RETURN(s32) save_file_copy(s32 srcFileIndex, s32 destFileIndex) {
     gSaveFileModified = TRUE;
     save_file_do_save(destFileIndex);
 }
-#ifndef TEXTSAVES
 /**
  * Takes one file's stars from the backup of the whole save. Returns whether it had them.
  */
@@ -434,7 +419,6 @@ static s32 restore_from_backup(s32 file) {
     }
     return FALSE;
 }
-#endif
 
 void save_file_load_all(void) {
     s32 file;
@@ -444,13 +428,6 @@ void save_file_load_all(void) {
 
     bzero(&gSaveBuffer, sizeof(gSaveBuffer));
 
-#ifdef TEXTSAVES
-    for (file = 0; file < NUM_SAVE_FILES; file++) {
-        read_text_save(file);
-    }
-    gSaveFileModified = TRUE;
-    gMainMenuDataModified = TRUE;
-#else
     s32 validSlots;
     enum RandoStarsFile found = rando_stars_load((u8 *) &gSaveBuffer);
     if (found == RANDO_STARS_UNREADABLE) {
@@ -499,7 +476,6 @@ void save_file_load_all(void) {
         }
     }
     rando_stars_are_good();
-#endif // TEXTSAVES
     stub_save_file_1();
 }
 
