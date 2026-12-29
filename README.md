@@ -23,6 +23,9 @@ enter it with shuffled entrances. The rest is in the same place for both of you.
 N64 emulator. `tests/rando/check_original.py` compares over 4,000 places read from the running original. Runs started
 with an older version keep the places they had, and codes that begin with `SMR1` are from that version: ask for a new one.
 
+Coins over a void hang there and can be taken, while the original removes them. With Keep progress, one you take on your
+way down stays yours.
+
 Lives are unlimited: dying never ends the game, so there is no counter for them.
 
 Extras are part of a run, and are chosen when you start it:

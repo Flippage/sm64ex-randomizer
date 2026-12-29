@@ -33,8 +33,7 @@ void bhv_yellow_coin_init(void) {
     if (500.0f < absf(o->oPosY - o->oFloorHeight))
         cur_obj_set_model(MODEL_YELLOW_COIN_NO_SHADOW);
     rando_coin_mark(o, 1);
-    if (o->oFloorHeight < -10000.0f)
-        obj_mark_for_deletion(o);
+    // Here the original removes coins over a void. They stay, as Mario keeps what he takes on his way down.
 }
 
 void bhv_yellow_coin_loop(void) {
@@ -111,10 +110,13 @@ void bhv_coin_formation_spawn_loop(void) {
         if (o->oCoinUnkF8) {
             o->oPosY += 300.0f;
             struct Surface *floor = cur_obj_update_floor_height_and_get_floor();
-            if (o->oPosY < o->oFloorHeight || o->oFloorHeight < -10000.0f
-                || (floor != NULL && floor->type == SURFACE_DEATH_PLANE))
+            if (o->oPosY < o->oFloorHeight) {
                 obj_mark_for_deletion(o);
-            else
+            } else if (o->oFloorHeight < -10000.0f || (floor != NULL && floor->type == SURFACE_DEATH_PLANE)) {
+                // Over a void they hang at the height of the row. The original removes them.
+                o->oPosY -= 300.0f;
+                cur_obj_set_model(MODEL_YELLOW_COIN_NO_SHADOW);
+            } else
                 o->oPosY = o->oFloorHeight;
         } else {
             cur_obj_update_floor_height();

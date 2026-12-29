@@ -35,7 +35,10 @@ def write_progress(save, records, seed=SEED, slot=1):
 def read_progress(save, slot=1):
     path = os.path.join(save, f'slot{slot}.progress')
     if not os.path.exists(path): return []
-    data = open(path, 'rb').read()
+    for _ in range(20):
+        try: data = open(path, 'rb').read(); break
+        except PermissionError: time.sleep(0.02)  # the game is just replacing it
+    else: raise RuntimeError('the progress file stays locked')
     P.expect(zlib.crc32(data[:-4]) == struct.unpack('<I', data[-4:])[0], 'the progress file is damaged')
     return [struct.unpack_from('<Q4B', data, 16 + 12 * i) for i in range(struct.unpack_from('<I', data, 12)[0])]
 
@@ -55,7 +58,11 @@ def settle(g):
 
 def grab(g, at, counts=True, untouchable=()):
     """Puts Mario on a coin and waits until it's gone. He may touch the next one in the row too, unless it's untouchable."""
-    before, source, saved = count(g), g.obj(at, 'coinSource', 'Q'), read_progress(g.save)
+    source = g.obj(at, 'coinSource', 'Q')
+    for _ in range(20):  # he may just be touching another one
+        before, saved = count(g), read_progress(g.save)
+        time.sleep(0.1)
+        if count(g) == before and len(read_progress(g.save)) == len(saved): break
     for _ in range(30):
         if not (g.obj(at, 'activeFlags', 'h') & 1) or g.obj(at, 'coinSource', 'Q') != source: break
         for other in untouchable: g.set_obj(other, 'oIntangibleTimer', 'i', -1)

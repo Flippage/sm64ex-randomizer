@@ -107,6 +107,8 @@ send it to anyone. Your friend builds it from their own ROM with one script.
 - Stars keep their usual "collected" look, and are saved the moment you touch them,
   not when the menu after the level asks.
 - 1-Ups, enemies and boxes still come back, so healing doesn't run out.
+- Coins placed over a void stay there and can be taken (added 2026-12-29). The original
+  removes them as the level loads. Where things go is still as in 1.1.2.
 - Lives are unlimited, as in Spicy Mycena 64 (added 2026-12-29): no life is lost, there's
   no game over, and the counter isn't shown.
 - A busy save file never stops the game while it's played. It keeps trying, and asks when

@@ -164,7 +164,7 @@ def one_staircase():
     return "beating the boss doesn't bring a second staircase"
 
 
-def no_coins_over_pits():
+def row_over_a_pit():
     g = X.game('pits', 0, 0)
     try:
         K.go(g, 1, *RR)
@@ -185,16 +185,40 @@ def no_coins_over_pits():
                 K.settle(g); g.place(x, y + 1500, z - 1000); time.sleep(0.02)
             P.expect(g.obj(row, 'oAction', 'i') != 0, 'the row never appeared')
             time.sleep(0.15)
-            return len(around() - before)
+            return [round(g.obj(o, 'oPosX', '3f')[1]) for o in around() - before]
 
         over_pit = new_coins(4000, 0, 4000)
-        P.expect(over_pit == 0, f'{over_pit} coins over the pit')
-        P.expect(new_coins(*home) > 0, 'no coins over solid ground either')
+        P.expect(over_pit == [0] * 5, f'heights of the coins over the pit: {over_pit}')
+        P.expect(new_coins(*home), 'no coins over solid ground')
     finally: g.close()
-    return 'rows of coins leave out the ones over a deadly drop'
+    return 'the coins of a row that are over a deadly drop hang at the height of the row'
 
 
-TESTS = [starts_and_stars, island_size, random_moves, room_for_levels, clock_speeds, cap_cave_start, one_staircase, no_coins_over_pits]
+def coins_over_a_void():
+    """The original removes them. On this seed five are beside the slide of Tall, Tall Mountain."""
+    spots = {(-1697, -1424, -3858), (-7576, 1519, 383), (-985, -5051, 1991), (-1150, -3248, -726), (-838, -5514, 4560)}
+    def visit(g):
+        K.go(g, 1, 36, 12)
+        g.change_area(2)
+        # The slide's second part has no entrance of its own: Mario slides into it
+        g.wait(lambda: (g.place(-3890, -480, -3890), g.r('gCurrAreaIndex', 'h') == 3)[1], 10, 'the rest of the slide'); time.sleep(0.5)
+        return {c.pos: c for c in K.coins(g, 'bhvYellowCoin').values() if c.pos in spots}
+    g = K.start('void', 1, code='SMR2-18-222580-2')
+    try:
+        there = visit(g)
+        P.expect(there.keys() == spots, f'only {sorted(there)} are there')
+        first = there[-1697, -1424, -3858]
+        g.place(-1697, -1300, -3858 + 500, -0x8000); time.sleep(0.2); P.pic(g, 'hanging')
+        K.grab(g, first.at)
+        K.die(g)
+        again = visit(g)
+        P.expect(again.keys() == spots and [p for p, c in again.items() if c.spent] == [first.pos],
+                 f'after dying: {[(p, c.spent) for p, c in again.items()]}')
+    finally: g.close()
+    return 'coins over a void can be taken, and stay collected after dying there'
+
+
+TESTS = [starts_and_stars, island_size, random_moves, room_for_levels, clock_speeds, cap_cave_start, one_staircase, row_over_a_pit, coins_over_a_void]
 if __name__ == '__main__':
     os.makedirs(P.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))
