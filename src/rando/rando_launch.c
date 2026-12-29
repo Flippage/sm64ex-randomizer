@@ -135,6 +135,8 @@ static bool save_the_rest(void) {
 }
 
 void rando_save_before_closing(void) {
+    /* Opened doors and the drained moat otherwise wait for the next star. Saves only if something changed. */
+    save_file_do_save(gRandoRun.slot - 1);
     do {
         /* Virus scanners and backup programs are done with a file in a moment. */
         for (int i = 0; i < 10; i++) {

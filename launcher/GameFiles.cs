@@ -28,6 +28,12 @@ public sealed class GameFiles {
                 return false;
             } catch (UnauthorizedAccessException) {
                 return false;
+            } catch (InvalidDataException) {
+                return false;
+            } catch (FormatException) {
+                return false;
+            } catch (ArgumentException) {
+                return false;
             }
         }
     }

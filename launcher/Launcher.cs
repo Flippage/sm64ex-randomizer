@@ -7,6 +7,9 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -143,7 +146,8 @@ sealed class Launcher {
         window.Activated += (s, e) => {
             if (gameRunning || making) return;
             ReadFiles();
-            if (game.IsRelease && !File.Exists(game.GamePath)) PrepareGame(); // something removed it
+            bool refused = Find<UIElement>("RomAsk").IsVisible && Find<TextBlock>("RomProblem").Text != ""; // the reason stays
+            if (game.IsRelease && !File.Exists(game.GamePath) && !refused) PrepareGame(); // something removed it
         };
 
         draft.Seed = random.Next(RunPlan.SeedMax + 1);
@@ -349,7 +353,7 @@ sealed class Launcher {
         SaveSlot file = slots[slot];
         bool used = file.State != SlotState.Empty, hasRun = file.State == SlotState.Run, hasGame = File.Exists(game.GamePath);
         newRun.Content = used ? "New run" : "Start new run";
-        newRun.IsEnabled = continueRun.IsEnabled = hasGame && !gameRunning;
+        newRun.IsEnabled = continueRun.IsEnabled = (hasGame || game.IsRelease) && !gameRunning; // Start makes a missing game again
         Find<Button>("ChangeRom").IsEnabled = !gameRunning; // it can't be replaced while it runs
         continueRun.Visibility = hasRun ? Visibility.Visible : Visibility.Collapsed;
         bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
@@ -359,7 +363,7 @@ sealed class Launcher {
             b.Tag = b == main ? "main" : null;
         }
         string before = note.Text;
-        note.Text = !hasGame && game.IsRelease ? "" // it asks for the ROM
+        note.Text = !hasGame && game.IsRelease ? problem ?? "" // it asks for the ROM
             : !hasGame ? "The game's files are missing. If you opened this inside a zip file, unpack the whole zip first."
             : gameRunning ? "The game is running."
             : problem ?? (changed ? "Your changes are for a new run. Continue plays seed " + file.Plan.Seed + " as it was."
@@ -452,8 +456,8 @@ sealed class Launcher {
         newRun.Focus();
     }
 
-    /* A release makes its game from the player's ROM: the first time, and again after an update. */
-    void PrepareGame() {
+    /* A release makes its game from the player's ROM: the first time, and again after an update. Then it can start it. */
+    void PrepareGame(string startWith = null) {
         ShowRom();
         // Windows can say that the window is loaded and activated at the same time: only one makes the game.
         if (making || !game.IsRelease || gameRunning || game.IsReady) return;
@@ -462,7 +466,7 @@ sealed class Launcher {
             string found = game.FindRom(last);
             if (found != null) game.Make(found);
             return found;
-        }, false);
+        }, false, startWith);
     }
 
     const string FirstRomTitle = "Choose your Super Mario 64 ROM";
@@ -477,7 +481,7 @@ sealed class Launcher {
     }
 
     /* The work returns the ROM it used, or null when there was none. The window stays alive meanwhile. */
-    void MakeGame(Func<string> work, bool canCancel) {
+    void MakeGame(Func<string> work, bool canCancel, string startWith = null) {
         making = true;
         AskRom("Getting the game ready", "This takes a few seconds.", null, false);
         Find<UIElement>("RomButtons").Visibility = Visibility.Collapsed;
@@ -489,6 +493,7 @@ sealed class Launcher {
                 Remember();
                 CloseRom();
                 ShowRom();
+                if (startWith != null) Start(startWith, true);
                 return;
             }
             string wrong = e == null ? null : e is RomException ? e.Message : "Something went wrong: " + e.Message;
@@ -553,12 +558,21 @@ sealed class Launcher {
         name.ToolTip = string.IsNullOrEmpty(romPath) ? null : romPath;
     }
 
-    void Start(string arguments) {
+    void Start(string arguments, bool justMade = false) {
         if (IsGameRunning()) {
             WatchGame();
             return;
         }
         Remember();
+        bool missing = game.IsRelease && !File.Exists(game.GamePath);
+        if (missing && !justMade) {
+            PrepareGame(arguments);
+            return;
+        }
+        if (missing) {
+            ShowProblem("Something removed the game right after it was made, perhaps your virus scanner. Allow this folder there, then press Start again.");
+            return;
+        }
         try {
             using (Process.Start(new ProcessStartInfo(game.GamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
                 + (IsOn(drawFar) ? " --draw-far" : "") + (IsOn(textureFix) ? " --texture-fix" : "") + saveArgument) {
@@ -591,6 +605,7 @@ sealed class Launcher {
         ReadFiles();
         if (running) return;
         ShowFile(slot);
+        PrepareGame(); // an update can have come meanwhile
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
     }
 
@@ -625,8 +640,41 @@ sealed class Launcher {
         }
     }
 
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+    void ComeForward() {
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        SetForegroundWindow(new WindowInteropHelper(window).Handle);
+    }
+
+    /* Two launchers in one folder would make the same game at once. The second shows the first one's window instead. */
+    static EventWaitHandle OnlyOne(out bool first) {
+        byte[] folder = Encoding.UTF8.GetBytes(AppDomain.CurrentDomain.BaseDirectory.ToLowerInvariant());
+        using (var sha = SHA256.Create()) {
+            try {
+                return new EventWaitHandle(false, EventResetMode.AutoReset, "SM64 Randomizer " + BitConverter.ToString(sha.ComputeHash(folder)), out first);
+            } catch (UnauthorizedAccessException) { // it was opened as administrator
+                first = true;
+                return new EventWaitHandle(false, EventResetMode.AutoReset);
+            }
+        }
+    }
+
     [STAThread]
     static void Main(string[] args) {
-        new Application().Run(new Launcher(args).window);
+        bool first;
+        using (EventWaitHandle called = OnlyOne(out first)) {
+            if (!first) {
+                AllowSetForegroundWindow(-1);
+                called.Set();
+                return;
+            }
+            var launcher = new Launcher(args);
+            RegisteredWaitHandle waiting = ThreadPool.RegisterWaitForSingleObject(called,
+                (state, late) => launcher.window.Dispatcher.BeginInvoke(new Action(launcher.ComeForward)), null, -1, false);
+            new Application().Run(launcher.window);
+            waiting.Unregister(null);
+        }
     }
 }

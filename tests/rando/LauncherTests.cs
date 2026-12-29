@@ -288,6 +288,11 @@ static class LauncherTests {
                 Eq(files.IsReady && length < 39, false, "game.dat cut off at " + length);
                 Eq(Refusal(() => files.Make(chosen)).Contains("game.dat is damaged"), true, "says so at " + length);
             }
+            foreach (byte filler in new byte[] { 0, 1, 255 }) { // with the game already made
+                File.WriteAllBytes(files.DataPath, Enumerable.Repeat(filler, 512).Concat(cut.Skip(512)).ToArray());
+                Eq(files.IsReady, false, "game.dat with a damaged start, " + filler);
+                Eq(Refusal(() => files.Make(chosen)).Contains("game.dat is damaged"), true, "says so with " + filler);
+            }
             Eq(Directory.GetFiles(folder, "*.tmp").Length, 0, "nothing is left lying around");
         } finally {
             Directory.Delete(folder, true);

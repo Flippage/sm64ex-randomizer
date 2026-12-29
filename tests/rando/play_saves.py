@@ -244,7 +244,22 @@ def closed_in_a_demo():
     return 'a star still waiting to be saved is saved when the game closes during a demo'
 
 
-TESTS = [locked_at_the_start, coins_locked_at_the_start, damaged_files, cannon_is_saved, saves_again, busy_while_playing, busy_when_closing, demos_save_nothing, closed_in_a_demo]
+def castle_is_saved():
+    """What changes in the castle only marks the stars as changed. The original saves it with the next star."""
+    save, moat = with_stars('castle'), 0x200
+    def drain(g):
+        at = g.i['SaveFile.flags']
+        g.w('gSaveBuffer', 'I', g.r('gSaveBuffer', 'I', at) | moat, off=at)
+        g.w('gSaveFileModified', 'b', 1)
+    R.play(save, ['--slot', '1', '--continue'], 2, drain)
+    seen = []
+    R.play(save, ['--slot', '1', '--continue'], 2, lambda g: seen.append((g.saved()[0] & moat, g.mario('numStars', 'h'))))
+    P.expect(seen == [(moat, 1)], f'the moat and stars are {seen}')
+    P.expect(stars(save, 2) == 1, 'the other file changed')
+    return 'a drained moat or an opened door is still so after quitting'
+
+
+TESTS = [locked_at_the_start, coins_locked_at_the_start, damaged_files, cannon_is_saved, saves_again, castle_is_saved, busy_while_playing, busy_when_closing, demos_save_nothing, closed_in_a_demo]
 if __name__ == '__main__':
     os.makedirs(R.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

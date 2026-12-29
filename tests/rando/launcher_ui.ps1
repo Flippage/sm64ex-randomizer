@@ -1,7 +1,7 @@
 # Works the real launcher from the release's zip, and starts the real game from it. Saves only in its own folder.
 # Run tools/package.sh first. Needs baserom.us.z64 in the source folder.
-# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves>
-param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'options', 'all')][string]$Part = 'all')
+# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves> [-Part rom|trouble|options]
+param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'trouble', 'options', 'all')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase @'
@@ -116,6 +116,8 @@ function Test-Rom {
   Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'a wrong ROM is refused, with the reason'
   Is (Test-Path $game) 'False' 'and makes no game'
   Shot 'rom-2-wrong'
+  Switch-Away
+  Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'and the reason is still there after using another window'
   Choose-Rom $rom $true
   Is "$(Asking) $(Test-Path $game)" 'False True' 'the right one makes the game'
   Is "$(Get-Text 'RomName') $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'baserom.us.z64 True' 'and the launcher shows which ROM it is'
@@ -147,10 +149,44 @@ function Test-Rom {
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   Close-Launcher; Remove-Item $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
 }
+# As when you go to another window and come back
+function Switch-Away { foreach ($on in 0, 1) { [void][Win]::PostMessage($h, 6, [IntPtr]$on, [IntPtr]::Zero); Start-Sleep -Milliseconds 400 }; Start-Sleep 1 }
+function Close-Game { $g = Wait-Game $true; for ($i = 0; $i -lt 50 -and $g.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $g.Refresh() }
+  Start-Sleep 2; [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2 }
+function Test-Trouble {
+  $beside = Join-Path $app 'any name.z64'; $data = Join-Path $app 'game.dat'; $whole = [IO.File]::ReadAllBytes($data)
+  New-Item -ItemType HardLink $beside -Target (Join-Path $root 'baserom.us.z64') | Out-Null
+  # An impatient second double-click, while the first still makes the game
+  $first = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru; $second = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru
+  Start-Sleep 6; $open = @($first, $second | Where-Object { -not $_.HasExited })
+  Is $open.Count 1 'opening the launcher twice gives one window'
+  foreach ($one in $open) { [void]$one.CloseMainWindow(); if (-not $one.WaitForExit(5000)) { $one.Kill() } }
+  Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
+  $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Minimized'); Start-Sleep 1
+  $again = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru; Start-Sleep 3
+  Is "$($again.HasExited) $([Win]::IsIconic($h))" 'True False' 'and brings back the one that was minimized'
+  if (-not $again.HasExited) { $again.Kill(); $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal') }
+  # As a virus scanner would, while the launcher is open
+  Remove-Item $game; Push-Button 'Start new run'
+  $g = $null; try { $g = Wait-Game $true } catch { }
+  Is ([bool]$g) 'True' 'a game that disappeared is made again, and starts'
+  if ($g) { Close-Game }
+  # An update that is unzipped while the old game still runs
+  if (-not (Test-Path $game)) { Switch-Away; Start-Sleep 3 }
+  Push-Button 'Continue'; [void](Wait-Game $true)
+  $other = [byte[]]$whole.Clone(); $other[12] = $other[12] -bxor 1; [IO.File]::WriteAllBytes($data, $other)
+  Close-Game; Wait-For 'the update' { Asking }
+  Is ((Get-Text 'RomProblem') -like 'game.dat is damaged*') 'True' 'an update that came while playing is used once the game closes'
+  Close-Launcher
+  [Array]::Clear($other, 0, 512); [IO.File]::WriteAllBytes($data, $other); Open-Launcher
+  Is "$($p.HasExited) $((Get-Text 'RomProblem') -like 'game.dat is damaged*')" 'False True' 'a damaged game.dat is explained'
+  Close-Launcher; [IO.File]::WriteAllBytes($data, $whole); Remove-Item $beside, $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
+}
 $clip = [Windows.Forms.Clipboard]::GetDataObject(); $keep = if ([Windows.Forms.Clipboard]::ContainsText()) { [Windows.Forms.Clipboard]::GetText() }
 try {
-  if ($Part -ne 'options') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Rom; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
-  if ($Part -ne 'rom') {
+  if ($Part -in 'rom', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Rom; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
+  if ($Part -in 'trouble', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Trouble; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
+  if ($Part -in 'options', 'all') {
   Remove-Item $game -ErrorAction SilentlyContinue
   New-Item -ItemType HardLink (Join-Path $app 'any name.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null
   Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }

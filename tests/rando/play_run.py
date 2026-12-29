@@ -2,7 +2,7 @@
 
 Usage: python tests/rando/play_run.py <folder for pictures and saves>
 """
-import os, shutil, struct, sys
+import ctypes as C, os, shutil, struct, sys
 import drive, play_basics as P
 
 OUT = os.path.abspath(sys.argv[1])
@@ -53,6 +53,13 @@ def new_and_continue():
     again = play(save, ['--slot', '1', '--continue'], then=lambda g: seen.append(g.r('gRandoRun', 'BBxxI')))
     P.expect(seen == [(2, 1, 12345)] and again['seed'] == '12345', seen)
     return 'a shared code starts a run, and Continue brings it back, in a folder with accents'
+
+
+def window_title():
+    title = C.create_unicode_buffer(100)
+    play(folder('title'), ['--slot', '1', '--new', CODE], then=lambda g: drive.u32.GetWindowTextW(C.c_void_p(g.wnd), title, 100))
+    P.expect(title.value == 'Super Mario 64 Randomizer', title.value)
+    return 'the window has the right title'
 
 
 def no_arguments():
@@ -110,4 +117,4 @@ def old_save():
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sys.exit(P.run_parts((new_and_continue, no_arguments, new_wipes_one, refusals, old_save)))
+    sys.exit(P.run_parts((new_and_continue, window_title, no_arguments, new_wipes_one, refusals, old_save)))
