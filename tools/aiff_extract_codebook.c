@@ -1,6 +1,5 @@
 /**
- * Create an ADPCM codebook either by extracting it from an AIFF section, or
- * by executing tabledesign.
+ * Create an ADPCM codebook by extracting it from an AIFF section, which every sound from the ROM has.
  */
 #define _XOPEN_SOURCE 500
 #include <unistd.h>
@@ -179,7 +178,8 @@ int main(int argc, char **argv)
     fclose(ifile);
 
     if (coefTable == NULL) {
-        execl("./tools/tabledesign", "tabledesign", "-s", "1", infilename, NULL);
+        fprintf(stderr, "%s has no codebook\n", infilename);
+        return 1;
     } else {
         printf("%d\n%d\n", order, npredictors);
         for (s32 i = 0; i < npredictors; i++) {
