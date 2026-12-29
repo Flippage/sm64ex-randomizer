@@ -22,6 +22,8 @@ static void print_help(void) {
     printf("%-20s\tSets Mario colors, music, skies, coins and star colors, such as 1,1,1,1,1.\n", "--looks M,U,S,C,T");
     printf("%-20s\tDraws everything in the level, however far away.\n", "--draw-far");
     printf("%-20s\tFixes a few textures that are wrong in the original game.\n", "--texture-fix");
+    printf("%-20s\tTurns the camera with the right stick or the C buttons.\n", "--free-camera");
+    printf("%-20s\tUses the camera of the original game.\n", "--original-camera");
     printf("%-20s\tPrints drawn frames and game steps every second.\n", "--fps-log");
     printf("%-20s\tSaves the configuration file as CONFIGNAME.\n", "--configfile CONFIGNAME");
     printf("%-20s\tSets additional data directory name (only 'res' is used by default).\n", "--gamedir DIRNAME");
@@ -81,6 +83,12 @@ void parse_cli_opts(int argc, char* argv[]) {
 
         else if (strcmp(argv[i], "--texture-fix") == 0)
             gCLIOpts.TextureFix = true;
+
+        else if (strcmp(argv[i], "--free-camera") == 0)
+            gCLIOpts.FreeCamera = 1;
+
+        else if (strcmp(argv[i], "--original-camera") == 0)
+            gCLIOpts.FreeCamera = 2;
 
         else if (strcmp(argv[i], "--windowed") == 0) // Open game in windowed mode
             gCLIOpts.FullScreen = 2;

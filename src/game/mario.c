@@ -1801,6 +1801,14 @@ void mario_update_hitbox_and_cap_model(struct MarioState *m) {
         bodyState->modelState &= ~0xFF;
         bodyState->modelState |= (0x100 | m->fadeWarpOpacity);
     }
+
+#ifdef BETTERCAMERA
+    // The free camera can come so close that you'd see the inside of him
+    if (newcam_xlu < 255 && gCamera->mode == CAMERA_MODE_NEWCAM && gCamera->cutscene == 0) {
+        s16 solid = (bodyState->modelState & 0x100) ? (bodyState->modelState & 0xFF) : 255;
+        bodyState->modelState = (bodyState->modelState & ~0xFF) | 0x100 | (solid < newcam_xlu ? solid : newcam_xlu);
+    }
+#endif
 }
 
 /**

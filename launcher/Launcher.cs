@@ -20,6 +20,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -41,13 +42,15 @@ sealed class Launcher {
     readonly TextBlock code, note;
     readonly CheckBox dark;
     readonly Preview preview;
-    CheckBox fullscreen, drawFar, textureFix; // for this PC, so they aren't in the code and change any run
+    CheckBox fullscreen, freeCamera, drawFar, textureFix; // for this PC, so they aren't in the code and change any run
 
     RunPlan plan = new RunPlan();  // what's on screen
     RunPlan draft = new RunPlan(); // your own choices, kept while you look at files that have a run
     int slot;                      // 0 to 3
     string problem;                // shown until the next change
-    string askedArguments;         // what the erase question would start, or null
+    bool asking;                   // Ask is open
+    Action askedNo, askedYes;      // what its buttons do, or null
+    FileStream told;               // where the game says what's wrong
     string romPath;                // the ROM the game was made with
     bool filling, gameRunning, making;
 
@@ -132,12 +135,8 @@ sealed class Launcher {
         Find<Button>("PasteCode").Click += (s, e) => UseCode(ReadClipboard());
         newRun.Click += (s, e) => StartNew();
         continueRun.Click += (s, e) => Start("--slot " + (slot + 1) + " --continue");
-        Find<Button>("AskNo").Click += (s, e) => CloseAsk();
-        Find<Button>("AskYes").Click += (s, e) => {
-            string arguments = askedArguments;
-            CloseAsk();
-            if (arguments != null) Start(arguments);
-        };
+        Find<Button>("AskNo").Click += (s, e) => Answer(askedNo);
+        Find<Button>("AskYes").Click += (s, e) => Answer(askedYes);
         Find<Button>("ChangeRom").Click += (s, e) => AskRom("Choose a ROM",
             "The game works with the original USA version of Super Mario 64, as a .z64, .n64 or .v64 file. Your saves stay as they are.", null, true);
         Find<Button>("RomPick").Click += (s, e) => PickRom();
@@ -198,6 +197,7 @@ sealed class Launcher {
         AddGroup(left, "Extras");
         drawFar = AddSwitch(left, "Unlimited draw distance", "See coins and enemies from across the level");
         textureFix = AddSwitch(left, "Texture fixes", "Fixes the burning smoke and Koopa's pink shorts");
+        freeCamera = AddSwitch(left, "Free camera", "Look around with the right stick or arrow keys");
         fullscreen = AddSwitch(left, "Fullscreen", "You can also press Alt+Enter while you play");
         AddGroup(left, "Looks");
         AddGroup(right, "Levels", "Warps", "Exits", "Castle", "Doors", "Door", "Spawn");
@@ -317,16 +317,20 @@ sealed class Launcher {
             files[i].Content = text;
             AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second) + (third == "" ? "" : ", " + third));
         }
-        string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers this one
+        string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers these two
         try {
-            if (!fullscreenRead) fullscreen.IsChecked = File.Exists(config) && File.ReadAllLines(config).Contains("fullscreen true");
-            fullscreenRead = true;
+            if (!configRead) {
+                string[] lines = File.Exists(config) ? File.ReadAllLines(config) : new string[0];
+                fullscreen.IsChecked = lines.Contains("fullscreen true");
+                freeCamera.IsChecked = lines.Contains("bettercam_enable true");
+            }
+            configRead = true;
         } catch (IOException) {
         } catch (UnauthorizedAccessException) {
         }
         if (plan != null) Refresh();
     }
-    bool fullscreenRead;
+    bool configRead;
 
     static string CountStars(int n) { return n == 1 ? "1 star" : n + " stars"; }
     static string PresetName(RunPlan p) { return p.Preset == RunPlan.Custom ? "Custom" : RunPlan.Presets[p.Preset]; }
@@ -429,17 +433,25 @@ sealed class Launcher {
         if (file.State != SlotState.Empty) {
             string erased = file.State == SlotState.Run ? "your run on seed " + file.Plan.Seed + " and its " + CountStars(file.Stars)
                           : file.Stars > 0 ? CountStars(file.Stars) : "what's in it";
-            Ask("Start over in file " + (slot + 1) + "?", "This erases " + erased + ".", plan.NewArguments(slot + 1));
+            Ask("Start over in file " + (slot + 1) + "?", "This erases " + erased + ".", "Cancel", null, "Erase and start", StartAsked(plan.NewArguments(slot + 1)));
             return;
         }
         Start(plan.NewArguments(slot + 1));
     }
 
-    /* Asks over the window. What it starts is settled now, whatever changes behind it. */
-    void Ask(string title, string text, string arguments) {
+    /* What it starts is settled now, whatever changes behind the question. */
+    Action StartAsked(string arguments) { return () => Start(arguments); }
+
+    /* Asks over the window. Without a second answer it only tells. */
+    void Ask(string title, string text, string noLabel, Action no, string yesLabel, Action yes) {
+        Find<Button>("AskNo").Content = noLabel;
+        Find<Button>("AskYes").Content = yesLabel;
+        Find<UIElement>("AskYes").Visibility = yesLabel == null ? Visibility.Collapsed : Visibility.Visible;
         Find<TextBlock>("AskTitle").Text = title;
         Find<TextBlock>("AskText").Text = text;
-        askedArguments = arguments;
+        asking = true;
+        askedNo = no;
+        askedYes = yes;
         Find<UIElement>("Main").IsEnabled = false;
         Find<UIElement>("Ask").Visibility = Visibility.Visible;
         window.UpdateLayout();
@@ -449,11 +461,51 @@ sealed class Launcher {
     }
 
     void CloseAsk() {
-        if (askedArguments == null) return;
-        askedArguments = null;
+        if (!asking) return;
+        asking = false;
         Find<UIElement>("Ask").Visibility = Visibility.Collapsed;
         Find<UIElement>("Main").IsEnabled = true;
         newRun.Focus();
+    }
+
+    void Answer(Action then) {
+        CloseAsk();
+        if (then != null) then();
+    }
+
+    /* A file that is there for as long as the launcher is, for the game to say what's wrong. Without it the game opens a message box. */
+    string ToldFile() {
+        string path = Path.Combine(Path.GetTempPath(), "sm64-randomizer-" + Process.GetCurrentProcess().Id + ".txt");
+        try {
+            if (told == null) told = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            told.SetLength(0);
+            return path;
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) { }
+        return "";
+    }
+
+    /* Shows what the game said, if anything. */
+    void Listen() {
+        if (told == null || told.Length == 0) return;
+        var bytes = new byte[told.Length];
+        told.Position = 0;
+        int length = told.Read(bytes, 0, bytes.Length);
+        string[] said = Encoding.UTF8.GetString(bytes, 0, length).Split(new[] { '\n' }, 2);
+        if (said.Length < 2) return; // our own answer, which the game hasn't read yet
+        told.SetLength(0);
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+        if (said[0] == "ask") Ask("Your progress isn't saved yet", said[1] + " If you close the game now, they are lost.",
+            "Try again", () => Reply("retry"), "Close anyway", () => Reply("close"));
+        else Ask("The game couldn't go on", said[1], "OK", null, null, null);
+    }
+
+    void Reply(string answer) {
+        byte[] bytes = Encoding.UTF8.GetBytes(answer);
+        told.Position = 0;
+        told.Write(bytes, 0, bytes.Length);
+        told.Flush();
     }
 
     /* A release makes its game from the player's ROM: the first time, and again after an update. Then it can start it. */
@@ -574,10 +626,13 @@ sealed class Launcher {
             return;
         }
         try {
-            using (Process.Start(new ProcessStartInfo(game.GamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
+            var info = new ProcessStartInfo(game.GamePath, arguments + (IsOn(fullscreen) ? " --fullscreen" : " --windowed")
+                + (IsOn(freeCamera) ? " --free-camera" : " --original-camera")
                 + (IsOn(drawFar) ? " --draw-far" : "") + (IsOn(textureFix) ? " --texture-fix" : "") + saveArgument) {
                 UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(game.GamePath)
-            })) { }
+            };
+            info.EnvironmentVariables["RANDO_TELL"] = ToldFile();
+            using (Process.Start(info)) { }
         } catch (Win32Exception e) {
             ShowProblem("The game couldn't be started. " + e.Message);
             return;
@@ -597,16 +652,18 @@ sealed class Launcher {
     /* Comes back, with new star counts, when the game closes. */
     void WatchGame() {
         bool running = IsGameRunning();
+        if (running && gameRunning) Listen();
         if (running == gameRunning) return;
         gameRunning = running;
         RunPreview();
         CloseAsk(); // the files may have changed
-        fullscreenRead = running;
+        configRead = running;
         ReadFiles();
         if (running) return;
         ShowFile(slot);
         PrepareGame(); // an update can have come meanwhile
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!making && !Find<UIElement>("RomAsk").IsVisible) Listen();
     }
 
     string MemoryFile { get { return Path.Combine(saveFolder, "launcher.txt"); } }
@@ -648,6 +705,24 @@ sealed class Launcher {
         SetForegroundWindow(new WindowInteropHelper(window).Handle);
     }
 
+    /* For tests/rando/launcher_ui.ps1: saves a picture of itself where a file asks for one, since Windows draws nothing
+     * on a desktop that isn't shown. */
+    void TakePictures(string asked) {
+        var look = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        look.Tick += (s, e) => {
+            if (!File.Exists(asked) || !window.IsLoaded) return;
+            var root = (FrameworkElement)window.Content;
+            double scale = PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice.M11;
+            var picture = new RenderTargetBitmap((int)(root.ActualWidth * scale), (int)(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            picture.Render(window);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(picture));
+            using (FileStream file = File.Create(asked + ".png")) png.Save(file);
+            File.Delete(asked);
+        };
+        look.Start();
+    }
+
     /* Two launchers in one folder would make the same game at once. The second shows the first one's window instead. */
     static EventWaitHandle OnlyOne(out bool first) {
         byte[] folder = Encoding.UTF8.GetBytes(AppDomain.CurrentDomain.BaseDirectory.ToLowerInvariant());
@@ -671,6 +746,8 @@ sealed class Launcher {
                 return;
             }
             var launcher = new Launcher(args);
+            string asked = Environment.GetEnvironmentVariable("RANDO_PICTURE");
+            if (asked != null) launcher.TakePictures(asked);
             RegisteredWaitHandle waiting = ThreadPool.RegisterWaitForSingleObject(called,
                 (state, late) => launcher.window.Dispatcher.BeginInvoke(new Action(launcher.ComeForward)), null, -1, false);
             new Application().Run(launcher.window);

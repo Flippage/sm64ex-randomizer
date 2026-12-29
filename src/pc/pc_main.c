@@ -175,6 +175,7 @@ void main_func(void) {
         configWindow.fullscreen = true;
     else if (gCLIOpts.FullScreen == 2)
         configWindow.fullscreen = false;
+    if (gCLIOpts.FreeCamera) configEnableCamera = gCLIOpts.FreeCamera == 1;
 
     const size_t poolsize = gCLIOpts.PoolSize ? gCLIOpts.PoolSize : DEFAULT_POOL_SIZE;
     u64 *pool = malloc(poolsize);

@@ -152,16 +152,7 @@ def busy_while_playing():
     return 'the game keeps running while its files are busy, and saves everything afterwards'
 
 
-def box_of(g):
-    found = []
-    @C.WINFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
-    def look(h, _):
-        pid, name = C.c_ulong(), C.create_unicode_buffer(20)
-        drive.u32.GetWindowThreadProcessId(C.c_void_p(h), C.byref(pid)); drive.u32.GetClassNameW(C.c_void_p(h), name, 20)
-        if pid.value == g.p.pid and name.value == '#32770': found.append(h)
-        return True
-    drive.u32.EnumWindows(look, 0)
-    return found
+def told(g): return open(os.path.join(g.save, 'told.txt')).read()
 
 
 def busy_when_closing():
@@ -175,11 +166,11 @@ def busy_when_closing():
                 drive.u32.PostMessageW(C.c_void_p(g.wnd), 0x10, 0, 0)
                 if long:
                     end = time.time() + 8
-                    while not box_of(g):
+                    while not told(g).startswith('ask\n'):
                         P.expect(g.p.poll() is None and time.time() < end, 'the game closed without saving or saying so')
                         time.sleep(0.05)
                 else: time.sleep(0.5)
-            if long: drive.u32.PostMessageW(C.c_void_p(box_of(g)[0]), 0x111, 4, 0)  # Retry
+            if long: open(os.path.join(g.save, 'told.txt'), 'w').write('retry')
             P.expect(g.p.wait(8) == 0, f'exit {g.p.returncode}')
             saved = sum(r[3] for r in K.read_progress(g.save))
             P.expect(saved == coins > 0, f'{saved} of {coins} coins saved')
@@ -237,7 +228,7 @@ def closed_in_a_demo():
         drive.u32.PostMessageW(C.c_void_p(g.wnd), 0x10, 0, 0)
         end = time.time() + 8
         while g.p.poll() is None:
-            P.expect(not box_of(g) and time.time() < end, "the star can't be saved")
+            P.expect(not told(g) and time.time() < end, "the star can't be saved")
             time.sleep(0.05)
         with open(stars_file(g.save), 'rb') as f: P.expect(f.read()[12 + 1] == 1 << 5, 'the star is not in the file')
     finally: g.close()

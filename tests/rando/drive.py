@@ -1,20 +1,27 @@
 """Drives the real game for play tests: starts it, presses keys, reads and sets game memory, takes pictures.
 
 It only touches the game process it started, and always uses a save folder of its own.
+The games run out of sight. Set RANDO_SHOW=1 to watch.
 Run tests/rando/offsets.sh after each build to refresh build/us_pc/drive.txt.
 """
-import ctypes as C, ctypes.wintypes as W, os, struct, subprocess, time, zlib
+import ctypes as C, ctypes.wintypes as W, os, struct, subprocess, threading, time, zlib
 
+import unseen
+
+unseen.again()  # nothing below runs where it would show
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXE = os.environ.get('RANDO_EXE') or os.path.join(ROOT, 'build', 'us_pc', 'sm64.us.f3dex2e.exe')
-k32, u32, g32 = C.WinDLL('kernel32', use_last_error=True), C.WinDLL('user32'), C.WinDLL('gdi32')
+k32, u32 = C.WinDLL('kernel32', use_last_error=True), C.WinDLL('user32')
 u32.SetProcessDpiAwarenessContext(C.c_void_p(-4))
-for f in (u32.GetDC, g32.CreateCompatibleDC, g32.CreateCompatibleBitmap, g32.SelectObject):
-    f.restype = C.c_void_p
 k32.OpenProcess.restype = C.c_void_p
 MORE = os.environ.get('RANDO_ARGS', '').split()  # such as --draw-far, to run any test with it
-KEYS = dict(dpad_right=0x10, a=0x26, b=0x33, start=0x39, z=0x25, r=0x36, up=0x11, down=0x1F, left=0x1E, right=0x20)
-BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0)
+KEYS = dict(dpad_right=0x10, a=0x26, b=0x33, start=0x39, z=0x25, r=0x22, up=0x11, down=0x1F, left=0x1E, right=0x20,
+            c_up=0x148, c_down=0x150, c_left=0x14B, c_right=0x14D)  # 0x100: the key's extended bit
+BASE_CONFIG = dict(fullscreen='false', vsync='true', master_volume=0,
+                   key_r='0022 ffff ffff')  # G, because Windows can't be sent a right Shift
+
+# Windows runs out of memory for more at about 60, and then they crash while they start. All the tests that run share this.
+ROOM = C.c_void_p(k32.CreateSemaphoreW(None, 40, 40, 'sm64-rando-tests-games'))
 
 
 class Game:
@@ -28,7 +35,9 @@ class Game:
         with open(os.path.join(save, 'sm64config.txt'), 'w') as f:
             f.writelines(f'{k} {v}\n' for k, v in cfg.items())
         self.out = open(os.path.join(save, 'out.txt'), 'ab')
-        self.p = subprocess.Popen([exe, '--savepath', save, *args, *MORE], stdout=self.out, stderr=self.out)
+        k32.WaitForSingleObject(ROOM, 60000)
+        self.p = subprocess.Popen([exe, '--savepath', save, *args, *MORE], stdout=self.out, stderr=self.out, env=dict(os.environ, RANDO_TELL=told(save)))
+        threading.Thread(target=lambda: (self.p.wait(), k32.ReleaseSemaphore(ROOM, 1, None)), daemon=True).start()
         self.h = C.c_void_p(k32.OpenProcess(0x38, False, self.p.pid))
         self.wnd = self.wait(self._window, 20, 'window')
         self.wait(lambda: self.r('gGlobalTimer', 'I') > 10, 20, 'first frames')
@@ -39,9 +48,11 @@ class Game:
 
         @C.WINFUNCTYPE(W.BOOL, C.c_void_p, C.c_void_p)
         def cb(h, _):
-            pid = W.DWORD()
+            pid, kind, title = W.DWORD(), C.create_unicode_buffer(20), C.create_unicode_buffer(40)
             u32.GetWindowThreadProcessId(C.c_void_p(h), C.byref(pid))
-            if pid.value == self.p.pid and u32.IsWindowVisible(C.c_void_p(h)):
+            u32.GetClassNameW(C.c_void_p(h), kind, 20)  # graphics drivers and SDL can add windows of their own
+            u32.GetWindowTextW(C.c_void_p(h), title, 40)
+            if pid.value == self.p.pid and kind.value == 'SDL_app' and title.value.startswith('Super Mario 64'):
                 found.append(h)
             return True
         u32.EnumWindows(cb, 0)
@@ -49,7 +60,7 @@ class Game:
 
     def key(self, name, down):
         sc = KEYS[name]
-        vk = u32.MapVirtualKeyW(sc, 3)
+        vk = u32.MapVirtualKeyW(sc & 0xFF | (0xE000 if sc & 0x100 else 0), 3)
         u32.PostMessageW(C.c_void_p(self.wnd), 0x100 if down else 0x101, vk,
                          C.c_ssize_t(1 | sc << 16 | (0 if down else 0xC0000000)))
 
@@ -65,25 +76,19 @@ class Game:
         return r.right, r.bottom
 
     def shot(self, path):
-        r = W.RECT()
-        h = C.c_void_p(self.wnd)
-        u32.GetClientRect(h, C.byref(r))
-        w, ht = r.right, r.bottom
-        dc = C.c_void_p(u32.GetDC(None))
-        mem = C.c_void_p(g32.CreateCompatibleDC(dc))
-        bmp = C.c_void_p(g32.CreateCompatibleBitmap(dc, w, ht))
-        g32.SelectObject(mem, bmp)
-        u32.PrintWindow(h, mem, 3)
-        hdr = struct.pack('<IiiHHIIiiII', 40, w, -ht, 1, 32, 0, 0, 0, 0, 0, 0)
-        buf = C.create_string_buffer(w * ht * 4)
-        g32.GetDIBits(mem, bmp, 0, ht, buf, hdr + b'\0' * 16, 0)
-        g32.DeleteObject(bmp); g32.DeleteDC(mem); u32.ReleaseDC(None, dc)
-        px = bytearray(w * ht * 3)
-        px[0::3], px[1::3], px[2::3] = buf.raw[2::4], buf.raw[1::4], buf.raw[0::4]
-        raw = b''.join(b'\0' + px[y * w * 3:(y + 1) * w * 3] for y in range(ht))
+        """Saves a picture. The game reads its own, since Windows doesn't draw a desktop that isn't shown."""
+        if 'sym.gShotWanted' not in self.i or self.p.poll() is not None: return path  # an older game, or a closed one
+        self.w('gShotWanted', 'B', 1)
+        end = time.time() + 3
+        while self.r('gShotWanted', 'B'):
+            if time.time() > end: return path  # it hangs
+            time.sleep(0.01)
+        w, h = self.r('gShotSize', '2i')
+        px = self.raw(self.r('gShot', 'Q'), w * h * 3)
+        raw = b''.join(b'\0' + px[y * w * 3:(y + 1) * w * 3] for y in reversed(range(h)))
         chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
         with open(path, 'wb') as f:
-            f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, ht, 8, 2, 0, 0, 0))
+            f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
                     + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
         return path
 
@@ -196,35 +201,21 @@ class Game:
         return self.p.returncode
 
 
+def told(save):
+    """An empty file for the game to say what's wrong in, as the launcher gives it, so that it opens no message box."""
+    path = os.path.join(save, 'told.txt')
+    open(path, 'w').close()
+    return path
+
+
 def refused(save, args, exe=EXE, timeout=8):
-    """Starts the game expecting a message box instead. Returns its text and the exit code."""
-    text = lambda h: (lambda b: (u32.SendMessageW(C.c_void_p(h), 0xD, 2000, b), b.value)[1])(C.create_unicode_buffer(2000))
-    p = subprocess.Popen([exe, '--savepath', save, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    proc = C.WINFUNCTYPE(W.BOOL, C.c_void_p, C.c_void_p)
-    boxes, words = [], []
-
-    @proc
-    def top(h, _):
-        pid, name = W.DWORD(), C.create_unicode_buffer(20)
-        u32.GetWindowThreadProcessId(C.c_void_p(h), C.byref(pid))
-        u32.GetClassNameW(C.c_void_p(h), name, 20)
-        if pid.value == p.pid and name.value == '#32770': boxes.append(h)
-        return True
-
-    @proc
-    def child(h, _):
-        words.append(text(h))
-        return True
-    try:
-        end = time.time() + timeout
-        while not boxes:
-            if p.poll() is not None: raise RuntimeError(f'{args}: exit {p.returncode} without a message')
-            if time.time() > end: raise RuntimeError(f'{args}: started without a message')
-            time.sleep(0.05)
-            u32.EnumWindows(top, 0)
-        time.sleep(0.2)
-        u32.EnumChildWindows(C.c_void_p(boxes[0]), child, 0)
-        u32.PostMessageW(C.c_void_p(boxes[0]), 0x10, 0, 0)
-        return ' '.join(words), p.wait(5)
+    """Starts the game expecting it to refuse. Returns what it said and the exit code."""
+    path = told(save)
+    p = subprocess.Popen([exe, '--savepath', save, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, RANDO_TELL=path))
+    try: code = p.wait(timeout)
+    except subprocess.TimeoutExpired: raise RuntimeError(f'{args}: started without a message')
     finally:
         if p.poll() is None: p.kill()
+    said = open(path, encoding='utf-8').read()
+    if not said.startswith('stop\n'): raise RuntimeError(f'{args}: exit {code}, said {said!r}')
+    return said[5:], code

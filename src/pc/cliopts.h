@@ -7,7 +7,8 @@ struct PCCLIOptions  {
     unsigned int Slot; // save file to play, 1 to 4
     unsigned int NewRun;
     unsigned int ContinueRun;
-    unsigned int FullScreen;
+    unsigned int FullScreen; // 1 on, 2 off, 0 as it was
+    unsigned int FreeCamera; // the same
     unsigned int PoolSize;
     unsigned int FpsLog;
     bool DrawFar;

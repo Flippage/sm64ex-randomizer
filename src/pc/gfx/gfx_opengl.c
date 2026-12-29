@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdlib.h>
 
 #ifndef _LANGUAGE_C
 # define _LANGUAGE_C
@@ -38,6 +39,7 @@
 #include "../platform.h"
 #include "../configfile.h"
 #include "gfx_cc.h"
+#include "gfx_pc.h"
 #include "gfx_rendering_api.h"
 
 #define TEX_CACHE_STEP 512
@@ -657,7 +659,22 @@ static void gfx_opengl_start_frame(void) {
     glEnable(GL_SCISSOR_TEST);
 }
 
+// For tests/rando/drive.py: it sets gShotWanted, and gets the frame that is about to show
+volatile uint8_t gShotWanted;
+int gShotSize[2];
+uint8_t *gShot;
+
 static void gfx_opengl_end_frame(void) {
+    if (gShotWanted) {
+        gShotSize[0] = gfx_current_dimensions.width;
+        gShotSize[1] = gfx_current_dimensions.height;
+        free(gShot);
+        gShot = calloc((size_t) gShotSize[0] * gShotSize[1], 3);
+        if (gShot == NULL) sys_fatal("Out of memory for a picture.");
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, gShotSize[0], gShotSize[1], GL_RGB, GL_UNSIGNED_BYTE, gShot);
+        gShotWanted = 0;
+    }
 }
 
 static void gfx_opengl_finish_render(void) {

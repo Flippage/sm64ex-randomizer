@@ -69,6 +69,7 @@ You can change these whenever you like, even for a run you've already started:
 | --- | --- |
 | Unlimited draw distance | You can see coins, enemies and objects from anywhere in the level. The enemies are awake at that distance too. |
 | Texture fixes | Fixes the smoke when Mario burns, the pink shorts under a Koopa's shell and a missing sparkle on the title screen. |
+| Free camera | Turn the camera yourself with the right stick or the arrow keys. R changes the distance, or right on the D-pad with the Extended Moveset, and L puts it behind Mario. Speed and direction are in the pause menu: press R, then open Camera. |
 | Fullscreen | Alt+Enter does the same while you play. |
 
 ## Extended Moveset
@@ -125,6 +126,6 @@ Nearly all of this is built on other people's work.
   name on them. If one is yours, please [open an issue](https://github.com/Flippage/sm64ex-randomizer/issues) so you get
   the credit.
 - **[n64-fast3d-engine](https://github.com/Emill/n64-fast3d-engine)** by Emill draws the graphics, and
-  **[Puppycam](https://github.com/FazanaJ/puppycam)** by Fazana is the optional free camera.
+  **[Puppycam](https://github.com/FazanaJ/puppycam)** by Fazana is the free camera.
 
 Super Mario 64 belongs to Nintendo. This is a free fan project, and Nintendo has nothing to do with it.

@@ -2,6 +2,8 @@
 #define RANDO_LAUNCH_H
 
 /* Shows a message box and ends the game with exit code 2. */
+/* Hands a message to the launcher, which shows it in its window. False if there's no launcher to show it. */
+bool rando_tell(const char *text);
 void rando_refuse(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
 /* Works out which run to play from the launch arguments, before the window opens. */

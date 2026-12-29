@@ -10,6 +10,7 @@
 #include "fs/fs.h"
 #include "configfile.h"
 #include "platform.h"
+#include "rando/rando_launch.h"
 
 /* NULL terminated list of platform specific read-only data paths */
 /* priority is top first */
@@ -130,7 +131,7 @@ const char *sys_exe_path(void) {
 }
 
 static void sys_fatal_impl(const char *msg) {
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR , "Fatal error", msg, NULL);
+    if (!rando_tell(msg)) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR , "Fatal error", msg, NULL);
     fprintf(stderr, "FATAL ERROR:\n%s\n", msg);
     fflush(stderr);
     exit(1);

@@ -37,6 +37,7 @@ extern s16 newcam_invertY;
 extern s16 newcam_panlevel; //How much the camera sticks out a bit in the direction you're looking.
 extern s16 newcam_aggression; //How much the camera tries to centre itself to Mario's facing and movement.
 extern u8 newcam_active; // basically the thing that governs if newcam is on.
+extern u8 newcam_xlu; // how solid Mario is, less when the camera is close to him
 extern s16 newcam_analogue;
 extern u16 newcam_intendedmode;
 

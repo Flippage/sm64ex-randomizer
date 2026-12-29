@@ -21,6 +21,7 @@ int main(int argc, char **argv) {
     F(MarioState, numLives); F(MarioState, floorHeight); F(MarioState, intendedYaw);
     O(activeFlags); O(curBhvCommand); O(oHomeX); O(behavior); O(randoId); O(starColor); O(oHiddenStarTriggerCounter); O(coinSource); O(coinSlot); O(coinValue); O(coinSpent); O(spent); O(oInteractStatus); O(oFloorType); O(oForwardVel); O(oVelY); O(oHeldState); O(oIntangibleTimer); O(oPosX); O(oAction); O(oSubAction); O(oHealth); O(oBehParams); O(oBehParams2ndByte); O(oTimer);
     O(parentObj); O(oKoopaRaceEndpointRaceStatus); O(oRacingPenguinMarioWon); O(oWigglerTextStatus); O(oWigglerSquishSpeed);
+    F(MarioBodyState, modelState);
     F(Camera, cutscene); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
     F(Object, header.gfx.unk38.animFrame);
     O(header.gfx.node.flags); O(oDrawingDistance); O(oDistanceToMario);

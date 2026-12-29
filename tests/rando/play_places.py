@@ -33,6 +33,9 @@ def visit(n):
         found = {}
         for level, course in GROUPS[n].items():
             P.enter_act(g, level, course, ACT)
+            # Mario's start isn't seeded. When it's deep in Hazy Maze Cave an elevator waits at the bottom, which frees another spot for one coin.
+            while any(g.obj(a, 'oPosX', '3f')[1] < -2000 for a in g.objects('bhvHmcElevatorPlatform')):
+                P.enter_act(g, 4, 5, ACT); P.enter_act(g, level, course, ACT)
             for b in STILL:
                 for a in g.objects(b):
                     if g.obj(a, 'randoId', 'I'):

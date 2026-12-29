@@ -135,7 +135,8 @@ def moves_on_walls_and_ledges():
         time.sleep(1)
         camera = lambda: g.r('sSelectionFlags', 'h')
         before = camera(); g.press('r'); P.expect(camera() == before, 'R still turns the camera')
-        g.press('dpad_right'); P.expect(camera() != before, 'the D-pad does not turn the camera')
+        if '--free-camera' not in os.environ.get('RANDO_ARGS', ''):  # which zooms with it
+            g.press('dpad_right'); P.expect(camera() != before, 'the D-pad does not turn the camera')
     finally: g.close()
     return 'wall slide, ledge parkour, and the camera is on the D-pad'
 

@@ -144,6 +144,7 @@ void newcam_init(struct Camera *c, u8 dv) {
 
     // this will be set in init_settings() if enabled
     newcam_active = 0;
+    newcam_xlu = 255;
 
     newcam_distance = newcam_distance_target;
     newcam_intendedmode = newcam_mode;
@@ -352,7 +353,7 @@ static void newcam_rotate_button(void) {
                     #ifndef nosound
                     play_sound(SOUND_MENU_CAMERA_ZOOM_IN, gDefaultSoundArgs);
                     #endif
-                    if (newcam_stick2[0] > 20) {
+                    if (newcam_stick2[0] < -20) { // left, the same way as in the other modes
                         if (newcam_modeflags & NC_FLAG_8D)
                             newcam_yaw_target = newcam_yaw_target+(ivrt(0)*0x2000);
                         else
@@ -674,7 +675,7 @@ static void newcam_apply_values(struct Camera *c) {
 
 //If puppycam gets too close to its target, start fading it out so you don't see the inside of it.
 void newcam_fade_target_closeup(void) {
-    if (newcam_coldist <= 250 && (newcam_coldist-150)*2.55f < 255) {
+    if (newcam_modeflags & NC_FLAG_COLLISION && newcam_coldist <= 250 && (newcam_coldist-150)*2.55f < 255) {
         if ((newcam_coldist-150)*2.55f > 0)
             newcam_xlu = (newcam_coldist-150)*2.55f;
         else
@@ -695,6 +696,12 @@ void newcam_apply_outside_values(struct Camera *c, u8 bit) {
 static void newcam_stick_input(void) {
     newcam_stick2[0] = gPlayer1Controller->extStickX;
     newcam_stick2[1] = gPlayer1Controller->extStickY;
+    // The C buttons work too, for playing on a keyboard. The right stick also presses them, so it goes first.
+    if (newcam_analogue && newcam_stick2[0] == 0 && newcam_stick2[1] == 0) {
+        u16 down = gPlayer1Controller->buttonDown;
+        newcam_stick2[0] = ((down & R_CBUTTONS) ? 80 : 0) - ((down & L_CBUTTONS) ? 80 : 0);
+        newcam_stick2[1] = ((down & U_CBUTTONS) ? 80 : 0) - ((down & D_CBUTTONS) ? 80 : 0);
+    }
 }
 
 //Main loop.

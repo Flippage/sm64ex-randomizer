@@ -19,6 +19,53 @@ static struct RandoRun sNewRun;
 static bool sIsNew;
 static bool sKeepOldStars; /* nobody asked for a new run, so don't erase a save to make one */
 
+/* The launcher keeps this file for as long as it's open: the game writes in it, and the launcher can answer there. */
+static HANDLE open_told(void) {
+    wchar_t path[1000];
+    DWORD length = GetEnvironmentVariableW(L"RANDO_TELL", path, 1000);
+    if (length == 0 || length >= 1000) return INVALID_HANDLE_VALUE;
+    return CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, 0, NULL);
+}
+
+static bool tell(const char *kind, const char *text) {
+    char all[2100];
+    DWORD done = 0, length = snprintf(all, sizeof(all), "%s\n%s", kind, text);
+    if (length >= sizeof(all)) length = sizeof(all) - 1;
+    HANDLE file = open_told();
+    if (file == INVALID_HANDLE_VALUE) return false;
+    bool ok = WriteFile(file, all, length, &done, NULL) && done == length;
+    CloseHandle(file);
+    return ok;
+}
+
+bool rando_tell(const char *text) {
+    return tell("stop", text);
+}
+
+#define NOT_SAVED "The last things you collected can't be saved, because another program is using the save files, " \
+                  "or the disk is full."
+
+/* Something still couldn't be saved. True to try again. */
+static bool ask_to_retry(void) {
+    HANDLE file;
+    if (tell("ask", NOT_SAVED)) {
+        while ((file = open_told()) != INVALID_HANDLE_VALUE) {
+            char answer[8] = "";
+            DWORD length = 0;
+            ReadFile(file, answer, sizeof(answer) - 1, &length, NULL);
+            CloseHandle(file);
+            if (strcmp(answer, "retry") == 0) return true;
+            if (strcmp(answer, "close") == 0) return false;
+            MSG message;
+            while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+            Sleep(100);
+        }
+    }
+    return MessageBoxW(NULL, L"" NOT_SAVED "\n\nChoose Retry to try again. If you cancel, they are lost.", L"SM64 Randomizer",
+                       MB_RETRYCANCEL | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) == IDRETRY;
+}
+
 void rando_refuse(const char *fmt, ...) {
     char text[1000];
     wchar_t wide[1000];
@@ -27,6 +74,7 @@ void rando_refuse(const char *fmt, ...) {
     vsnprintf(text, sizeof(text), fmt, args);
     va_end(args);
     fprintf(stderr, "%s\n", text);
+    if (rando_tell(text)) exit(2);
     if (!MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, 1000)) {
         wcscpy(wide, L"The game can't start with these options.");
     }
@@ -143,7 +191,5 @@ void rando_save_before_closing(void) {
             if (save_the_rest()) return;
             Sleep(100);
         }
-    } while (MessageBoxW(NULL, L"The last things you collected can't be saved, because another program is using the save files, "
-                               L"or the disk is full.\n\nChoose Retry to try again. If you cancel, they are lost.",
-                         L"SM64 Randomizer", MB_RETRYCANCEL | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) == IDRETRY);
+    } while (ask_to_retry());
 }
