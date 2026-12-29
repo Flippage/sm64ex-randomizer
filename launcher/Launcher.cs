@@ -37,6 +37,7 @@ sealed class Launcher {
     readonly TextBox seed;
     readonly TextBlock code, note;
     readonly CheckBox dark;
+    readonly Preview preview;
     CheckBox fullscreen, drawFar, textureFix; // for this PC, so they aren't in the code and change any run
 
     RunPlan plan = new RunPlan();  // what's on screen
@@ -92,6 +93,7 @@ sealed class Launcher {
         note = Find<TextBlock>("Note");
         newRun = Find<Button>("NewRun");
         continueRun = Find<Button>("Continue");
+        preview = new Preview(Find<Viewport3D>("MarioView"), Find<Image>("CoinView"), Find<Image>("RedCoinView"));
 
         for (int i = 0; i < 4; i++) {
             int n = i;
@@ -133,7 +135,7 @@ sealed class Launcher {
             CloseAsk();
             if (arguments != null) Start(arguments);
         };
-        Find<Button>("ChangeRom").Click += (s, e) => AskRom("Choose another ROM",
+        Find<Button>("ChangeRom").Click += (s, e) => AskRom("Choose a ROM",
             "The game works with the original USA version of Super Mario 64, as a .z64, .n64 or .v64 file. Your saves stay as they are.", null, true);
         Find<Button>("RomPick").Click += (s, e) => PickRom();
         Find<Button>("RomCancel").Click += (s, e) => CloseRom();
@@ -150,6 +152,7 @@ sealed class Launcher {
         ReadFiles();
         ShowFile(slot);
         window.Loaded += (s, e) => PrepareGame();
+        window.StateChanged += (s, e) => RunPreview();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (s, e) => WatchGame();
         timer.Start();
@@ -189,9 +192,9 @@ sealed class Launcher {
     void BuildOptions() {
         Panel left = Find<Panel>("LeftOptions"), right = Find<Panel>("RightOptions");
         AddGroup(left, "Extras");
-        drawFar = AddSwitch(left, "Unlimited draw distance", "Coins, enemies and objects show from afar");
-        textureFix = AddSwitch(left, "Texture fixes", "Smooth smoke, no pink shorts on Koopas");
-        fullscreen = AddSwitch(left, "Fullscreen", "Alt+Enter changes it in the game");
+        drawFar = AddSwitch(left, "Unlimited draw distance", "See coins and enemies from across the level");
+        textureFix = AddSwitch(left, "Texture fixes", "Fixes the burning smoke and Koopa's pink shorts");
+        fullscreen = AddSwitch(left, "Fullscreen", "You can also press Alt+Enter while you play");
         AddGroup(left, "Looks");
         AddGroup(right, "Levels", "Warps", "Exits", "Castle", "Doors", "Door", "Spawn");
         AddGroup(right, "Objects", "Objects", "Difficulty", "StarSpawns");
@@ -228,7 +231,7 @@ sealed class Launcher {
                 control = list;
             }
             controls[key] = control;
-            rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels", control);
+            rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels" || key == "Door", control);
         }
     }
 
@@ -298,16 +301,17 @@ sealed class Launcher {
             SaveSlot s = slots[i];
             string first = s.State == SlotState.Run ? "Seed " + s.Plan.Seed : s.State == SlotState.Empty ? "Empty"
                          : s.State == SlotState.StarsOnly ? "No run" : "Can't be read";
-            string second = s.State == SlotState.Run ? CountStars(s.Stars) + ", " + PresetName(s.Plan) : s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
+            string second = s.State == SlotState.Run || s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
+            string third = s.State == SlotState.Run ? PresetName(s.Plan) : "";
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
-            foreach (string line in new[] { first, second }) {
+            foreach (string line in new[] { first, second, third }) {
                 var small = new TextBlock { Text = line, FontSize = 12 };
                 small.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
                 text.Children.Add(small);
             }
             files[i].Content = text;
-            AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second));
+            AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second) + (third == "" ? "" : ", " + third));
         }
         string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers this one
         try {
@@ -339,6 +343,8 @@ sealed class Launcher {
         SetOn(customPill, true);
         customPill.Visibility = preset == RunPlan.Custom ? Visibility.Visible : Visibility.Hidden;
         code.Text = plan.Code;
+        preview.Show(plan);
+        Find<UIElement>("LooksHint").Visibility = plan["Mario"] == 0 && plan["Coins"] == 0 ? Visibility.Visible : Visibility.Hidden;
 
         SaveSlot file = slots[slot];
         bool used = file.State != SlotState.Empty, hasRun = file.State == SlotState.Run, hasGame = File.Exists(game.GamePath);
@@ -513,7 +519,34 @@ sealed class Launcher {
         (continueRun.IsDefault ? continueRun : newRun).Focus();
     }
 
+    /* Mario and the coins come from the ROM too. Without it there's just no picture. */
+    void LoadPreview() {
+        string path = romPath;
+        if (preview.IsLoaded || loadingPreview) return;
+        loadingPreview = true;
+        Task.Factory.StartNew(() => {
+            path = game.FindRom(path);
+            return path == null ? null : new RomModel(Rom.Read(path));
+        }).ContinueWith(done => {
+            loadingPreview = false;
+            if (done.Exception != null || done.Result == null) return;
+            if (string.IsNullOrEmpty(romPath)) {
+                romPath = path;
+                ShowRom();
+            }
+            preview.Load(done.Result);
+            preview.Show(plan);
+            Find<UIElement>("Preview").Visibility = Visibility.Visible;
+            RunPreview();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    bool loadingPreview;
+
+    void RunPreview() { preview.Run(!gameRunning && window.WindowState != WindowState.Minimized); }
+
     void ShowRom() {
+        LoadPreview();
         Find<UIElement>("RomRow").Visibility = game.IsRelease ? Visibility.Visible : Visibility.Collapsed;
         var name = Find<TextBlock>("RomName");
         name.Text = string.IsNullOrEmpty(romPath) ? "None yet" : Path.GetFileName(romPath);
@@ -536,6 +569,7 @@ sealed class Launcher {
             return;
         }
         gameRunning = true;
+        RunPreview();
         Refresh();
         window.WindowState = WindowState.Minimized;
     }
@@ -551,6 +585,7 @@ sealed class Launcher {
         bool running = IsGameRunning();
         if (running == gameRunning) return;
         gameRunning = running;
+        RunPreview();
         CloseAsk(); // the files may have changed
         fullscreenRead = running;
         ReadFiles();

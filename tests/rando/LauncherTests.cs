@@ -294,6 +294,43 @@ static class LauncherTests {
         }
     }
 
+    /* The game's own colors for every seed: tests/rando/test_colors.c has the same number. */
+    static void ColorsMatchTheGame() {
+        uint hash = 0x811C9DC5;
+        for (int seed = 0; seed < 100000; seed++) {
+            foreach (byte[] color in SeedColors.Mario(seed, seed == SeedColors.LuigiSeed ? 0 : 2).Concat(SeedColors.Coins(seed))) {
+                for (int i = 0; i < 3; i++) hash = (hash ^ (color == null ? (byte)0 : color[i])) * 0x01000193;
+            }
+        }
+        Eq(hash, 0x2D4FD64Du, "the colors of every seed");
+        Eq(SeedColors.Mario(41544, 1).Count(c => c != null), 4, "Clothes leaves his skin and hair alone");
+        Eq(SeedColors.Mario(41544, 0).Count(c => c != null), 0, "Original leaves everything alone");
+        Eq(string.Join(" ", SeedColors.Mario(2401, 2).Select(c => c == null ? "-" : string.Join(",", c))), "- 0,255,0 - - - -", "Luigi's seed");
+    }
+
+    static void ModelIsWhole(string real) {
+        var m = new RomModel(Rom.Read(real));
+        Eq(string.Join(" ", m.Colors.Select(c => string.Join(",", c))), "0,0,255 255,0,0 255,255,255 114,28,14 254,193,121 115,6,0", "Mario's own colors");
+        Eq(string.Join(" ", m.CoinColors.Select(c => string.Join(",", c))), "255,255,0 255,0,0", "the coins' own colors");
+        Eq(m.Joints.Count, 20, "Mario's joints");
+        Eq(m.Joints.Count(j => j.Eyes.All(e => e.Count > 0)), 1, "one head, with three kinds of eyes");
+        var all = m.Joints.SelectMany(j => j.Shapes.Concat(j.Eyes[0])).ToArray();
+        Eq(string.Join(" ", all.Select(s => s.Color).Distinct().OrderBy(c => c)), "0 1 2 3 4 5", "every color is used");
+        var head = m.Joints.Single(j => j.Eyes[0].Count > 0);
+        foreach (var eyes in head.Eyes) {
+            Eq(string.Join(" ", eyes.Select(s => s.Color + (s.Picture == 0 ? "" : "p"))),
+               string.Join(" ", head.Eyes[0].Select(s => s.Color + (s.Picture == 0 ? "" : "p"))), "blinking changes only his eyes");
+        }
+        Eq(m.Pictures.Count, 7, "buttons, cap, sideburns, mustache and three kinds of eyes");
+        for (int frame = 0; frame < m.Frames; frame += 7) {
+            var pose = m.Pose(frame);
+            var points = m.Joints.SelectMany((j, i) => j.Shapes.Concat(j.Eyes[0]).SelectMany(s => s.Points).Select(p => pose[i].Transform(p))).ToArray();
+            double low = points.Min(p => p.Y), high = points.Max(p => p.Y), wide = points.Max(p => p.X) - points.Min(p => p.X);
+            if (low < -15 || low > 15 || high < 550 || high > 750 || wide > 550) Eq(low + " " + high + " " + wide, "standing", "Mario in frame " + frame);
+        }
+        Eq(m.Coin(0, new byte[] { 255, 0, 0 }).Where((b, i) => i % 4 < 2).All(b => b == 0), true, "a red coin has only red");
+    }
+
     static void Arguments() {
         var plan = new RunPlan { Seed = 7 };
         plan["Mario"] = 2;
@@ -305,8 +342,11 @@ static class LauncherTests {
         Codes();
         CastleHelp();
         PresetsMatchTheGame(File.ReadAllText(args[0]));
-        if (File.Exists(args[1])) Roms(args[1]);
-        else Console.WriteLine("SKIP the ROM's checks: there is no " + args[1]);
+        ColorsMatchTheGame();
+        if (File.Exists(args[1])) {
+            Roms(args[1]);
+            ModelIsWhole(args[1]);
+        } else Console.WriteLine("SKIP the ROM's checks: there is no " + args[1]);
         PresetAndCustom();
         ExitsNeedShuffledLevels();
         RandomOptions();

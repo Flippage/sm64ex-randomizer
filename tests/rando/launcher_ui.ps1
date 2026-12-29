@@ -91,13 +91,15 @@ function Wait-For($what, [scriptblock]$ready) { for ($i = 0; $i -lt 150; $i++) {
 function Close-Launcher { [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000) }
 # Presses a button that opens Windows' own file window, and gives it a path
 function Choose-Rom($path, $right) {
-  Push-Button 'Choose ROM'
+  Press-Id 'RomPick'
   Wait-For 'the file window' { [Win]::FileWindow($p.Id) -ne [IntPtr]::Zero }
   Start-Sleep -Milliseconds 500; [Win]::OpenFile([Win]::FileWindow($p.Id), $path)
   Wait-For 'the end of the file window' { [Win]::FileWindow($p.Id) -eq [IntPtr]::Zero }
   if ($right) { Wait-For 'the game' { (Get-Item2 'Start new run' Button).Current.IsEnabled } }
   else { Wait-For 'the reason' { (Asking) -and (Get-Text 'RomProblem') } } }
-function Asking { [bool](Get-Item2 'Choose ROM' Button) }
+function By-Id($id) { $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
+function Press-Id($id) { (By-Id $id).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 300 }
+function Asking { [bool](By-Id 'RomPick') }
 function Test-Rom {
   $rom = Join-Path $root 'baserom.us.z64'; $bytes = [IO.File]::ReadAllBytes($rom)
   $wrong = Join-Path $save 'wrong.z64'; $turned = Join-Path $save 'turned.n64'
@@ -108,6 +110,7 @@ function Test-Rom {
   Is "$([bool](Get-Item2 'Cancel' Button)) $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'False False' 'and nothing else works before that'
   Is $A::FocusedElement.Current.Name 'Choose ROM' 'with its button chosen'
   Is "$(Get-Text 'RomName') <$(Get-Text 'Note')>" 'None yet <>' 'and nothing about a missing game'
+  Is ([bool](By-Id 'CoinView')) 'False' 'there is no Mario without a ROM'
   Shot 'rom-1-first'
   Choose-Rom $wrong $false
   Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'a wrong ROM is refused, with the reason'
@@ -116,18 +119,20 @@ function Test-Rom {
   Choose-Rom $rom $true
   Is "$(Asking) $(Test-Path $game)" 'False True' 'the right one makes the game'
   Is "$(Get-Text 'RomName') $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'baserom.us.z64 True' 'and the launcher shows which ROM it is'
+  Wait-For 'Mario' { By-Id 'CoinView' }
+  Is ([bool](By-Id 'RedCoinView')) 'True' 'Mario and the coins come from it'
   Shot 'rom-3-ready'
   $made = (Get-Item $game).LastWriteTime
   Close-Launcher; Open-Launcher; Start-Sleep 1
   Is "$(Asking) $(Get-Text 'RomName') $((Get-Item $game).LastWriteTime -eq $made)" 'False baserom.us.z64 True' 'the next time it goes on without asking'
-  Push-Button 'Choose another'
+  Press-Id 'ChangeRom'
   Is "$(Asking) $([bool](Get-Item2 'Cancel' Button))" 'True True' 'another ROM can be chosen, or not'
   Shot 'rom-4-another'
   Choose-Rom $wrong $false
   Is "$(Asking) $((Get-Text 'RomProblem') -like "That isn't the right ROM.*")" 'True True' 'a wrong one is refused there too'
   Push-Button 'Cancel'
   Is "$(Asking) $(Get-Text 'RomName') $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'False baserom.us.z64 True' 'and the one from before still works'
-  Push-Button 'Choose another'; Choose-Rom $turned $true
+  Press-Id 'ChangeRom'; Choose-Rom $turned $true
   Is "$(Asking) $(Get-Text 'RomName')" 'False turned.n64' 'an .n64 file works as well'
   Close-Launcher; Remove-Item $game; Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
   Is (Get-Text 'RomName') 'turned.n64' 'a missing game is made again with that ROM, without asking'
@@ -138,7 +143,7 @@ function Test-Rom {
   Choose-Rom $rom $true
   Push-Button 'Start new run'; $g = Wait-Game $true; Start-Sleep 5; $g.Refresh()
   Is ([bool]$g.MainWindowHandle) 'True' 'the game that was made runs'
-  Is ((Get-Item2 'Choose another' Button).Current.IsEnabled -eq $true) 'False' 'and its ROM stays while it does'
+  Is ((By-Id 'ChangeRom').Current.IsEnabled -eq $true) 'False' 'and its ROM stays while it does'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   Close-Launcher; Remove-Item $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
 }
@@ -151,6 +156,8 @@ try {
   Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
   Is (Get-Text 'RomName') 'any name.z64' 'a ROM beside the launcher is used without asking'
   Is (Chosen) 'Default' 'starts on Default'
+  Is ([bool](By-Id 'LooksHint')) 'True' 'which has the original colors, and says how to change them'
+  Push-Button 'Default Plus'; Is ([bool](By-Id 'LooksHint')) 'False' 'a preset with colors needs no hint'; Shot 'looks-plus'; Push-Button 'Default'
   [Spoken]::Listen($w)
   Shot '1-start'
   Is "$(State 'Dark mode') $(Corner '1-start')" 'Off light' 'starts light'
@@ -159,7 +166,7 @@ try {
   Is "$(State 'Unlimited draw distance') $(State 'Texture fixes')" 'On On' 'draw distance and texture fixes start on'
   $code = Get-Text 'Code'; Flip 'Texture fixes'
   Is "$(Chosen) $((Get-Text 'Code') -eq $code)" 'Default True' "and aren't part of a preset or the share code"
-  foreach ($about in 'Random: songs are swapped*', 'Stars: only stars*', '*moneybags*', '*after getting a star*', '*chases Mario*') {
+  foreach ($about in 'Random swaps the songs*', 'Stars only moves the stars*', '*moneybags*', 'Grab a star and keep playing*', '*hunts you down*') {
     Is ([bool](Get-Code | Where-Object { $_ -like "|$about" })) 'True' "a line says $about" }
   Flip 'Dark mode'; Shot '1-dark'
   Is (Corner '1-dark') 'dark' 'Dark mode makes it dark'

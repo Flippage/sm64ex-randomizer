@@ -46,7 +46,7 @@
     </Style>
 
     <Style x:Key="Link" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource Link}"/><Setter Property="Margin" Value="16,0,0,0"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{DynamicResource Link}"/><Setter Property="Margin" Value="16,0,0,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border Background="Transparent" Padding="0,4"><TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline"/></Border>
@@ -54,7 +54,7 @@
     </Style>
 
     <Style x:Key="File" TargetType="RadioButton">
-      <Setter Property="GroupName" Value="Files"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,24,10"/>
+      <Setter Property="GroupName" Value="Files"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,14,0"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
         <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="0,0,0,7"><ContentPresenter/></Border>
@@ -157,14 +157,14 @@
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
       <Grid Margin="40,30,28,0">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <WrapPanel x:Name="Files" Margin="0,0,0,-10"/>
-        <StackPanel Grid.Row="2" Margin="0,24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <UniformGrid x:Name="Files" Columns="4" Margin="0,0,-14,0"/>
+        <StackPanel Grid.Row="1" Margin="0,34,0,0">
           <Label x:Name="SeedLabel" Content="_Seed" Padding="0" Foreground="{DynamicResource Ink}" Target="{Binding ElementName=Seed}"/>
           <StackPanel Orientation="Horizontal">
-            <TextBox x:Name="Seed" FontSize="104" FontWeight="Light" MaxLength="5" Width="296" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent"
+            <TextBox x:Name="Seed" FontSize="104" FontWeight="Light" MaxLength="5" Width="290" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent"
                      Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}" Padding="-6,0,0,0" InputMethod.IsInputMethodEnabled="False" AutomationProperties.Name="Seed"/>
-            <Button x:Name="RandomSeed" Style="{StaticResource Pill}" Content="Random" AutomationProperties.Name="Random seed" VerticalAlignment="Bottom" Margin="8,0,0,22"/>
+            <Button x:Name="RandomSeed" Style="{StaticResource Pill}" Content="Random" AutomationProperties.Name="Random seed" VerticalAlignment="Center" Margin="8,0,0,8"/>
           </StackPanel>
           <WrapPanel x:Name="Presets" Margin="0,10,0,0"/>
           <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
@@ -174,13 +174,29 @@
           </StackPanel>
           <TextBlock x:Name="Note" TextWrapping="Wrap" Margin="0,10,0,0" MinHeight="38" Foreground="{DynamicResource Soft}" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
+        <Grid x:Name="Preview" Grid.Row="2" MinHeight="170" MaxHeight="270" Margin="0,8,0,0" Visibility="Collapsed">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <!-- A canvas asks for no room of its own, so Mario takes what there is. -->
+          <Canvas x:Name="MarioSpace" Grid.RowSpan="3" ClipToBounds="True"><Viewbox Width="{Binding ActualWidth, ElementName=MarioSpace}" Height="{Binding ActualHeight, ElementName=MarioSpace}"><Viewport3D x:Name="MarioView" Width="190" Height="240" IsHitTestVisible="False" AutomationProperties.Name="Mario in this seed's colors"/></Viewbox></Canvas>
+          <StackPanel Grid.Column="1" Grid.Row="1">
+            <TextBlock Text="Coins" Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/>
+            <Image x:Name="CoinView" Width="84" Height="84" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="A coin in this seed's color"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Grid.Row="1">
+            <TextBlock Text="Red coins" Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/>
+            <Image x:Name="RedCoinView" Width="84" Height="84" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="A red coin in this seed's color"/>
+          </StackPanel>
+          <TextBlock x:Name="LooksHint" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="2" Margin="8,6,0,0" FontSize="12" FontFamily="Segoe UI" TextAlignment="Center" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Soft}" Text="Set Mario or Coins under Looks to see this seed's colors."/>
+        </Grid>
       </Grid>
     </ScrollViewer>
         <DockPanel Grid.Row="1" Margin="40,14,28,24">
           <DockPanel x:Name="RomRow" DockPanel.Dock="Bottom" Margin="0,14,0,0" MinHeight="28" LastChildFill="False">
             <TextBlock Text="ROM" Foreground="{DynamicResource Soft}" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <TextBlock x:Name="RomName" MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <Button x:Name="ChangeRom" Style="{StaticResource Link}" Content="Choose another"/>
+            <Button x:Name="ChangeRom" Style="{StaticResource Link}" Content="Choose ROM"/>
           </DockPanel>
           <CheckBox x:Name="Dark" DockPanel.Dock="Right" Style="{StaticResource SunMoon}" ToolTip="Light or dark" AutomationProperties.Name="Dark mode"/>
           <StackPanel Orientation="Horizontal">

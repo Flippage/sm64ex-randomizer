@@ -75,5 +75,15 @@ int main(void) {
         /* Songs it never changes. */
         CHECK_EQ(rando_other_song(seed, SEQ_EVENT_CUTSCENE_CREDITS), SEQ_EVENT_CUTSCENE_CREDITS);
     }
+
+    /* The launcher picks the same colors by itself: LauncherTests.cs has the same number. */
+    u32 hash = 0x811C9DC5;
+    for (u32 seed = 0; seed < 100000; seed++) {
+        u8 all[9][3] = { { 0 } };
+        rando_mario_colors(seed, 2, all);
+        rando_coin_colors(seed, all + 6);
+        for (int i = 0; i < 27; i++) hash = (hash ^ all[i / 3][i % 3]) * 0x01000193;
+    }
+    CHECK_EQ(hash, 0x2D4FD64Du);
     return check_report("colors");
 }

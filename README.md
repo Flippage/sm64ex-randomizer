@@ -3,8 +3,8 @@
 Super Mario 64 Randomizer 1.1.2 as a Windows game: widescreen, 60 fps, progress that stays collected, and a launcher
 for the seed, options and save file. Built on the sm64ex PC port.
 
-You need your own Super Mario 64 ROM, the original USA version. This page and its downloads have no ROM, and no pictures,
-sounds or music from the game.
+You need your own Super Mario 64 ROM, the original USA version. The download has no ROM, and no pictures, sounds or
+music from the game: the launcher takes them from your ROM.
 
 ![The launcher, with the seed, presets and save files on the left and all options on the right](docs/launcher.png)
 
@@ -14,10 +14,11 @@ sounds or music from the game.
    it: right-click it and choose **Extract All**. It needs Windows 10 or 11, and nothing to install.
 2. Open `SM64 Randomizer.exe`. The first time, it asks for your ROM: a `.z64`, `.n64` or `.v64` file. It takes the levels,
    pictures and sounds from it, which takes a few seconds. A ROM in the same folder is found by itself.
-3. Pick a file, seed and options, and press Start. The game starts in that file.
+3. Pick a file, seed and options, and press Start. The game starts in that file. Mario and the coins under the seed show
+   the colors you'll get.
 
 Windows may warn about the launcher because it's a small program that isn't signed: **More info > Run anyway** opens it.
-The launcher remembers your ROM, and **Choose another** at the bottom left changes it. To update, unpack the new zip over
+The launcher remembers your ROM, and **Choose ROM** at the bottom left changes it. To update, unpack the new zip over
 the old folder.
 
 **Same seed as a friend:** send them the code under the seed (like `SMR2-12345-74606-3`). It holds the seed, the
