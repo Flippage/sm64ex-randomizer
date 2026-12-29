@@ -16,32 +16,12 @@
 
 static bool sPretendAll;
 
-static u64 mix(u64 hash, u64 value) {
-    for (int i = 0; i < 8; i++) {
-        hash = (hash ^ (value >> i * 8 & 0xFF)) * 1099511628211ULL;
-    }
-    return hash != 0 ? hash : 1; /* 0 means no source */
-}
-
 static bool collected(u64 source, u8 slot) {
     return sPretendAll || rando_record_has(source, slot);
 }
 
-void rando_coin_source(struct Object *obj, s16 area, u32 model, s16 x, s16 y, s16 z, u32 behParams) {
-    if (!rando_keep()) return;
-    u64 hash = mix(mix(mix(1469598103934665603ULL, gCurrLevelNum), area), model);
-    hash = mix(mix(mix(hash, (u16) x), (u16) y), (u16) z);
-    /* The second byte changes as things are collected or killed on this visit. */
-    hash = mix(hash, behParams & 0xFFFF00FF);
-    /* A level can list the same thing twice in one spot. */
-    for (int i = 0; i < OBJECT_POOL_CAPACITY; i++) {
-        const struct Object *other = &gObjectPool[i];
-        if ((other->activeFlags & ACTIVE_FLAG_ACTIVE) && other->coinSource == hash && other != obj) {
-            hash = mix(hash, 2);
-            i = -1;
-        }
-    }
-    obj->coinSource = hash;
+void rando_coin_source(struct Object *obj) {
+    if (rando_keep()) obj->coinSource = obj->randoId;
 }
 
 void rando_coin_inherit(struct Object *child, struct Object *maker) {
@@ -55,7 +35,8 @@ void rando_coin_inherit(struct Object *child, struct Object *maker) {
 }
 
 void rando_coin_sibling(struct Object *child, u32 number) {
-    if (child->coinSource != 0) child->coinSource = mix(child->coinSource, number);
+    /* A maker's own source is its 32-bit number, so the other half is free. */
+    if (child->coinSource != 0) child->coinSource |= (u64) (number + 1) << 32;
 }
 
 /* A coin lying around from the same source. */

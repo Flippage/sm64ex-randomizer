@@ -20,8 +20,9 @@ star lands when a boss or something like it releases it, how enemies move, and t
 enter it with shuffled entrances. The rest is in the same place for both of you.
 
 **Same places as the original:** with the same seed and options, things are where SM64 Randomizer 1.1.2 puts them on an
-N64 emulator. `tests/rando/check_original.py` compares over 4,000 places read from the running original. Runs started
-with an older version keep the places they had, and codes that begin with `SMR1` are from that version: ask for a new one.
+N64 emulator. `tests/rando/check_original.py` compares over 4,000 places read from the running original. Start a new
+run if yours is from an older version: its collected coins come back, and a few things may have moved. Codes that begin
+with `SMR1` are from an older version too: ask for a new one.
 
 Coins over a void hang there and can be taken, while the original removes them. With Keep progress, one you take on your
 way down stays yours.

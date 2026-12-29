@@ -499,8 +499,7 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
 
             object->behavior = script;
             object->randoId = spawnInfo->randoId;
-            rando_coin_source(object, spawnInfo->areaIndex, spawnInfo->model, spawnInfo->startPos[0],
-                              spawnInfo->startPos[1], spawnInfo->startPos[2], spawnInfo->behaviorArg);
+            rando_coin_source(object);
 
             // Done here so that it's known before Mario is put there.
             if (script == segmented_to_virtual(bhvSpinAirborneWarp)) {

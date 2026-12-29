@@ -16,7 +16,7 @@ struct Record {
 };
 _Static_assert(sizeof(struct Header) == 16 && sizeof(struct Record) == 12, "the file format has no gaps");
 
-#define VERSION 1
+#define VERSION 2 /* 1 knew coins by where the original puts them */
 #define MAX_RECORDS 8192 /* the game has about 3000 coins */
 #define TABLE_SIZE 32768 /* a power of two, so that searches stay short */
 #define NUM_COURSES 32

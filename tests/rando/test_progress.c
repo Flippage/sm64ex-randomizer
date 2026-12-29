@@ -126,7 +126,7 @@ static void survives_saving(void) {
 
 /* The format is written down in the plan, so check the bytes themselves. */
 static void has_the_right_bytes(void) {
-    static const u8 expected[] = { 'S', 'M', 'R', 'P', 1, 0, 0, 0, 0x39, 0x30, 0, 0, 1, 0, 0, 0,
+    static const u8 expected[] = { 'S', 'M', 'R', 'P', 2, 0, 0, 0, 0x39, 0x30, 0, 0, 1, 0, 0, 0,
                                    8, 7, 6, 5, 4, 3, 2, 1, 9, 3, 5, 0 };
     u8 data[100];
     clean();
@@ -135,7 +135,7 @@ static void has_the_right_bytes(void) {
     CHECK_EQ(read_file(1, "progress", data, sizeof(data)), sizeof(expected) + 4);
     CHECK_EQ(memcmp(data, expected, sizeof(expected)), 0);
     /* Python: zlib.crc32(expected) */
-    CHECK_EQ(data[28] | data[29] << 8 | data[30] << 16 | (u32) data[31] << 24, 0xB41A402Bu);
+    CHECK_EQ(data[28] | data[29] << 8 | data[30] << 16 | (u32) data[31] << 24, 0xEC04E903u);
 }
 
 static void stored_once(void) {

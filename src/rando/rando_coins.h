@@ -4,13 +4,13 @@
 #include <stdbool.h>
 #include "types.h"
 
-/* Keeps coins collected. Every object that is a coin or can give coins has a source: a number worked out from
-   where the original game puts it, so it's the same in every act, on every visit and for every seed.
+/* Keeps coins collected. Every object that is a coin or can give coins has a source: its own number
+   (randoId), which no other object has, and which is the same in every act, on every visit and for every seed.
    A coin is its giver's source plus which of its coins it is. Objects without a source work as in the original,
    and with Keep progress off nothing gets one. */
 
-/* For a new object from the level's own lists, with what those lists say about it. */
-void rando_coin_source(struct Object *obj, s16 area, u32 model, s16 x, s16 y, s16 z, u32 behParams);
+/* For a new object from the level's own lists, once it has its number. */
+void rando_coin_source(struct Object *obj);
 /* Gives a new object its maker's source. */
 void rando_coin_inherit(struct Object *child, struct Object *maker);
 /* For makers of several objects that each have coins of their own. */

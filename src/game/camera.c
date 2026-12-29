@@ -3271,6 +3271,7 @@ void reset_camera(struct Camera *c) {
     gCutsceneObjSpawn = 0;
     gObjCutsceneDone = FALSE;
     gCutsceneFocus = NULL;
+    gCameraShowsStar = FALSE;
     unused8032CFC8 = 0;
     unused8032CFCC = 0;
     gSecondCameraFocus = NULL;

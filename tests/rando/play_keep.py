@@ -11,6 +11,7 @@ RANDOM_STARTS, USUAL_STARTS = 74606, 74574
 KEEP, RESET = f'SMR2-{SEED}-{USUAL_STARTS}-2', f'SMR2-{SEED}-{USUAL_STARTS}-0'
 BOB, COURSE, GROUNDS = 9, 1, 16
 WDW, WDW_COURSE = 11, 11
+JRB = 12, 3
 WF, WF_COURSE = 24, 2  # Bob-omb Battlefield has no blue coins
 IDLE = 0x0C400201
 CASTLE = 6
@@ -28,7 +29,7 @@ def start(name, n, code=KEEP, slot=1, fresh=True, more=()):
 
 def write_progress(save, records, seed=SEED, slot=1):
     """records: (source, slot, course, value, flags)"""
-    data = b'SMRP' + struct.pack('<3I', 1, seed, len(records)) + b''.join(struct.pack('<Q4B', *r) for r in records)
+    data = b'SMRP' + struct.pack('<3I', 2, seed, len(records)) + b''.join(struct.pack('<Q4B', *r) for r in records)
     with open(os.path.join(save, f'slot{slot}.progress'), 'wb') as f: f.write(data + struct.pack('<I', zlib.crc32(data)))
 
 
@@ -371,6 +372,60 @@ def slots_and_off():
     return 'with Keep progress off levels reset, and a new run clears only its own slot'
 
 
-TESTS = [survives, leaving, hundred, red_star, secrets, enemies, slots_and_off]
+def twin_rings():
+    """Jolly Roger Bay has two rings of coins that the original puts in one spot. Only the seed moves them apart."""
+    def rings(g):
+        return {g.obj(o, 'randoId', 'I'): o for o in g.objects('bhvCoinFormation')
+                if g.obj(o, 'oBehParams2ndByte', 'i') == 0x12 and g.obj(o, 'randoId', 'I') >> 28 == 1}  # from the level's script
+    def ring_coins(g, ring):
+        g.place(*g.obj(ring, 'oPosX', '3f'))
+        source = g.obj(ring, 'coinSource', 'Q')
+        def look():
+            settle(g)
+            return [c for bhv in ('bhvCoinFormationSpawn', 'bhvYellowCoin') for c in coins(g, bhv).values() if c.source == source]
+        g.wait(look, 8, "the ring's coins"); time.sleep(0.2)
+        return look()
+    for turn in (0, 1):  # whichever of them the game makes first
+        g = start(f'twins {turn}', turn)
+        try:
+            go(g, 1, *JRB)
+            twins = rings(g)
+            P.expect(len(twins) == 2, f'{len(twins)} rings')
+            mine, other = sorted(twins, reverse=turn)
+            source = g.obj(twins[mine], 'coinSource', 'Q')
+            taken = lambda: [r for r in read_progress(g.save) if r[0] == source]
+            for _ in range(20):
+                if len(taken()) == 8: break
+                left = [c for c in ring_coins(g, twins[mine]) if not c.spent]
+                if left: grab(g, left[0].at)
+            P.expect(len(taken()) == 8, f'only {len(taken())} coins of the first ring were taken')
+            g.change_area(2); g.change_area(1)
+            ring = rings(g).get(other)
+            P.expect(ring, 'the other ring is gone')
+            found = ring_coins(g, ring); P.pic(g, f'other ring {turn}')
+            P.expect(not all(c.spent for c in found), 'the other ring looks collected')
+        finally: g.close()
+    return 'after one of the two rings is collected and the bay loads again, the other still has its coins'
+
+
+def leaving_star_scene():
+    g = start('star scene', 2)
+    try:
+        go(g)
+        for _ in range(7): grab(g, next(c for c in coins(g, 'bhvRedCoin').values() if not c.spent).at)
+        last = next(c for c in coins(g, 'bhvRedCoin').values() if not c.spent)
+        g.place(-2713, 152, 5778)
+        g.wait(lambda: g.mario('action', 'I') == IDLE, 15, 'Mario to stand still')
+        g.set_obj(last.at, 'oPosX', '3f', *g.mario('pos', '3f'))  # so he needn't move for it
+        g.wait(lambda: g.r('gCameraShowsStar', 'B'), 10, 'the camera to show the star')
+        M.pause_and_choose(g, 1)
+        g.wait(lambda: g.level() == CASTLE, 15, 'the castle')
+        time.sleep(1)
+        P.expect(not g.r('gCameraShowsStar', 'B'), "the castle's rooms are drawn as if a star was being shown")
+    finally: g.close()
+    return "leaving while the camera shows a star doesn't upset the next level's rooms"
+
+
+TESTS = [survives, leaving, hundred, red_star, secrets, enemies, slots_and_off, twin_rings, leaving_star_scene]
 if __name__ == '__main__':
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))
