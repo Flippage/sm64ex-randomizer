@@ -44,7 +44,7 @@ def dump(folder, name, code, first, last, levels, *more):
     save = os.path.join(folder, name)
     os.makedirs(save, exist_ok=True)
     out = os.path.join(save, 'layout.txt')
-    run = subprocess.run([EXE, '--savepath', save, '--new', f'SMR1-0-{code}-2', '--dump-layout', out,
+    run = subprocess.run([EXE, '--savepath', save, '--new', f'SMR2-0-{code}-2', '--dump-layout', out,
                           '--seed-range', f'{first}-{last}', '--levels', ','.join(map(str, levels)), *more],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT, cwd=os.path.dirname(EXE))
     with open(out, encoding='ascii') as f:

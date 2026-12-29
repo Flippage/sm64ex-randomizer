@@ -259,6 +259,7 @@ sealed class Launcher {
     void Change(Action<RunPlan> change) {
         RunPlan before = plan.Copy();
         change(plan);
+        if (plan.Code != before.Code) plan.Layout = RunPlan.NewLayout; // only new runs change
         draft = plan.Copy();
         problem = null;
         Refresh();
@@ -391,7 +392,7 @@ sealed class Launcher {
     void UseCode(string text) {
         CodeResult result = CodeResult.Ok;
         Change(p => result = p.TryPaste(text));
-        if (result == CodeResult.BadFormat) ShowProblem("That doesn't look like a share code. Copy one first, such as SMR1-12345-74606-127.");
+        if (result == CodeResult.BadFormat) ShowProblem("That doesn't look like a share code. Copy one first, such as SMR2-12345-74606-127.");
         if (result == CodeResult.WrongVersion) ShowProblem("That code is from a different version of the game.");
         if (result == CodeResult.BadValue) ShowProblem("That code has a setting this game doesn't know.");
     }
@@ -494,7 +495,7 @@ sealed class Launcher {
             textureFix.IsChecked = !lines.Contains("original textures");
             if (lines.Length < 3) return;
             if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
-            if (draft.TryPaste(lines[1]) == CodeResult.Ok) draft.TrySetLooks(lines[2]);
+            if (draft.TryPaste(lines[1].Replace("SMR1-", "SMR2-")) == CodeResult.Ok) draft.TrySetLooks(lines[2]);
         } catch (IOException) {
         } catch (UnauthorizedAccessException) {
         }

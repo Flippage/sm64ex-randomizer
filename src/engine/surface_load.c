@@ -687,6 +687,7 @@ void transform_object_vertices(s16 **data, s16 *vertexData) {
     register s16 *vertices;
     register f32 vx, vy, vz;
     register s32 numVertices;
+    s32 i;
 
     Mat4 *objectTransform;
     Mat4 m;
@@ -712,9 +713,12 @@ void transform_object_vertices(s16 **data, s16 *vertexData) {
         vz = *(vertices++);
 
         //! No bounds check on vertex data
-        *vertexData++ = (s16)(vx * m[0][0] + vy * m[1][0] + vz * m[2][0] + m[3][0]);
-        *vertexData++ = (s16)(vx * m[0][1] + vy * m[1][1] + vz * m[2][1] + m[3][1]);
-        *vertexData++ = (s16)(vx * m[0][2] + vy * m[1][2] + vz * m[2][2] + m[3][2]);
+        for (i = 0; i < 3; i++) {
+            f32 turned = vx * m[0][i] + vy * m[1][i] + vz * m[2][i];
+            // 1.1.2 also drops the fraction before moving it, which decides whether some spots are free.
+            if (rando_places_match()) turned = (s16) turned;
+            *vertexData++ = (s16)(turned + m[3][i]);
+        }
     }
 
     *data = vertices;

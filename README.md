@@ -12,12 +12,16 @@ finished game to download: you build it from your own Super Mario 64 (USA) ROM, 
 
 Open `SM64 Randomizer.exe`, pick a file, seed and options, and press Start. The game starts in that file.
 
-**Same seed as a friend:** send them the code under the seed (like `SMR1-12345-74606-3`). It holds the seed, the
+**Same seed as a friend:** send them the code under the seed (like `SMR2-12345-74606-3`). It holds the seed, the
 options and the extras. Colors, music and sky aren't in it, so each of you can choose your own.
 
 A few things differ for each player and each time, as in the original randomizer: where Mario starts in a level, where a
 star lands when a boss or something like it releases it, how enemies move, and the size Tiny-Huge Island has when you
 enter it with shuffled entrances. The rest is in the same place for both of you.
+
+**Same places as the original:** with the same seed and options, things are where SM64 Randomizer 1.1.2 puts them on an
+N64 emulator. `tests/rando/check_original.py` compares over 4,000 places read from the running original. Runs started
+with an older version keep the places they had, and codes that begin with `SMR1` are from that version: ask for a new one.
 
 Lives are unlimited: dying never ends the game, so there is no counter for them.
 

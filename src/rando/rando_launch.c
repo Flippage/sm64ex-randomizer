@@ -51,7 +51,7 @@ static void read_code(const char *code) {
                          "You and your friend need the same version.", code);
         default:
             rando_refuse("This isn't a share code the game can use:\n%s\n\n"
-                         "A share code looks like SMR1-12345-74606-3.", code);
+                         "A share code looks like SMR2-12345-74606-3.", code);
     }
 }
 
@@ -98,7 +98,7 @@ static void start_new_run(void) {
     if (sKeepOldStars && save_file_exists(sNewRun.slot - 1)) {
         rando_refuse("Slot %d has stars saved from before it had a randomizer run.\n\n"
                      "To erase them and start a run, add a share code:\n"
-                     "--slot %d --new SMR1-12345-74606-3", sNewRun.slot, sNewRun.slot);
+                     "--slot %d --new SMR2-12345-74606-3", sNewRun.slot, sNewRun.slot);
     }
     /* Stars first: if the PC stops in between, the old run is empty instead of the new one half done. */
     save_file_erase(sNewRun.slot - 1);

@@ -59,6 +59,7 @@ void rando_dump_prepare(void) {
     rando_settings_unpack(settings, &gRandoRun.settings);
     gRandoRun.extras = extras;
     gRandoRun.slot = 1;
+    gRandoRun.layout = RANDO_LAYOUT;
     while (sNumLevels < MAX_LEVELS) {
         long level = strtol(text, &end, 10);
         if (end == text || level < LEVEL_MIN || level > LEVEL_MAX) {

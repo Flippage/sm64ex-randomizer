@@ -50,8 +50,8 @@ static bool write_run(void) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     const struct RandoLooks *l = &gRandoRun.looks;
     int n = snprintf(text, sizeof(text),
-                     "layout=1\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n",
-                     (unsigned) gRandoRun.seed, (unsigned) rando_settings_pack(&gRandoRun.settings),
+                     "layout=%d\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n",
+                     gRandoRun.layout, (unsigned) gRandoRun.seed, (unsigned) rando_settings_pack(&gRandoRun.settings),
                      (unsigned) gRandoRun.extras, l->mario, l->music, l->sky, l->coins, l->stars);
     rando_slot_path(gRandoRun.slot, "run", path);
     return rando_write_atomic(path, text, n);
@@ -128,7 +128,7 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
     const char *looks = find_line(text, "looks");
     memset(run, 0, sizeof(*run));
     run->slot = slot;
-    if (!find_number(text, "layout", 1, &layout) || layout != 1
+    if (!find_number(text, "layout", RANDO_LAYOUT, &layout) || layout == 0
         || !find_number(text, "seed", RANDO_SEED_MAX, &run->seed)
         || !find_number(text, "settings", 0xFFFFFFFF, &settings)
         || !rando_settings_unpack(settings, &run->settings)
@@ -136,6 +136,7 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
         || looks == NULL || !rando_looks_parse(looks, &run->looks)) {
         return RANDO_RUN_UNREADABLE;
     }
+    run->layout = layout;
     return RANDO_RUN_READY;
 }
 
@@ -146,6 +147,7 @@ enum RandoRunFile rando_run_check(int slot) {
 
 bool rando_run_start(const struct RandoRun *run) {
     gRandoRun = *run;
+    gRandoRun.layout = RANDO_LAYOUT;
     return write_run();
 }
 

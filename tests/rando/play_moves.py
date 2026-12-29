@@ -7,7 +7,7 @@ Usage: python tests/rando/play_moves.py <folder for pictures and saves> [test na
 import math, os, random, struct, sys, time
 import drive, play_basics as P, play_keep as K, play_run as R
 
-OFF, ON = f'SMR1-{K.SEED}-{K.USUAL_STARTS}-2', f'SMR1-{K.SEED}-{K.USUAL_STARTS}-3'
+OFF, ON = f'SMR2-{K.SEED}-{K.USUAL_STARTS}-2', f'SMR2-{K.SEED}-{K.USUAL_STARTS}-3'
 A, B, Z, START, RT = 0x8000, 0x4000, 0x2000, 0x1000, 0x0010
 BEFORE = None
 
@@ -29,13 +29,16 @@ def script(seed):
 
 
 def trace(name, n, exe, info, moves, code, seconds):
-    """Plays a script. Returns what Mario did in each frame that could be read."""
+    """Plays a script. Returns what Mario did in each frame that could be read.
+    Without a code it goes on with a run from before layouts matched 1.1.2, which the old game can read too."""
     save = R.folder(name)
     os.makedirs(save, exist_ok=True)
     with open(os.path.join(save, 'cont.m64'), 'wb') as f: f.write(moves)
+    with open(os.path.join(save, 'slot1.run'), 'w', newline='') as f:
+        f.write(f'layout=1\nseed={K.SEED}\nsettings={K.USUAL_STARTS}\nextras=2\nlooks=0,0,0,0,0\nvisits=\n')
     here = os.getcwd()
     os.chdir(save)  # where the game looks for the script
-    try: g = drive.Game(save, size=(640, 360), exe=exe, args=['--slot', '1', '--new', code], pos=(20 + 300 * n, 20), info=info)
+    try: g = drive.Game(save, size=(640, 360), exe=exe, args=['--slot', '1'] + (['--new', code] if code else ['--continue']), pos=(20 + 300 * n, 20), info=info)
     finally: os.chdir(here)
     seen, size = {}, g.i['MarioState.forwardVel'] + 4
     try:
@@ -61,8 +64,8 @@ def off_is_as_before():
     for seed in (1, 2):
         moves = script(seed)
         with ThreadPoolExecutor(2) as pool:
-            old = pool.submit(trace, f'before{seed}', 0, BEFORE, info, moves, OFF, 50)
-            new = pool.submit(trace, f'now{seed}', 1, None, None, moves, OFF, 50)
+            old = pool.submit(trace, f'before{seed}', 0, BEFORE, info, moves, None, 50)
+            new = pool.submit(trace, f'now{seed}', 1, None, None, moves, None, 50)
             old, new = old.result(), new.result()
         both = sorted(set(old) & set(new))
         for at in both:

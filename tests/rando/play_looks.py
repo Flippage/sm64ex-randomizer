@@ -8,7 +8,7 @@ import drive, play_basics as P
 from play_run import folder
 
 P.OUT = OUT = os.path.abspath(sys.argv[1])
-CODE = 'SMR1-12345-74606-3'
+CODE = 'SMR2-12345-74606-3'
 BOB, CASTLE = 9, 6
 YELLOW, RED, BLUE = 'coin_seg3_vertex_030056C0', 'coin_seg3_vertex_03005740', 'coin_seg3_vertex_03005700'
 STARS = ('bhvStar', 'bhvStarNoRandom')

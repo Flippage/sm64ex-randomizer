@@ -12,7 +12,7 @@ FALLING, FLYING, JUMPING = 0x0100088C, 0x10880899, 0x03000880
 PREPARE_CANNON, STAR_CUTSCENES, TIME_STOP = 150, (173, 176), 2
 
 
-def game(name, n, extras, settings=K.USUAL_STARTS): return K.start(name, n, code=f'SMR1-{K.SEED}-{settings}-{2 | extras}')
+def game(name, n, extras, settings=K.USUAL_STARTS): return K.start(name, n, code=f'SMR2-{K.SEED}-{settings}-{2 | extras}')
 def camera_scene(g): return g.r(g.r('gCamera', 'Q'), 'B', g.i['Camera.cutscene'])
 def first(g, bhv, ok=lambda o: True): return next((o for o in g.objects(bhv) if ok(o)), None)
 def kind(g, at): return g.obj(at, 'oBehParams', 'I') >> 16 & 0xFF

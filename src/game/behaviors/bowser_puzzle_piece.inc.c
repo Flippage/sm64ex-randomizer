@@ -122,7 +122,7 @@ void bhv_lll_bowser_puzzle_loop(void) {
     UNUSED struct Object *sp28;
     switch (o->oAction) {
         case BOWSER_PUZZLE_ACT_SPAWN_PIECES:
-            bhv_lll_bowser_puzzle_spawn_pieces(480.0f);
+            bhv_lll_bowser_puzzle_spawn_pieces(512.0f);
             break;
         case BOWSER_PUZZLE_ACT_WAIT_FOR_COMPLETE:
             // If both completion flags are set and Mario is within 1000 units...
@@ -230,19 +230,19 @@ void bhv_lll_bowser_puzzle_piece_idle(void) {
 }
 
 void bhv_lll_bowser_puzzle_piece_move_left(void) {
-    bhv_lll_bowser_puzzle_piece_move(-120.0f, 0.0f, 4, 4);
+    bhv_lll_bowser_puzzle_piece_move(-128.0f, 0.0f, 4, 4);
 }
 
 void bhv_lll_bowser_puzzle_piece_move_right(void) {
-    bhv_lll_bowser_puzzle_piece_move(120.0f, 0.0f, 4, 5);
+    bhv_lll_bowser_puzzle_piece_move(128.0f, 0.0f, 4, 5);
 }
 
 void bhv_lll_bowser_puzzle_piece_move_up(void) {
-    bhv_lll_bowser_puzzle_piece_move(0.0f, -120.0f, 4, 6);
+    bhv_lll_bowser_puzzle_piece_move(0.0f, -128.0f, 4, 6);
 }
 
 void bhv_lll_bowser_puzzle_piece_move_down(void) {
-    bhv_lll_bowser_puzzle_piece_move(0.0f, 120.0f, 4, 3);
+    bhv_lll_bowser_puzzle_piece_move(0.0f, 128.0f, 4, 3);
 }
 
 void (*sBowserPuzzlePieceActions[])(void) = {

@@ -13,10 +13,13 @@ def spent(g, at): return g.obj(at, 'spent', 'B')
 
 
 def look(g, at, back=600, up=100):
-    """Stands before an object, so it's drawn."""
-    K.settle(g)
-    x, y, z = g.obj(at, 'oPosX', '3f')
-    g.place(x, y + up, z + back, -0x8000); time.sleep(0.4)
+    """Stands before an object, so it's drawn. On another side if the level ends there."""
+    for dx, dz, yaw in ((0, back, -0x8000), (0, -back, 0), (back, 0, -0x4000), (-back, 0, 0x4000)):
+        K.settle(g)
+        x, y, z = g.obj(at, 'oPosX', '3f')
+        g.place(x + dx, y + up, z + dz, yaw); time.sleep(0.4)
+        now = g.mario('pos', '3f')
+        if max(abs(now[0] - x), abs(now[2] - z)) < back + 200: return
 
 
 def give_stars(g, course, bits):

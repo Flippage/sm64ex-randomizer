@@ -8,7 +8,7 @@ import drive, play_basics as P, play_modes as M, play_run as R
 SEED = 12345
 # The Default options. Without random starting spots, tests know what's around Mario when he comes in.
 RANDOM_STARTS, USUAL_STARTS = 74606, 74574
-KEEP, RESET = f'SMR1-{SEED}-{USUAL_STARTS}-2', f'SMR1-{SEED}-{USUAL_STARTS}-0'
+KEEP, RESET = f'SMR2-{SEED}-{USUAL_STARTS}-2', f'SMR2-{SEED}-{USUAL_STARTS}-0'
 BOB, COURSE, GROUNDS = 9, 1, 16
 WDW, WDW_COURSE = 11, 11
 WF, WF_COURSE = 24, 2  # Bob-omb Battlefield has no blue coins

@@ -73,7 +73,10 @@ u32 rando_settings_pack(const struct RandoSettings *s);
 /* False, leaving out untouched, when id is not a combination the game supports. */
 bool rando_settings_unpack(u32 id, struct RandoSettings *out);
 
-/* Share codes: SMR1-<seed>-<settings>-<extras> */
+/* How places follow from a seed. Goes up when they change, so that old runs and codes can be told apart. */
+#define RANDO_LAYOUT 2
+
+/* Share codes: SMR<layout>-<seed>-<settings>-<extras> */
 void rando_code_format(char out[32], u32 seed, u32 settings, u32 extras);
 /* Outputs are only written when the result is RANDO_CODE_OK. */
 enum RandoCodeResult rando_code_parse(const char *in, u32 *seed, u32 *settings, u32 *extras);

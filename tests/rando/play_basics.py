@@ -10,7 +10,7 @@ OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else '.'
 CASTLE, BOB, GROUNDS, WF, TOTWC, BOWSER_1 = 6, 9, 16, 24, 29, 30
 KEY_1, WING_CAP, BASEMENT_OPEN = 1 << 4, 1 << 1, 1 << 6
 DIALOG_BUTTON = 'a'
-CALM = 'SMR1-1-131598-3'  # nothing shuffled: usual doors, keys and entrances
+CALM = 'SMR2-1-131598-3'  # nothing shuffled: usual doors, keys and entrances
 
 
 def pic(g, name): g.shot(os.path.join(g.save, name + '.png'))
@@ -110,8 +110,10 @@ def cap_switch():
         read_messages(g)
         x, y, z = g.obj(switch, 'oPosX', '3f')
         g.set_mario('action', 'I', 0x0100088C)  # falling, not flying
+        g.set_mario('forwardVel', 'f', 0)
         g.place(x, y + 150, z)
         g.wait(lambda: g.saved()[0] & WING_CAP, 10, 'the switch to press')
+        g.set_mario('forwardVel', 'f', 0); g.place(x, g.mario('pos', '3f')[1], z)  # it can be on a slope, and he slides off
         time.sleep(2); pic(g, '1_switch')
         press_until(g, lambda: g.obj(switch, 'oAction', 'i') == 3, 15, 'the switch dialog')
         g.set_mario('action', 'I', 0x0100088C)

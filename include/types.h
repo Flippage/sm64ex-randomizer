@@ -206,6 +206,7 @@ struct Object
     } ptrData;
 #endif
     /*0x1C8*/ u32 randoId; // rando_rng.h
+    u32 randoAddress; // only for objects made by others. See rando_address.h
     u32 starColor; // 0xFFRRGGBB, or 0 for the usual color. See rando_looks.h
     // Kept coins. See rando_coins.h
     u64 coinSource; // 0 for none

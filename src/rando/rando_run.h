@@ -6,6 +6,7 @@
 
 /* One save slot's run, kept in slotN.run in the save folder. */
 struct RandoRun {
+    u8 layout; /* RANDO_LAYOUT, or 1 for a run from before the places matched 1.1.2 */
     u8 slot; /* 1 to 4 */
     u32 seed;
     struct RandoSettings settings;

@@ -34,28 +34,29 @@ static class LauncherTests {
     }
 
     static void Codes() {
-        Eq(Parse("  smr1-12345-74606-3 \n"), CodeResult.Ok, "spaces and small letters");
-        Eq(Parse("SMR1-12345-74606-127"), CodeResult.Ok, "every extra");
-        Eq(Parse("SMR2-12345-74606-3"), CodeResult.WrongVersion, "newer code");
-        Eq(Parse("SMR1-100000-74606-3"), CodeResult.BadValue, "seed too big");
-        Eq(Parse("SMR1-12345-262144-3"), CodeResult.BadValue, "settings too big");
-        Eq(Parse("SMR1-12345-262143-3"), CodeResult.BadValue, "settings that don't exist");
-        Eq(Parse("SMR1-12345-74606-128"), CodeResult.BadValue, "unknown extra");
-        Eq(Parse("SMR1-99999999999999999999-74606-3"), CodeResult.BadValue, "huge number");
-        foreach (string bad in new[] { "SMR1-12345-74606", "SMR1-12345-74606-3-1", "SMR1-12345-74606-3x",
-                                       "SMR1--12345-74606-3", "SMR1-\u0661-74606-3", "", "hello", null }) {
+        Eq(Parse("  smr2-12345-74606-3 \n"), CodeResult.Ok, "spaces and small letters");
+        Eq(Parse("SMR2-12345-74606-127"), CodeResult.Ok, "every extra");
+        Eq(Parse("SMR3-12345-74606-3"), CodeResult.WrongVersion, "newer code");
+        Eq(Parse("SMR1-12345-74606-3"), CodeResult.WrongVersion, "code from before layouts matched 1.1.2");
+        Eq(Parse("SMR2-100000-74606-3"), CodeResult.BadValue, "seed too big");
+        Eq(Parse("SMR2-12345-262144-3"), CodeResult.BadValue, "settings too big");
+        Eq(Parse("SMR2-12345-262143-3"), CodeResult.BadValue, "settings that don't exist");
+        Eq(Parse("SMR2-12345-74606-128"), CodeResult.BadValue, "unknown extra");
+        Eq(Parse("SMR2-99999999999999999999-74606-3"), CodeResult.BadValue, "huge number");
+        foreach (string bad in new[] { "SMR2-12345-74606", "SMR2-12345-74606-3-1", "SMR2-12345-74606-3x",
+                                       "SMR2--12345-74606-3", "SMR2-\u0661-74606-3", "", "hello", null }) {
             Eq(Parse(bad), CodeResult.BadFormat, "'" + bad + "'");
         }
         var plan = new RunPlan();
-        plan.TryPaste("SMR1-00042-223824-1");
+        plan.TryPaste("SMR2-00042-223824-1");
         Eq(plan.Seed, 42, "pasted seed");
-        Eq(plan.Code, "SMR1-00042-223824-1", "a pasted code comes back the same");
+        Eq(plan.Code, "SMR2-00042-223824-1", "a pasted code comes back the same");
         Eq(plan["Moveset"], 1, "pasted moveset");
         Eq(plan["Keep"], 0, "pasted keep");
 
         int valid = 0, wrong = 0;
         for (uint id = 0; id < 262144; id++) {
-            if (plan.TryPaste("SMR1-1-" + id + "-0") == CodeResult.Ok) {
+            if (plan.TryPaste("SMR2-1-" + id + "-0") == CodeResult.Ok) {
                 valid++;
                 if (plan.Settings != id) wrong++;
             }
@@ -151,7 +152,15 @@ static class LauncherTests {
             SaveSlot slot = SaveSlot.Read(folder, 2);
             Eq(slot.State, SlotState.Run, "a run");
             Eq(slot.Stars, 0, "no star file yet");
-            Eq(slot.Plan.Code, "SMR1-86813-222580-3", "its code");
+            Eq(slot.Plan.Code, "SMR1-86813-222580-3", "the code of a run from before layouts matched 1.1.2");
+            Eq(slot.Plan.NewArguments(2), "--slot 2 --new SMR2-86813-222580-3 --looks 2,1,1,1,2", "starting over uses the new layouts");
+            RunPlan changed = slot.Plan.Copy();
+            Eq(changed.Code, slot.Plan.Code, "a copy keeps the layout");
+            Eq(changed.TryPaste("SMR2-86813-222580-3"), CodeResult.Ok, "the same seed as a new code");
+            Eq(changed.Code, "SMR2-86813-222580-3", "is for the new layouts");
+            File.WriteAllText(run, "layout=2\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\n");
+            Eq(SaveSlot.Read(folder, 2).Plan.Code, "SMR2-00005-74606-3", "the code of a new run");
+            File.WriteAllText(run, "layout=1\nseed=86813\nsettings=222580\nextras=3\nlooks=2,1,1,1,2\n");
             Eq(slot.Plan["StarColors"], 2, "its looks");
 
             // 7 stars in the first course with its cannon open, 1 in the second, 2 in the castle
@@ -167,7 +176,7 @@ static class LauncherTests {
 
             File.WriteAllBytes(saves, Saves(3, 1, 1));
             Eq(SaveSlot.Read(folder, 3).State, SlotState.StarsOnly, "stars without a run");
-            foreach (string bad in new[] { "", "layout=2\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n",
+            foreach (string bad in new[] { "", "layout=3\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n",
                                            "layout=1\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,7\nvisits=\n",
                                            "layout=1\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n" }) {
                 File.WriteAllText(run, bad);
@@ -181,7 +190,7 @@ static class LauncherTests {
     static void Arguments() {
         var plan = new RunPlan { Seed = 7 };
         plan["Mario"] = 2;
-        Eq(plan.NewArguments(3), "--slot 3 --new SMR1-00007-74606-127 --looks 2,0,0,0,0", "a new run");
+        Eq(plan.NewArguments(3), "--slot 3 --new SMR2-00007-74606-127 --looks 2,0,0,0,0", "a new run");
     }
 
     static int Main(string[] args) {

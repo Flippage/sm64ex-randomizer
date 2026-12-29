@@ -39,6 +39,7 @@ struct AreaParams {
 
 #define AREA_PARAM_FLAG_CHANGING_WATER_LEVEL (1 << 0)
 
+#include "rando_address.h"
 #include "rando_data.h"
 
 #define MAX_DYNAMIC_POINTS 50
@@ -48,6 +49,11 @@ struct AreaParams {
 #define SQ(x) ((x) * (x))
 
 bool gIgnoreCollisionDistance;
+
+bool rando_places_match(void) {
+    return gIgnoreCollisionDistance && gRandoRun.layout != 1;
+}
+
 static struct AvoidancePoint sDynamicPoints[MAX_DYNAMIC_POINTS];
 static u32 sNumDynamicPoints;
 
@@ -59,6 +65,25 @@ static bool outside_level(s32 x, s32 z) {
 
 static s32 cell_of(s32 coordinate) {
     return ((coordinate + LEVEL_BOUNDARY_MAX) / CELL_SIZE) & (CELLS - 1);
+}
+
+/* The game also files a surface under a cell when it's only near it. 1.1.2 doesn't, and what a search finds first
+   depends on that. Runs from before that was known keep finding what they did. */
+static bool reaches_cell(const struct Surface *s, s32 cellX, s32 cellZ) {
+    s32 left = -LEVEL_BOUNDARY_MAX + cellX * CELL_SIZE, near = -LEVEL_BOUNDARY_MAX + cellZ * CELL_SIZE;
+    s32 minX = min(s->vertex1[0], min(s->vertex2[0], s->vertex3[0])), maxX = max(s->vertex1[0], max(s->vertex2[0], s->vertex3[0]));
+    s32 minZ = min(s->vertex1[2], min(s->vertex2[2], s->vertex3[2])), maxZ = max(s->vertex1[2], max(s->vertex2[2], s->vertex3[2]));
+    if (gRandoRun.layout == 1) return true;
+    return (maxX >= left || cellX == 0) && (minX < left + CELL_SIZE || cellX == CELLS - 1)
+        && (maxZ >= near || cellZ == 0) && (minZ < near + CELL_SIZE || cellZ == CELLS - 1);
+}
+
+/* Where surfaces meet, the first one in the game's list counts. 1.1.2 sorts its lists by each surface's highest point,
+   the game by its first corner. direction is 1 from high to low, -1 from low to high. */
+static bool is_listed_first(const struct Surface *s, const struct Surface *other, s32 direction) {
+    if (gRandoRun.layout == 1 || other == NULL) return false;
+    if (s->upperY != other->upperY) return s->upperY * direction > other->upperY * direction;
+    return s < other;
 }
 
 static f32 surface_height(const struct Surface *s, s32 x, s32 z) {
@@ -85,6 +110,7 @@ static f32 floor_below(f32 posX, f32 posY, f32 posZ, struct Surface **found) {
     *found = NULL;
     if (outside_level(x, z)) return best;
     for (list = 0; list < 2; list++) {
+        struct Surface *here = NULL;
         struct SurfaceNode *node = (list ? gStaticSurfacePartition : gDynamicSurfacePartition)
                                        [cell_of(z)][cell_of(x)][SPATIAL_PARTITION_FLOORS].next;
         for (; node != NULL; node = node->next) {
@@ -92,9 +118,9 @@ static f32 floor_below(f32 posX, f32 posY, f32 posZ, struct Surface **found) {
             if (s->type == SURFACE_INTANGIBLE || s->type == SURFACE_CAMERA_BOUNDARY || s->normal.y == 0.0f
                 || y + 78 < s->lowerY || !inside_floor_triangle(s, x, z)) continue;
             f32 height = surface_height(s, x, z);
-            if (height > best && height <= y + 78) {
+            if ((height > best || (height == best && is_listed_first(s, here, 1))) && height <= y + 78) {
                 best = height;
-                *found = s;
+                *found = here = s;
             }
         }
     }
@@ -146,7 +172,8 @@ static void push_out_of_walls(Vec3s pos, f32 radius) {
                                                [cellZ][cellX][SPATIAL_PARTITION_WALLS].next;
                 for (; node != NULL; node = node->next) {
                     struct Surface *s = node->surface;
-                    if (y < s->lowerY || y > s->upperY || s->type == SURFACE_CAMERA_BOUNDARY) continue;
+                    if (y < s->lowerY || y > s->upperY || s->type == SURFACE_CAMERA_BOUNDARY
+                        || !reaches_cell(s, cellX, cellZ)) continue;
                     f32 offset = s->normal.x * x + s->normal.y * y + s->normal.z * z + s->originOffset;
                     if (offset < -radius || offset > radius || !inside_wall_triangle(s, x, y, z)) continue;
                     x += s->normal.x * (radius - offset);
@@ -192,12 +219,15 @@ static void ray_cell(s32 cellX, s32 cellZ, Vec3f origin, Vec3f dir, f32 reach, s
     if (cellX < 0 || cellX >= CELLS || cellZ < 0 || cellZ >= CELLS) return;
     for (i = 0; i < 3; i++) {
         for (list = 0; list < 2; list++) {
+            struct Surface *here = NULL;
             struct SurfaceNode *node = (list ? gDynamicSurfacePartition : gStaticSurfacePartition)[cellZ][cellX][kinds[i]].next;
             for (; node != NULL; node = node->next) {
                 struct Surface *s = node->surface;
-                if (s->lowerY > top || s->upperY < bottom) continue;
+                if (s->lowerY > top || s->upperY < bottom || !reaches_cell(s, cellX, cellZ)) continue;
                 if (ray_hits(origin, dir, reach, s, &length) && length <= *nearest) {
-                    *hit = s;
+                    /* Here the last one counts. Walls are in the same order in both games. */
+                    if (i < 2 && length == *nearest && is_listed_first(s, here, i == 0 ? -1 : 1)) continue;
+                    *hit = here = s;
                     *nearest = length;
                 }
             }
@@ -538,6 +568,7 @@ static void replace_object(struct Object *obj, u32 model, const BehaviorScript *
                                                      obj->oPosX, obj->oPosY, obj->oPosZ, 0, 0, 0);
     other->oBehParams = behParams;
     other->randoId = obj->randoId;
+    other->randoAddress = obj->randoAddress;
     other->coinSource = obj->coinSource;
     obj_mark_for_deletion(obj);
 }
@@ -564,7 +595,8 @@ void rando_randomize_object(struct Object *obj, u32 flags) {
     if (obj->randoId == 0) {
         fprintf(stderr, "object without a number: level %d area %d\n", gCurrLevelNum, gCurrAreaIndex);
     }
-    tinymt32_init(&random, rando_hash(gRandoRun.seed, obj->randoId));
+    u32 address = obj->randoAddress != 0 ? obj->randoAddress : rando_object_address(obj->randoId);
+    tinymt32_init(&random, rando_object_seed(gRandoRun.layout, gRandoRun.seed, obj->randoId, address));
 
     if (!settings->allObjects && obj->behavior == segmented_to_virtual(bhvExclamationBox) && replace_star_box(obj, &flags)) return;
 

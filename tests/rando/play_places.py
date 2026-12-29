@@ -18,7 +18,7 @@ def dumped():
     save = folder('dump')
     out = os.path.join(save, 'layout.txt')
     levels = ','.join(str(l) for g in GROUPS for l in g)
-    subprocess.run([drive.EXE, '--savepath', save, '--new', f'SMR1-0-{SETTINGS}-0', '--dump-layout', out,
+    subprocess.run([drive.EXE, '--savepath', save, '--new', f'SMR2-0-{SETTINGS}-0', '--dump-layout', out,
                     '--seed-range', f'{SEED}-{SEED}', '--levels', levels], timeout=30, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     lines = [l.split() for l in open(out) if l != 'end\n']
@@ -26,7 +26,7 @@ def dumped():
 
 
 def visit(n):
-    g = drive.Game(folder(f'group{n}'), size=(640, 360), args=['--slot', '1', '--new', f'SMR1-{SEED}-{SETTINGS}-3'],
+    g = drive.Game(folder(f'group{n}'), size=(640, 360), args=['--slot', '1', '--new', f'SMR2-{SEED}-{SETTINGS}-3'],
                    pos=(20 + 660 * n, 60))
     try:
         g.start_slot()

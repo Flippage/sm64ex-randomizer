@@ -59,11 +59,12 @@ You chose design C, "Quick start", with every option always open on the right.
 
 ## Playing the same seed
 
-**Share code:** `SMR1-<seed>-<settings>-<extras>`, for example
-`SMR1-12345-74606-3`. Paste a friend's code and everything that affects play is
+**Share code:** `SMR2-<seed>-<settings>-<extras>`, for example
+`SMR2-12345-74606-3`. Paste a friend's code and everything that affects play is
 set. Looks (colors, music, skies) are personal, so they aren't in the code.
 
-- `SMR1` is the layout version. If a later build changes layouts, the number goes
+- `SMR2` is the layout version (2 since 2026-12-29, when places were matched to 1.1.2;
+  runs started on version 1 keep their layout). If a later build changes layouts, the number goes
   up, and the launcher refuses an older code with a clear message.
 - `<settings>` is the ROM's own Settings ID. The Default preset is 74606.
 - `<extras>` adds 1 for Extended Moveset and 2 for Keep progress.
@@ -76,15 +77,15 @@ the table below that differ for each player.
 
 | Found in the randomizer | What we do |
 |---|---|
-| Each object's position comes from the seed plus its memory address. On PC those can change every launch. | Give each object a permanent number from its level, area and place in the level's list. |
+| Each object's position comes from the seed plus its memory address. On PC those can change every launch. | Give each object a permanent number from its level, area and place in the level's list, and (since layout 2) use the memory address that object has in the 1.1.2 ROM. |
 | Your starting spot in a level, the size Tiny-Huge Island is entered at, and where stars released by bosses and similar land ignore the seed. | Keep it that way (changed 2026-12-29): in 1.1.2 every player gets their own, each time. They come from a separate random generator, which also drives enemies' random moves and effects, so nothing seeded shifts. |
 | Different processor settings can round numbers differently. | Every build uses the same fixed 64-bit settings. |
 | Objects avoid each other, so removing a collected one could move others. | Collected things stay in the level, greyed out, so nothing shifts. |
 
 **A friend on the original ROM:** entrances and star door numbers should match,
-because they depend only on the seed. Item positions won't. Matching them would
-mean reproducing the N64's memory layout and collision results. It might be
-possible, but I can't promise it, so it's not in this plan.
+because they depend only on the seed. Since layout 2, item positions match too:
+the N64's memory addresses and collision results are reproduced, and
+`tests/rando/check_original.py` compares them with places read from the ROM.
 
 **Sharing the game:** the finished program contains Nintendo's game data, so don't
 send it to anyone. Your friend builds it from their own ROM with one script.

@@ -6,7 +6,7 @@ import os, shutil, struct, sys
 import drive, play_basics as P
 
 OUT = os.path.abspath(sys.argv[1])
-CODE = 'SMR1-12345-74606-3'
+CODE = 'SMR2-12345-74606-3'
 
 
 def folder(name, fresh=True):
@@ -50,8 +50,8 @@ def new_and_continue():
     P.expect((r['seed'], r['settings'], r['extras'], r['looks']) == ('12345', '74606', '3', '1,1,0,1,3'), r)
     P.expect(os.path.exists(os.path.join(save, 'sm64_save_file.bin')), 'the stars were saved somewhere else')
     seen = []
-    again = play(save, ['--slot', '1', '--continue'], then=lambda g: seen.append(g.r('gRandoRun', 'BxxxI')))
-    P.expect(seen == [(1, 12345)] and again['seed'] == '12345', seen)
+    again = play(save, ['--slot', '1', '--continue'], then=lambda g: seen.append(g.r('gRandoRun', 'BBxxI')))
+    P.expect(seen == [(2, 1, 12345)] and again['seed'] == '12345', seen)
     return 'a shared code starts a run, and Continue brings it back, in a folder with accents'
 
 
@@ -72,7 +72,7 @@ def new_wipes_one():
     stars = []
     count = lambda g: stars.append(g.mario('numStars', 'h'))
     play(save, ['--slot', '1', '--continue'], 2, count)
-    play(save, ['--slot', '1', '--new', 'SMR1-00007-74606-3'], 2, count)
+    play(save, ['--slot', '1', '--new', 'SMR2-00007-74606-3'], 2, count)
     play(save, ['--slot', '2', '--continue'], 2, count)
     P.expect(stars == [1, 0, 1], f'stars in slot 1, slot 1 after a new run, slot 2: {stars}')
     return 'a new run clears its own slot only'
@@ -82,8 +82,8 @@ def refusals():
     save = folder('refused')
     for args, word in ((['--slot', '5'], 'slot'), (['--slot', '1x'], 'slot'), (['--slot'], 'slot'),
                        (['--slot', '3', '--continue'], 'no run'),
-                       (['--new', 'SMR2-1-74606-3'], 'version'), (['--new', 'hello'], 'code'),
-                       (['--new', 'SMR1-1-262143-3'], 'code'), (['--new'], 'code'),
+                       (['--new', 'SMR3-1-74606-3'], 'version'), (['--new', 'SMR1-1-74606-3'], 'version'), (['--new', 'hello'], 'code'),
+                       (['--new', 'SMR2-1-262143-3'], 'code'), (['--new'], 'code'),
                        (['--new', CODE, '--continue'], 'both'), (['--new', CODE, '--looks', '9'], 'looks')):
         said, code = drive.refused(save, args)
         P.expect(code == 2 and word in said.lower(), f'{args}: exit {code}, said {said!r}')

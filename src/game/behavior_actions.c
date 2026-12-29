@@ -46,6 +46,7 @@
 #include "rando/rando_coins.h"
 #include "rando/rando_marks.h"
 #include "rando/rando_place.h"
+#include "rando/rando_address.h"
 #include "rando/rando_rng.h"
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"

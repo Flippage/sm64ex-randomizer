@@ -93,6 +93,7 @@ void bhv_courtyard_boo_triplet_init(void) {
 
         boo->oMoveAngleYaw = random_u16();
         boo->randoId = rando_child_id(o->randoId, i);
+        boo->randoAddress = (rando_object_address(o->randoId) + i) * 4; // as in 1.1.2
         rando_coin_sibling(boo, i);
     }
 }

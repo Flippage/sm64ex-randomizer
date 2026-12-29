@@ -14,7 +14,7 @@ DOOR_WF, DOOR_BITDW = 0, 4  # places in gRequiredStars
 
 
 def code(warps=1, exits=0, nonstop=0, demon=0, doors=1):
-    return f'SMR1-{SEED:05}-{warps << 16 | exits << 14 | nonstop << 11 | 1 << 9 | doors << 6 | 7 << 1 | demon}-3'
+    return f'SMR2-{SEED:05}-{warps << 16 | exits << 14 | nonstop << 11 | 1 << 9 | doors << 6 | 7 << 1 | demon}-3'
 
 
 def new_game(name, n, **settings):

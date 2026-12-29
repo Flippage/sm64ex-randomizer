@@ -33,10 +33,12 @@ public sealed class SaveSlot {
         Func<string, string> value = name =>
             lines.Where(l => l.StartsWith(name + "=", StringComparison.Ordinal)).Select(l => l.Substring(name.Length + 1)).FirstOrDefault() ?? "";
         var plan = new RunPlan();
-        bool ok = value("layout") == "1"
-            && plan.TryPaste("SMR1-" + value("seed") + "-" + value("settings") + "-" + value("extras")) == CodeResult.Ok
+        bool ok = (value("layout") == "1" || value("layout") == RunPlan.NewLayout.ToString())
+            && plan.TryPaste("SMR" + RunPlan.NewLayout + "-" + value("seed") + "-" + value("settings") + "-" + value("extras")) == CodeResult.Ok
             && plan.TrySetLooks(value("looks"));
-        return ok ? plan : null;
+        if (!ok) return null;
+        plan.Layout = int.Parse(value("layout"));
+        return plan;
     }
 
     static int ReadStars(string path, int slot) {

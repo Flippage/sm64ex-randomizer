@@ -11,7 +11,7 @@ OUT = os.path.abspath(sys.argv[1])
 def numbers(name, n, act, level, course):
     save = os.path.join(OUT, name)
     shutil.rmtree(save, ignore_errors=True)
-    g = drive.Game(save, size=(640, 360), args=['--new', 'SMR1-12345-74606-3'], pos=(20 + 200 * n, 20 + 100 * n))
+    g = drive.Game(save, size=(640, 360), args=['--new', 'SMR2-12345-74606-3'], pos=(20 + 200 * n, 20 + 100 * n))
     try:
         g.start_slot()
         P.enter_act(g, level, course, act)

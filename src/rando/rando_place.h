@@ -16,6 +16,8 @@ enum FloorSafeLevels {
 /* True while an area's first step runs. Moving platforms are then solid at any distance,
    so where Mario starts doesn't change where objects go. */
 extern bool gIgnoreCollisionDistance;
+/* Things get their places right now, and in a run whose places match 1.1.2. */
+bool rando_places_match(void);
 
 /* Call when an area loads, before its objects. */
 void rando_place_new_area(void);

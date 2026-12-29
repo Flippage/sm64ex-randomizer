@@ -37,7 +37,7 @@ def no_choice():
 
 
 def file_three():
-    g = start('three', 1, ['--slot', '3', '--new', 'SMR1-12345-74606-3'])
+    g = start('three', 1, ['--slot', '3', '--new', 'SMR2-12345-74606-3'])
     try:
         P.enter(g, P.BOB)
         P.press_until(g, lambda: any(g.objects('bhvStar')), 15, 'Bob-omb Battlefield to start')

@@ -9,8 +9,11 @@ void bub_spawner_act_0(void) {
     s32 i;
     s32 sp18 = o->oBirdChirpChirpUnkF4;
     if (rando_draw_far() || o->oDistanceToMario < 1500.0f) {
-        for (i = 0; i < sp18; i++)
-            spawn_object(o, MODEL_BUB, bhvBub)->randoId = rando_child_id(o->randoId, i);
+        for (i = 0; i < sp18; i++) {
+            struct Object *bub = spawn_object(o, MODEL_BUB, bhvBub);
+            bub->randoId = rando_child_id(o->randoId, i);
+            bub->randoAddress = rando_object_address(o->randoId) + i * 4; // as in 1.1.2
+        }
         o->oAction = 1;
     }
 }

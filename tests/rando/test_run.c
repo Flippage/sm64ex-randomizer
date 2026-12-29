@@ -78,7 +78,8 @@ int main(int argc, char **argv) {
     struct RandoRun run = sample(1, 54321);
     CHECK(rando_run_start(&run));
     CHECK_EQ(gRandoRun.seed, 54321);
-    CHECK_STR(read_slot(1), "layout=1\nseed=54321\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\n");
+    CHECK_EQ(gRandoRun.layout, 2);
+    CHECK_STR(read_slot(1), "layout=2\nseed=54321\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\n");
     memset(&gRandoRun, 0, sizeof(gRandoRun));
     CHECK_EQ(rando_run_check(1), RANDO_RUN_READY);
     CHECK_EQ(gRandoRun.slot, 0); /* checking doesn't load */
@@ -102,7 +103,8 @@ int main(int argc, char **argv) {
     CHECK_STR(read_slot(4), four);
 
     /* files that can't be used are refused and kept */
-    refuses("a newer layout", "layout=2\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\nnew=1\n");
+    refuses("a newer layout", "layout=3\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\nnew=1\n");
+    refuses("no layout", "layout=0\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\n");
     refuses("nothing in it", "");
     refuses("no seed", "layout=1\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n");
     refuses("a bad seed", "layout=1\nseed=100000\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\n");
@@ -115,6 +117,7 @@ int main(int argc, char **argv) {
     write_slot(3, "layout=1\r\nseed=5\r\nsettings=74606\r\nextras=3\r\nlooks=0,0,0,0,0\r\nvisits=9:4\r\n");
     CHECK(rando_run_continue(3));
     CHECK_EQ(gRandoRun.seed, 5);
+    CHECK_EQ(gRandoRun.layout, 1); /* it keeps the places it started with */
 
     struct RandoLooks looks;
     CHECK(rando_looks_parse("2,2,1,1,3", &looks));

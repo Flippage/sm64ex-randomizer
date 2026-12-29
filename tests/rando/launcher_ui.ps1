@@ -116,15 +116,15 @@ try {
   [Windows.Forms.Clipboard]::SetText('hello'); Push-Button 'Paste'
   Is (Get-Text 'Note').Substring(0, 39) "That doesn't look like a share code. Co" 'a wrong code'
   Start-Sleep -Milliseconds 500; Is ([Spoken]::All -like "*That doesn't look like a share code*") 'True' 'which a screen reader says'
-  [Windows.Forms.Clipboard]::SetText('SMR1-00777-222580-65'); Push-Button 'Paste'
+  [Windows.Forms.Clipboard]::SetText('SMR2-00777-222580-65'); Push-Button 'Paste'
   Is "$(Get-Text 'Seed') $(State 'Keep progress') $(State 'Extended Moveset') $(State 'Respawning Koopa Shell blocks')" '777 Off On On' 'a pasted code'
   Set-Seed '54321'; Push-Button 'Copy'
-  Is ([Windows.Forms.Clipboard]::GetText()) 'SMR1-54321-222580-65' 'a copied code'
+  Is ([Windows.Forms.Clipboard]::GetText()) 'SMR2-54321-222580-65' 'a copied code'
   Push-Button 'Default Plus'; Flip 'Easy airborne coins'
   Push-Button 'Start new run'
   $g = Wait-Game $true; Start-Sleep 5
   Is ([Win]::IsIconic($h)) 'True' 'the launcher steps aside'
-  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'the game started that run'
+  Is (Read-Run 1) 'layout=2;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'the game started that run'
   Is "$((Game-Line) -like '* --draw-far*') $((Game-Line) -like '* --texture-fix*')" 'True False' 'with the draw distance, and without the texture fixes'
   Is (Get-Item2 'Continue' Button).Current.IsEnabled '' 'nothing to continue meanwhile'
   $running = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern); $running.SetWindowVisualState('Normal'); Start-Sleep 1
@@ -143,7 +143,7 @@ try {
   Push-Button 'Continue'
   $g = Wait-Game $true; Start-Sleep 5
   Is "$((Game-Line) -like '* --draw-far*') $((Game-Line) -like '* --texture-fix*')" 'False True' 'a run you go on with uses them as they are now'
-  Is (Read-Run 1) 'layout=1;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'Continue keeps the run as it was'
+  Is (Read-Run 1) 'layout=2;seed=54321;settings=74606;extras=123;looks=1,1,1,1,1' 'Continue keeps the run as it was'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   # A new run on a used file asks first. Cancel is the default.
   Push-Button 'New run'
@@ -156,15 +156,18 @@ try {
   Shot '5-ask-dark'
   Push-Button 'Cancel'
   Is "$([bool](Get-Item2 'Erase and start' Button)) $((Get-Item2 'Continue' Button).Current.IsEnabled)" 'False True' 'Cancel closes it'
-  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=54321' 'and keeps the run'
+  Is (Read-Run 1).Substring(0, 19) 'layout=2;seed=54321' 'and keeps the run'
   Flip 'Dark mode'; Push-Button 'New run'; Shot '5-ask-light'
   $key = [Win]::PostMessage($h, 0x100, [IntPtr]0x1B, [IntPtr]::Zero); Start-Sleep -Milliseconds 400
   Is ([bool](Get-Item2 'Erase and start' Button)) 'False' 'Escape closes it too'
   Flip 'Dark mode'; Set-Seed '11111'; Push-Button 'New run'; Push-Button 'Erase and start'
   $g = Wait-Game $true; Start-Sleep 5
-  Is (Read-Run 1).Substring(0, 19) 'layout=1;seed=11111' 'Erase and start starts the new run'
+  Is (Read-Run 1).Substring(0, 19) 'layout=2;seed=11111' 'Erase and start starts the new run'
   $g.Refresh(); [void][Win]::PostMessage($g.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Wait-Game $false); Start-Sleep 2
   Pick-File 3; [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000)
+  # The last choices can be from a version before layouts matched 1.1.2
+  $memory = Join-Path $save 'launcher.txt'; [IO.File]::WriteAllText($memory, [IO.File]::ReadAllText($memory).Replace('SMR2-', 'SMR1-'))
+  Is ([IO.File]::ReadAllText($memory) -match 'SMR1-11111-') 'True' 'the memory holds an old code'
   [IO.File]::WriteAllText((Join-Path $save 'sm64config.txt'), "fullscreen true`n")
   Open-Launcher
   Is "$(Get-Text 'Seed') $(Chosen)" '11111 Custom' 'it remembers your last choices'

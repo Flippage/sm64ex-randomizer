@@ -61,7 +61,7 @@ public enum CodeResult { Ok, BadFormat, WrongVersion, BadValue }
 
 /* A seed with everything it's played with. */
 public sealed class RunPlan {
-    public const int Custom = -1, SeedMax = 99999;
+    public const int Custom = -1, SeedMax = 99999, NewLayout = 2; // as RANDO_LAYOUT in the game
     const uint ExtrasMax = 127, SettingsEnd = 1 << 18;
 
     public static readonly string[] Presets = { "Default", "Default Plus", "Extreme", "Easy", "New Game", "Calm", "Sprint" };
@@ -77,11 +77,12 @@ public sealed class RunPlan {
 
     readonly int[] values = new int[Option.All.Length];
     public int Seed;
+    public int Layout = NewLayout; // 1 for a run from before the places matched 1.1.2
 
     public RunPlan() { UsePreset(0); }
 
     public RunPlan Copy() {
-        var copy = new RunPlan { Seed = Seed };
+        var copy = new RunPlan { Seed = Seed, Layout = Layout };
         values.CopyTo(copy.values, 0);
         return copy;
     }
@@ -145,7 +146,9 @@ public sealed class RunPlan {
         get { return string.Join(",", Option.All.Where(o => o.IsLook).Select(o => this[o.Key])); }
     }
 
-    public string Code { get { return string.Format("SMR1-{0:00000}-{1}-{2}", Seed, Settings, Extras); } }
+    public string Code { get { return CodeFor(Layout); } }
+
+    string CodeFor(int layout) { return string.Format("SMR{0}-{1:00000}-{2}-{3}", layout, Seed, Settings, Extras); }
 
     static bool TryNumber(string text, out uint value) {
         value = 0;
@@ -161,7 +164,7 @@ public sealed class RunPlan {
         if (!parts[0].StartsWith("SMR", StringComparison.Ordinal) || !TryNumber(parts[0].Substring(3), out version)) {
             return CodeResult.BadFormat;
         }
-        if (version != 1) return CodeResult.WrongVersion;
+        if (version != NewLayout) return CodeResult.WrongVersion;
         if (parts.Length != 4 || !TryNumber(parts[1], out seed) || !TryNumber(parts[2], out settings)
             || !TryNumber(parts[3], out extras)) {
             return CodeResult.BadFormat;
@@ -171,6 +174,7 @@ public sealed class RunPlan {
 
     CodeResult Done(int seed) {
         Seed = seed;
+        Layout = NewLayout;
         return CodeResult.Ok;
     }
 
@@ -207,6 +211,6 @@ public sealed class RunPlan {
     }
 
     public string NewArguments(int slot) {
-        return string.Format("--slot {0} --new {1} --looks {2}", slot, Code, Looks);
+        return string.Format("--slot {0} --new {1} --looks {2}", slot, CodeFor(NewLayout), Looks);
     }
 }

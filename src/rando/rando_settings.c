@@ -56,7 +56,7 @@ bool rando_settings_unpack(u32 id, struct RandoSettings *out) {
 }
 
 void rando_code_format(char out[32], u32 seed, u32 settings, u32 extras) {
-    snprintf(out, 32, "SMR1-%05u-%u-%u", (unsigned) seed, (unsigned) settings, (unsigned) extras);
+    snprintf(out, 32, "SMR%d-%05u-%u-%u", RANDO_LAYOUT, (unsigned) seed, (unsigned) settings, (unsigned) extras);
 }
 
 /* Reads digits at *p and moves past them. Huge numbers stop growing so they can't wrap around. */
@@ -93,7 +93,7 @@ enum RandoCodeResult rando_code_parse(const char *in, u32 *seed, u32 *settings, 
     if (!read_number(&in, &version)) {
         return RANDO_CODE_BAD_FORMAT;
     }
-    if (version != 1) {
+    if (version != RANDO_LAYOUT) {
         return RANDO_CODE_WRONG_VERSION;
     }
     for (int i = 0; i < 3; i++) {

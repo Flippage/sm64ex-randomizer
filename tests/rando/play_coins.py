@@ -142,7 +142,10 @@ def lost_in_lava():
                 g.place(516, 307, 3381)  # a wide, flat place away from the lava
                 g.set_obj(coin.at, 'oForwardVel', 'f', 0)
                 g.set_obj(coin.at, 'oPosX', '3f', 516, 407, 3681)
-                time.sleep(13)  # it used to vanish after 11 seconds
+                end = time.time() + 13  # it used to vanish after 11 seconds
+                while time.time() < end:  # an enemy near there could push him away or kill him
+                    K.settle(g); g.place(516, 307, 3381); time.sleep(0.05)
+                P.expect(g.level() == LLL[0], 'Mario left the level')
                 P.expect(loose(g, source, 'bhvMovingYellowCoin'), f"the bully's coin vanished, {saved_from(g, source)} saved")
                 continue
             g.wait(lambda: not loose(g, source, 'bhvMovingYellowCoin'), 12, 'the coin to land in lava')
@@ -220,13 +223,15 @@ def a_ledge_is_not_a_hole():
         for bhv in ('bhvGoomba', 'bhvBobomb'):
             enemy = next(g.objects(bhv))
             source = g.obj(enemy, 'coinSource', 'Q')
-            x, y, z = g.obj(enemy, 'oPosX', '3f')
+            home = g.obj(enemy, 'oPosX', '3f')
+            x, y, z = -2713, 152, 5778  # a meadow with nothing above it, wherever the seed put the enemy
             g.place(x, y + 100, z + 1500); time.sleep(0.3)
             g.set_obj(enemy, 'oPosX', '3f', x, y + 1800, z)
             g.wait(lambda: g.obj(enemy, 'oPosX', '3f')[1] < y + 300, 8, f'{bhv} to land')
             time.sleep(1.5)
             P.expect(enemy in list(g.objects(bhv)) and g.obj(enemy, 'coinSource', 'Q') == source, f'{bhv} is gone')
             P.expect(saved_from(g, source) == 0 == K.count(g), f'{bhv} gave its coins')
+            g.set_obj(enemy, 'oPosX', '3f', *home)  # out of the next one's way
     finally: g.close()
     return 'enemies that land lower in the level stay, with their coins'
 

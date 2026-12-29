@@ -252,6 +252,7 @@ struct Object *allocate_object(struct ObjectNode *objList) {
 #endif
 
     obj->randoId = 0;
+    obj->randoAddress = 0;
     obj->starColor = 0;
     obj->coinSource = 0;
     obj->coinSlot = 0;

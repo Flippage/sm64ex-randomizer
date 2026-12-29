@@ -31,7 +31,7 @@ def broken(g):
 
 def moneybag():
     """The crash of 28 December: a moneybag, after other levels had used and freed its model number."""
-    g = K.start('models_bag', 0, code='SMR1-26052-95086-119')
+    g = K.start('models_bag', 0, code='SMR2-26052-95086-119')
     try:
         K.go(g, 1, SL, SL_COURSE)
         coin = next(o for n in NAMES for o in g.objects(n))
@@ -50,7 +50,7 @@ def moneybag():
 
 
 def tour(n):
-    g = K.start(f'models_{n}', n, code='SMR1-26052-95086-119')
+    g = K.start(f'models_{n}', n, code='SMR2-26052-95086-119')
     try:
         for level, course in TOURS[n].items():
             if course: P.enter_act(g, level, course, 1)
