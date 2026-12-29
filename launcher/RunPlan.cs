@@ -36,7 +36,7 @@ public sealed class Option {
         Setting("StarSpawns", "Objects", 8, "Stars that appear later", "Random moves the stars you get from bosses, boxes and secrets.", "Original", "Random"),
         Setting("Doors", "Levels", 6, "Star doors", "How many stars you need to open the other doors in the castle.", "Original", "Random", "No stars"),
         Setting("Spawn", "Levels", 5, "Starting spot in levels", "Random drops you somewhere different every time you enter, even on the same seed.", "Original", "Random"),
-        Setting("Door", "Levels", 1, "Final door", "Stars you need for the last Bowser. It stops at 119 because star 120 is behind this door.",
+        Setting("Door", "Levels", 1, "Final door", "Stars you need for the last Bowser.",
                 "0 stars", "10 stars", "20 stars", "30 stars", "40 stars", "50 stars", "60 stars", "70 stars", "80 stars",
                 "90 stars", "100 stars", "110 stars", "119 stars"),
         Setting("Demon", "Modes", 0, "Green demon", "A green mushroom hunts you down in every course. If it catches you, you die.", "Off", "On"),
@@ -48,7 +48,7 @@ public sealed class Option {
         Look("StarColors", "Stars", "Recolor every star differently, give each level its own color, or use one color for all of them.", "Original", "Each star", "By level", "One color"),
 
         Switch("Keep", 2, "Keep progress", "Grab a coin once and it stays grabbed"),
-        Switch("Moveset", 1, "Extended Moveset", "Mario can also roll, wall slide and spin jump"),
+        Switch("Moveset", 1, "Extended Moveset", "Adds moves from Sunshine, Odyssey and more"),
         Switch("Airborne", 4, "Easy airborne coins", "Coins are easier to hit while you're flying"),
         Switch("StarSpawnCut", 8, "Skip star spawn animations", "The camera stays on Mario when a star shows up"),
         Switch("CannonCut", 16, "Skip cannon animations", "Cannons open without cutting away from Mario"),

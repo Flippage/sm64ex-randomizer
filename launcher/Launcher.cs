@@ -231,7 +231,7 @@ sealed class Launcher {
                 control = list;
             }
             controls[key] = control;
-            rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels" || key == "Door", control);
+            rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels", control);
         }
     }
 
