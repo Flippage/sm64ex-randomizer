@@ -22,6 +22,30 @@ def after(g, key, hold=0.4):
     return turn(yaw, now[0]), now[1] - tilt
 
 
+def speeds(g, x, y=0):
+    """Degrees a second it turns and tilts with the right stick held somewhere, from -128 to 127 as controllers give it."""
+    pad = g._addr('gControllerPads', 3 * g.i['OSContPad.size'])  # nobody has a fourth controller
+    g.w('gControllers', 'Q', pad, off=g.i['Controller.controllerData'])
+    time.sleep(0.6); g.w(pad, '2b', x, y, off=g.i['OSContPad.ext_stick_x'])
+    time.sleep(0.6); start, (yaw, tilt) = g.r('gGlobalTimer', 'I'), look(g)
+    turned = tilted = 0
+    while g.r('gGlobalTimer', 'I') < start + 12:
+        now = look(g); turned += turn(yaw, now[0]); tilted += now[1] - tilt; yaw, tilt = now; time.sleep(0.01)
+    frames = g.r('gGlobalTimer', 'I') - start
+    g.w(pad, '2b', 0, 0, off=g.i['OSContPad.ext_stick_x']); time.sleep(1.2)
+    return round(abs(turned) * 30 / frames * 360 / 0x10000), round(abs(tilted) * 30 / frames * 360 / 0x10000)
+
+
+def stick_speed():
+    g = K.start('stick', 1, more=FREE)
+    try:
+        K.go(g, 1, *BOB); K.settle(g)
+        light, half, full = (speeds(g, x)[0] for x in (36, 64, 127))
+        P.expect(90 <= full <= 150 and 0.4 * full <= half <= 0.6 * full and 0 < light <= 45, f'degrees a second for a light push, half and all the way: {light}, {half}, {full}')
+    finally: g.close()
+    return f'the stick turns it {light} degrees a second with a light push, {half} halfway and {full} all the way'
+
+
 def turned_on_and_off():
     seen = []
     for args in (FREE, ORIGINAL, []):
@@ -79,7 +103,7 @@ def same_way_everywhere():
     return 'right turns it the same way in a Bowser level'
 
 
-TESTS = [turned_on_and_off, keys_turn_it, mario_fades, same_way_everywhere]
+TESTS = [turned_on_and_off, stick_speed, keys_turn_it, mario_fades, same_way_everywhere]
 if __name__ == '__main__':
     os.makedirs(R.OUT, exist_ok=True)
     sys.exit(P.run_parts([t for t in TESTS if len(sys.argv) < 3 or t.__name__ in sys.argv[2:]]))

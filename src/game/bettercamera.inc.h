@@ -184,8 +184,9 @@ void newcam_toggle(bool enabled) {
 
 ///These are the default settings for Puppycam. You may change them to change how they'll be set for first timers.
 void newcam_init_settings(void) {
-    newcam_sensitivityX = newcam_clamp(configCameraXSens, 1, 100) * 5;
-    newcam_sensitivityY = newcam_clamp(configCameraYSens, 1, 100) * 5;
+    // The settings go from 1 to 100. 50 is Puppycam's own default, 75. sm64ex had it more than three times as fast.
+    newcam_sensitivityX = newcam_clamp(configCameraXSens, 1, 100) * 1.5f;
+    newcam_sensitivityY = newcam_clamp(configCameraYSens, 1, 100) * 1.5f;
     newcam_aggression   = newcam_clamp(configCameraAggr, 0, 100);
     newcam_panlevel     = newcam_clamp(configCameraPan, 0, 100);
     newcam_invertX      = (s16)configCameraInvertX;
@@ -430,9 +431,9 @@ static void newcam_update_values(void) {
     u8 waterflag = 0;
 
     if (newcam_modeflags & NC_FLAG_XTURN)
-        newcam_yaw -= ((newcam_yaw_acc*(newcam_sensitivityX/10))*ivrt(0));
+        newcam_yaw -= ((newcam_yaw_acc*(newcam_sensitivityX/10.0f))*ivrt(0));
     if (((newcam_tilt <= 12000) && (newcam_tilt >= -12000)) && newcam_modeflags & NC_FLAG_YTURN)
-        newcam_tilt += ((newcam_tilt_acc*ivrt(1))*(newcam_sensitivityY/10));
+        newcam_tilt += ((newcam_tilt_acc*ivrt(1))*(newcam_sensitivityY/10.0f));
 
     if (newcam_tilt > 12000)
         newcam_tilt = 12000;
@@ -694,8 +695,9 @@ void newcam_apply_outside_values(struct Camera *c, u8 bit) {
 }
 
 static void newcam_stick_input(void) {
-    newcam_stick2[0] = gPlayer1Controller->extStickX;
-    newcam_stick2[1] = gPlayer1Controller->extStickY;
+    // From 128, which a PC's stick goes to, to the 80 that Puppycam expects.
+    newcam_stick2[0] = gPlayer1Controller->extStickX * 0.625f;
+    newcam_stick2[1] = gPlayer1Controller->extStickY * 0.625f;
     // The C buttons work too, for playing on a keyboard. The right stick also presses them, so it goes first.
     if (newcam_analogue && newcam_stick2[0] == 0 && newcam_stick2[1] == 0) {
         u16 down = gPlayer1Controller->buttonDown;

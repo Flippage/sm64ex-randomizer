@@ -73,7 +73,11 @@ def grab(g, at, counts=True, untouchable=()):
         time.sleep(0.07)
     else: raise RuntimeError(f"couldn't collect a coin at {(x, y, z)}")
     time.sleep(0.2)
-    new = [r for r in read_progress(g.save)[len(saved):] if not r[4] & 2]  # not a star secret that lay in the way
+    end = time.time() + 8  # a busy disk takes a moment, and reading the file here can make the game try again a little later
+    while True:
+        new = [r for r in read_progress(g.save)[len(saved):] if not r[4] & 2]  # not a star secret that lay in the way
+        if count(g) == before + sum(r[3] for r in new) or time.time() > end: break
+        time.sleep(0.25)
     P.expect(bool(new) == counts and count(g) == before + sum(r[3] for r in new), f'{before} coins became {count(g)}, saving {new}')
 
 
