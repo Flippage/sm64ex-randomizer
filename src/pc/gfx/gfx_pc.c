@@ -27,6 +27,7 @@
 #include "../platform.h"
 #include "../configfile.h"
 #include "../fs/fs.h"
+#include "rando/rando_character.h"
 
 #define SUPPORT_CHECK(x) assert(x)
 
@@ -620,6 +621,11 @@ static void import_texture(int tile) {
     load_texture(texname);
 #else
     // the texture data is actual texture data
+    int width, height;
+    if (rando_character_texture(rdp.loaded_texture[tile].addr, &width, &height)) {
+        gfx_rapi->upload_texture(rdp.loaded_texture[tile].addr, width, height);
+        return;
+    }
     int t0 = get_time();
     if (fmt == G_IM_FMT_RGBA) {
         if (siz == G_IM_SIZ_32b) {

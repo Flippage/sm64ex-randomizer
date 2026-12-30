@@ -1,0 +1,17 @@
+#ifndef RANDO_CHARACTER_H
+#define RANDO_CHARACTER_H
+
+#include <stdbool.h>
+#include <PR/ultratypes.h>
+#include "types.h"
+
+/* Reads a character's model (a DynOS actor, *_geo.bin) to use in place of Mario's. False if it can't be used. */
+bool rando_character_load(const char *path, const char *colors, char problem[200]);
+
+/* The model to use as Mario's: the character's if there is one. */
+const GeoLayout *rando_character_geo(const GeoLayout *mario);
+
+/* A character's textures are ready to draw, unlike the game's. */
+bool rando_character_texture(const void *address, int *width, int *height);
+
+#endif

@@ -28,6 +28,8 @@
 #include "rando/rando_run.h"
 #include "rando/rando_warps.h"
 #include "rando/rando_colors.h"
+#include "model_ids.h"
+#include "rando/rando_character.h"
 
 #define CMD_GET(type, offset) (*(type *) (CMD_PROCESS_OFFSET(offset) + (u8 *) sCurrentCmd))
 
@@ -401,6 +403,7 @@ static void level_cmd_load_model_from_geo(void) {
     void *arg1 = CMD_GET(void *, 4);
 
     if (arg0 < 256) {
+        if (arg0 == MODEL_MARIO) arg1 = (void *) rando_character_geo(arg1);
         gLoadedGraphNodes[arg0] = process_geo_layout(sLevelPool, arg1);
     }
 

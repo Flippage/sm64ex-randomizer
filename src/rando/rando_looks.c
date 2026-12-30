@@ -9,6 +9,8 @@
 #include "game/rendering_graph_node.h"
 #include "pc/cliopts.h"
 #include "seq_ids.h"
+#include "rando_character.h"
+#include "rando_launch.h"
 
 extern Lights1 mario_blue_lights_group, mario_red_lights_group, mario_white_lights_group, mario_brown1_lights_group,
     mario_beige_lights_group, mario_brown2_lights_group;
@@ -72,6 +74,12 @@ void rando_looks_apply(void) {
     if (gCLIOpts.TextureFix) { /* the title screen's sparkles are in goddard/renderer.c */
         gSPBranchList(koopa_shorts_dl, koopa_no_shorts_dl);
         gSPBranchList(burn_smoke_texture_dl, burn_smoke_smooth_dl);
+    }
+
+    if (gCLIOpts.Character[0] != '\0') {
+        char problem[200] = "";
+        if (!rando_character_load(gCLIOpts.Character, gCLIOpts.CharacterColors, problem))
+            rando_refuse("This character can't be used.\n%s\n\n%s", problem, gCLIOpts.Character);
     }
 
     for (i = 0; i < count; i++) set_light(lights[i], colors[i]);

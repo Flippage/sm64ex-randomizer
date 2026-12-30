@@ -75,6 +75,12 @@ void parse_cli_opts(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--looks") == 0 && (i + 1) < argc) // Colors, music and skies
             arg_string("--looks", argv[++i], gCLIOpts.Looks);
 
+        else if (strcmp(argv[i], "--character") == 0 && (i + 1) < argc)
+            arg_string("--character", argv[++i], gCLIOpts.Character);
+
+        else if (strcmp(argv[i], "--character-colors") == 0 && (i + 1) < argc)
+            arg_string("--character-colors", argv[++i], gCLIOpts.CharacterColors);
+
         else if (strcmp(argv[i], "--fullscreen") == 0) // Open game in fullscreen
             gCLIOpts.FullScreen = 1;
 
