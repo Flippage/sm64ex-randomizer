@@ -131,10 +131,13 @@ def switch_cannon_and_king():
         switch, buddy = next(g.objects('bhvBlueCoinSwitch')), next(g.objects('bhvBobombBuddyOpensCannon'))
         king = next(g.objects('bhvWhompKingBoss'))
         blue = [g.obj(o, 'coinSource', 'Q') for o in g.objects('bhvHiddenBlueCoin')]
-        for at in (switch, buddy, king):
-            look(g, at); P.expect(spent(g, at) == 0, 'grey from the start')
+        for at, *far in ((switch,), (buddy,), (king, 1500, 400)):
+            look(g, at, *far); P.expect(spent(g, at) == 0, 'grey from the start')
         give_stars(g, WF[1] + 1, CANNON_OPEN)
-        look(g, buddy); g.wait(lambda: spent(g, buddy), 3, 'the buddy whose cannon is open to turn grey'); P.pic(g, 'buddy')
+        look(g, buddy)
+        # The king stands near, and all else stops while he talks
+        P.press_until(g, lambda: spent(g, buddy), 8, 'the buddy whose cannon is open to turn grey')
+        P.pic(g, 'buddy')
         give_stars(g, WF[1], 1 << (params(g, king) >> 24))
         look(g, king, 1500, 400); g.wait(lambda: spent(g, king), 3, 'the king whose star is taken to turn grey'); P.pic(g, 'king')
         P.expect(spent(g, g.r('gMarioObject', 'Q')) == 0, 'Mario is grey')

@@ -50,6 +50,9 @@
 #define MARIO_SPAWN_LAUNCH_DEATH          0x25
 #define MARIO_SPAWN_UNKNOWN_27            0x27
 
+// How Mario arrives after Exit course. Doors use the lowest bits of the same number.
+#define EXIT_ON_HIS_FEET 0x100
+
 
 struct CreditsEntry
 {

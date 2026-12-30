@@ -312,8 +312,23 @@ void set_mario_initial_cap_powerup(struct MarioState *m) {
 u8 gFirstMarioFrames = 0;
 u8 gJrbShipRaised = FALSE;
 
+/* Leaving by the pause menu uses the way out for the dead, but Mario comes out as he does with a star. */
+static u32 spawn_type_on_his_feet(u32 spawnType) {
+    switch (spawnType) {
+        case MARIO_SPAWN_PAINTING_DEATH: return MARIO_SPAWN_PAINTING_STAR_COLLECT;
+        case MARIO_SPAWN_LAUNCH_DEATH:   return MARIO_SPAWN_LAUNCH_STAR_COLLECT;
+        case MARIO_SPAWN_AIRBORNE_DEATH:
+        case MARIO_SPAWN_DEATH:          return MARIO_SPAWN_AIRBORNE_STAR_COLLECT;
+        default:                         return spawnType;
+    }
+}
+
 void set_mario_initial_action(struct MarioState *m, u32 spawnType, u32 actionArg) {
     gFirstMarioFrames = 2;
+    if (actionArg == EXIT_ON_HIS_FEET) {
+        spawnType = spawn_type_on_his_feet(spawnType);
+        m->health = 0x880;
+    }
     switch (spawnType) {
         case MARIO_SPAWN_DOOR_WARP:
             set_mario_action(m, ACT_WARP_DOOR_SPAWN, actionArg);
@@ -352,19 +367,19 @@ void set_mario_initial_action(struct MarioState *m, u32 spawnType, u32 actionArg
             set_mario_action(m, ACT_WATER_IDLE, 1);
             break;
         case MARIO_SPAWN_PAINTING_STAR_COLLECT:
-            set_mario_action(m, ACT_EXIT_AIRBORNE, 0);
+            set_mario_action(m, ACT_EXIT_AIRBORNE, actionArg);
             break;
         case MARIO_SPAWN_PAINTING_DEATH:
             set_mario_action(m, ACT_DEATH_EXIT, 0);
             break;
         case MARIO_SPAWN_AIRBORNE_STAR_COLLECT:
-            set_mario_action(m, ACT_FALLING_EXIT_AIRBORNE, 0);
+            set_mario_action(m, ACT_FALLING_EXIT_AIRBORNE, actionArg);
             break;
         case MARIO_SPAWN_AIRBORNE_DEATH:
             set_mario_action(m, ACT_UNUSED_DEATH_EXIT, 0);
             break;
         case MARIO_SPAWN_LAUNCH_STAR_COLLECT:
-            set_mario_action(m, ACT_SPECIAL_EXIT_AIRBORNE, 0);
+            set_mario_action(m, ACT_SPECIAL_EXIT_AIRBORNE, actionArg);
             break;
         case MARIO_SPAWN_LAUNCH_DEATH:
             set_mario_action(m, ACT_SPECIAL_DEATH_EXIT, 0);
@@ -1053,11 +1068,12 @@ s32 play_mode_paused(void) {
             gSavedCourseNum = COURSE_NONE;
         }
     } else if (gPauseScreenMode == 4) {
-        // Exit course, in nonstop: out through the entrance, as if Mario had died.
+        // Exit course, in nonstop: out through the entrance.
         struct ObjectWarpNode *warpNode = area_get_warp_node(WARP_NODE_DEATH);
 
         if (warpNode != NULL) {
-            initiate_warp(warpNode->node.destLevel & 0x7F, warpNode->node.destArea, warpNode->node.destNode, 0);
+            initiate_warp(warpNode->node.destLevel & 0x7F, warpNode->node.destArea, warpNode->node.destNode,
+                          EXIT_ON_HIS_FEET);
             fade_into_special_warp(0, 0);
         } else {
             initiate_warp(LEVEL_CASTLE, 1, 0x1F, 0);

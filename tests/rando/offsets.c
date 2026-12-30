@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
     O(parentObj); O(oKoopaRaceEndpointRaceStatus); O(oRacingPenguinMarioWon); O(oWigglerTextStatus); O(oWigglerSquishSpeed);
     F(MarioBodyState, modelState); F(Controller, controllerData);
     fprintf(f, "OSContPad.size=%u\nOSContPad.ext_stick_x=%u\n", (unsigned) sizeof(OSContPad), (unsigned) offsetof(OSContPad, ext_stick_x));
-    F(Camera, cutscene); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
+    F(Camera, cutscene); F(Area, camera); F(Area, index); F(Area, musicParam2); F(Area, warpNodes); F(Area, paintingWarpNodes);
     F(Object, header.gfx.unk38.animFrame);
     O(header.gfx.node.flags); O(oDrawingDistance); O(oDistanceToMario);
     fprintf(f, "Vtx.cn=%u\n", (unsigned) offsetof(Vtx, v.cn));

@@ -10,6 +10,9 @@ P.OUT = OUT = os.path.abspath(sys.argv[1])
 CASTLE, HMC, SSL, BOB, JRB, GROUNDS, WF, COURTYARD = 6, 7, 8, 9, 12, 16, 24, 26
 SEED = 217
 IDLE, BASEMENT = 0x0C400201, 3
+THI, BITDW = 13, 17
+# Leaving as if dead, and lying on the floor after it
+DYING = {0x00001928, 0x00001929, 0x0000192A, 0x0000192C, 0x00020460, 0x00020467}
 DOOR_WF, DOOR_BITDW = 0, 4  # places in gRequiredStars
 
 
@@ -233,7 +236,75 @@ def green_demon():
     return 'it appears once Mario moves, chases him and kills him'
 
 
+def leaves_standing(name, n, level, course):
+    """Exit course puts Mario back at the entrance on his feet, unhurt, and he can walk at once."""
+    g = new_game(name, n, nonstop=1)
+    try:
+        if course: P.enter_act(g, level, course, 1)
+        else: P.enter(g, level)
+        P.read_messages(g)
+        want = nodes(g)[0][0xF1][:3]
+        g.wait(lambda: g.mario('action', 'I') & 0x08000000, 20, 'Mario to stand still')
+        g.set_mario('health', 'h', 0x280)
+        pause_and_choose(g, 2)
+        g.wait(lambda: g.level() == want[0] and any(g.objects('bhvMario')), 15, 'the castle')
+        begun, seen, health = time.time(), [], []
+        while time.time() < begun + 8:
+            action = g.mario('action', 'I')
+            if action not in seen: seen.append(action)
+            health.append(g.mario('health', 'h'))
+            if action == IDLE: break
+            time.sleep(0.02)
+        took = time.time() - begun
+        P.pic(g, 'standing')
+        saw = f"{took:.1f} s, by {[f'{a:#x}' for a in seen]}, health {min(health):#x}"
+        P.expect(g.r(g.r('gCurrentArea', 'Q'), 'b') == want[1], f'not in area {want[1]}')
+        P.expect(g.mario('action', 'I') == IDLE and took < 2.5 and not DYING & set(seen), f'not on his feet: {saw}')
+        P.expect(min(health[2:] or health) == 0x880, f'not in full health: {saw}')
+        time.sleep(0.1)
+        cutscene = g.r(g.r(g.r('gCurrentArea', 'Q'), 'Q', g.i['Area.camera']), 'B', g.i['Camera.cutscene'])
+        P.expect(cutscene == 0, f'the camera is still busy with scene {cutscene}')
+        x, _, z = g.mario('pos', '3f')
+        g.key('up', True); time.sleep(0.6); g.key('up', False)
+        x2, _, z2 = g.mario('pos', '3f')
+        P.expect(abs(x2 - x) + abs(z2 - z) > 60, f'he could not walk: {(x, z)} to {(x2, z2)}')
+        time.sleep(1)
+        P.pic(g, 'walked')
+    finally: g.close()
+    return f'he stands {took:.1f} s after arriving'
+
+
+def death_still_hurts():
+    """Only leaving by the menu is gentle: after dying Mario still falls out of the painting."""
+    g = new_game('death', 11, nonstop=1)
+    try:
+        P.enter_act(g, BOB, 1, 1)
+        P.read_messages(g)
+        die(g)
+        seen = set()
+        def arrived():
+            seen.add(g.mario('action', 'I'))
+            return g.level() == CASTLE and g.mario('action', 'I') == IDLE
+        g.wait(arrived, 30, 'Mario standing in the castle')
+        P.expect(DYING & seen, f'he came out as {[hex(a) for a in seen]}')
+    finally: g.close()
+    return 'he lands on his back, as before'
+
+
+def exit_painting(): return leaves_standing('exit painting', 7, BOB, 1)
+
+
+def exit_opening(): return leaves_standing('exit opening', 8, HMC, 6)
+
+
+def exit_drop(): return leaves_standing('exit drop', 9, THI, 13)
+
+
+def exit_pipe(): return leaves_standing('exit pipe', 10, BITDW, None)
+
+
 if __name__ == '__main__':
-    parts = (every_entrance, exits_adjusted, exits_usual, star_doors, nonstop_stays, nonstop_no_dance, green_demon)
+    parts = (every_entrance, exits_adjusted, exits_usual, star_doors, nonstop_stays, nonstop_no_dance, green_demon,
+             exit_painting, exit_opening, exit_drop, exit_pipe, death_still_hurts)
     only = sys.argv[2:]
     sys.exit(P.run_parts([p for p in parts if not only or p.__name__ in only]))

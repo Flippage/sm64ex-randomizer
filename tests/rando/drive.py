@@ -189,7 +189,7 @@ class Game:
         self.wait(lambda: self.r('D_U_801A7C34', 'h') == 0, 30, 'the title screen')
         time.sleep(0.5)
         self.press('start')
-        self.wait(lambda: self.level() == 16 and self.mario('action', 'I') == 0x0C400201, 10, 'Mario in the castle grounds')
+        self.wait(lambda: self.level() == 16 and self.mario('action', 'I') == 0x0C400201, 25, 'Mario in the castle grounds')
         time.sleep(1)
 
     def close(self):

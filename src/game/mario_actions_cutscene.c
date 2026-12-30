@@ -1051,11 +1051,24 @@ s32 act_spawn_spin_landing(struct MarioState *m) {
  * his heal counter to 31 to restore 7.75 units of his health, and enable the
  * particle flag that generates sparkles.
  */
+/* After Exit course there is nothing to show or ask, so Mario can move as soon as he lands. */
+static void land_on_his_feet(struct MarioState *m, s16 turn) {
+    play_mario_landing_sound(m, SOUND_ACTION_TERRAIN_LANDING);
+    m->faceAngle[1] += turn;
+    m->vel[1] = 0.0f;
+    mario_set_forward_vel(m, 0.0f);
+    set_mario_action(m, ACT_IDLE, 0);
+    end_exit_cutscene(m->area->camera);
+}
+
 s32 act_exit_airborne(struct MarioState *m) {
+    s32 onHisFeet = m->actionArg == EXIT_ON_HIS_FEET;
+
     if (15 < m->actionTimer++
         && launch_mario_until_land(m, ACT_EXIT_LAND_SAVE_DIALOG, MARIO_ANIM_GENERAL_FALL, -32.0f)) {
         // heal Mario
         m->healCounter = 31;
+        if (onHisFeet) land_on_his_feet(m, 0x8000);
     }
     // rotate him to face away from the entrance
     m->marioObj->header.gfx.angle[1] += 0x8000;
@@ -1064,12 +1077,16 @@ s32 act_exit_airborne(struct MarioState *m) {
 }
 
 s32 act_falling_exit_airborne(struct MarioState *m) {
+    // A way out for the dead already faces the right way when Mario drops in.
+    s32 onHisFeet = m->actionArg == EXIT_ON_HIS_FEET;
+
     if (launch_mario_until_land(m, ACT_EXIT_LAND_SAVE_DIALOG, MARIO_ANIM_GENERAL_FALL, 0.0f)) {
         // heal Mario
         m->healCounter = 31;
+        if (onHisFeet) land_on_his_feet(m, 0);
     }
     // rotate Mario to face away from the entrance
-    m->marioObj->header.gfx.angle[1] += 0x8000;
+    if (!onHisFeet) m->marioObj->header.gfx.angle[1] += 0x8000;
     m->particleFlags |= PARTICLE_SPARKLES;
     return FALSE;
 }
@@ -1208,6 +1225,7 @@ s32 act_falling_death_exit(struct MarioState *m) {
 // waits 11 frames before actually executing, also has reduced fvel
 s32 act_special_exit_airborne(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
+    s32 onHisFeet = m->actionArg == EXIT_ON_HIS_FEET;
 
     play_sound_if_no_flag(m, SOUND_MARIO_YAHOO, MARIO_MARIO_SOUND_PLAYED);
 
@@ -1220,6 +1238,7 @@ s32 act_special_exit_airborne(struct MarioState *m) {
         // heal Mario
         m->healCounter = 31;
         m->actionArg = 1;
+        if (onHisFeet) land_on_his_feet(m, 0x8000);
     }
 
     m->particleFlags |= PARTICLE_SPARKLES;

@@ -11369,6 +11369,26 @@ void play_cutscene(struct Camera *c) {
 }
 
 /**
+ * Cuts short the scene of Mario leaving a course, if one is playing.
+ */
+void end_exit_cutscene(struct Camera *c) {
+    u8 cutscene = c->cutscene;
+
+    if (cutscene == CUTSCENE_EXIT_PAINTING_SUCC) {
+        cutscene_exit_painting_end(c);
+    } else if (cutscene == CUTSCENE_EXIT_SPECIAL_SUCC || cutscene == CUTSCENE_EXIT_BOWSER_SUCC) {
+        cutscene_non_painting_end(c);
+    } else {
+        return;
+    }
+    // As play_cutscene leaves them, so the next scene starts at its beginning
+    sMarioCamState->cameraEvent = 0;
+    sCutsceneShot = 0;
+    gCutsceneTimer = 0;
+    gRecentCutscene = cutscene;
+}
+
+/**
  * Call the event while `start` <= gCutsceneTimer <= `end`
  * If `end` is -1, call for the rest of the shot.
  */
