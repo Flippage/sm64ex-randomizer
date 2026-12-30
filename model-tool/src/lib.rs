@@ -8,3 +8,5 @@ pub mod view;
 
 /// The paint of a triangle that doesn't belong to a part yet.
 pub const UNPAINTED: u8 = 255;
+/// The paint of a triangle that's left out of the character.
+pub const REMOVED: u8 = 254;

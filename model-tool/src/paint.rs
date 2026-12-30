@@ -1,10 +1,11 @@
 //! What has been painted, where the joints are, and undoing both.
-use crate::{model::Model, parts::{self, CHEST, COUNT, HEAD, HIPS, PARTS}, UNPAINTED};
+use crate::{model::Model, parts::{self, CHEST, COUNT, HEAD, HIPS, PARTS}, REMOVED, UNPAINTED};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-type State = (Vec<u8>, [Option<Vec3>; COUNT]);
+#[derive(Clone, PartialEq)]
+struct State { paint: Vec<u8>, moved: [Option<Vec3>; COUNT], shifts: Vec<Vec3> }
 
 pub struct Canvas {
     pub model: Model,
@@ -12,17 +13,23 @@ pub struct Canvas {
     pub paint: Vec<u8>,
     /// Joints that were moved by hand. The rest follow the paint.
     pub moved: [Option<Vec3>; COUNT],
+    /// Which piece each corner is on. A piece is everything that's joined together.
+    piece: Vec<u32>,
+    /// How far each piece was moved.
+    shifts: Vec<Vec3>,
     done: Vec<State>,
     undone: Vec<State>,
     before: Option<State>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT] }
+struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3> }
 
 impl Canvas {
     pub fn new(model: Model) -> Self {
-        Self { paint: vec![UNPAINTED; model.triangles.len()], moved: [None; COUNT], model, done: vec![], undone: vec![], before: None }
+        let piece = find_pieces(&model);
+        let shifts = vec![Vec3::ZERO; piece.iter().max().map_or(0, |p| *p as usize + 1)];
+        Self { piece, shifts, paint: vec![UNPAINTED; model.triangles.len()], moved: [None; COUNT], model, done: vec![], undone: vec![], before: None }
     }
 
     pub fn triangles(&self) -> usize { self.paint.len() }
@@ -30,19 +37,34 @@ impl Canvas {
     pub fn unpainted(&self) -> usize { self.paint.iter().filter(|p| **p == UNPAINTED).count() }
 
     /// Everything between `begin` and `end` is undone in one go.
-    pub fn begin(&mut self) { self.before.get_or_insert_with(|| (self.paint.clone(), self.moved)); }
+    pub fn begin(&mut self) { if self.before.is_none() { self.before = Some(self.state()); } }
+
+    fn state(&self) -> State { State { paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone() } }
+
+    fn put(&mut self, s: State) {
+        (self.paint, self.moved) = (s.paint, s.moved);
+        self.shift_to(s.shifts);
+        self.mark_gone();
+    }
+
+    fn shift_to(&mut self, shifts: Vec<Vec3>) {
+        for (p, piece) in self.model.points.iter_mut().zip(&self.piece) { *p += shifts[*piece as usize] - self.shifts[*piece as usize]; }
+        self.shifts = shifts;
+    }
+
+    fn mark_gone(&mut self) { self.model.gone = self.paint.iter().map(|p| *p == REMOVED).collect(); }
 
     pub fn end(&mut self) {
         if let Some(before) = self.before.take() {
-            if before == (self.paint.clone(), self.moved) { return; }
+            if before == self.state() { return; }
             self.done.push(before);
             if self.done.len() > 200 { self.done.remove(0); }
             self.undone.clear();
         }
     }
 
-    pub fn undo(&mut self) { self.end(); swap(&mut self.done, &mut self.undone, &mut self.paint, &mut self.moved); }
-    pub fn redo(&mut self) { self.end(); swap(&mut self.undone, &mut self.done, &mut self.paint, &mut self.moved); }
+    pub fn undo(&mut self) { self.end(); if let Some(s) = self.done.pop() { self.undone.push(self.state()); self.put(s); } }
+    pub fn redo(&mut self) { self.end(); if let Some(s) = self.undone.pop() { self.done.push(self.state()); self.put(s); } }
 
     pub fn stroke(&mut self, triangles: &[usize], part: u8, mirror: bool) {
         for &t in triangles {
@@ -51,6 +73,63 @@ impl Canvas {
             }
         }
         for &t in triangles { self.paint[t] = part; }
+        self.mark_gone();
+    }
+
+    pub fn missing(&self) -> Vec<usize> { (0..self.paint.len()).filter(|t| self.paint[*t] == UNPAINTED).collect() }
+
+    /// Paints what's left, for bits that are inside, tiny or behind others. A piece that's partly painted goes on like the
+    /// paint closest by. A loose piece goes with whatever is around it.
+    pub fn finish(&mut self) {
+        let painted: Vec<usize> = (0..self.paint.len()).filter(|t| (self.paint[*t] as usize) < COUNT).collect();
+        let mut by_piece: HashMap<u32, Vec<usize>> = HashMap::new();
+        for t in &painted { by_piece.entry(self.piece_of(*t)).or_default().push(*t); }
+        let mut left: HashMap<u32, Vec<usize>> = HashMap::new();
+        for t in self.missing() { left.entry(self.piece_of(t)).or_default().push(t); }
+        for (piece, triangles) in left {
+            if let Some(mine) = by_piece.get(&piece) {
+                for t in triangles { self.paint[t] = self.closest_paint(mine, self.model.middle(t)); }
+            } else if !painted.is_empty() {
+                let part = self.paint_around(&painted, &triangles);
+                for t in triangles { self.paint[t] = part; }
+            }
+        }
+    }
+
+    fn closest_paint(&self, painted: &[usize], at: Vec3) -> u8 {
+        let near = painted.iter().min_by(|a, b| self.model.middle(**a).distance_squared(at).total_cmp(&self.model.middle(**b).distance_squared(at)));
+        near.map_or(UNPAINTED, |t| self.paint[*t])
+    }
+
+    /// Looks out from a loose piece in many directions, and takes the part that's seen the most.
+    fn paint_around(&self, painted: &[usize], piece: &[usize]) -> u8 {
+        let mut seen = [0; COUNT];
+        for t in piece.iter().step_by(piece.len().div_ceil(8)) {
+            for i in 0..26 {
+                let y = 1. - (i as f32 + 0.5) / 13.;
+                let (sin, cos) = (i as f32 * 2.399963).sin_cos();
+                let way = Vec3::new(cos, 0., sin) * (1. - y * y).sqrt() + Vec3::Y * y;
+                if let Some((hit, _)) = self.model.hit_among(painted.iter().copied(), self.model.middle(*t), way) { seen[self.paint[hit] as usize] += 1; }
+            }
+        }
+        let most = (0..COUNT).rev().max_by_key(|p| seen[*p]).expect("fifteen parts");
+        if seen[most] > 0 { most as u8 } else { self.closest_paint(painted, self.model.middle(piece[0])) }
+    }
+
+    pub fn piece_of(&self, t: usize) -> u32 { self.piece[self.model.triangles[t][0] as usize] }
+
+    fn whole_piece(&self, t: usize) -> Vec<usize> { (0..self.paint.len()).filter(|o| self.piece_of(*o) == self.piece_of(t)).collect() }
+
+    pub fn is_removed(&self, t: usize) -> bool { self.whole_piece(t).iter().all(|t| self.paint[*t] == REMOVED) }
+
+    pub fn remove_piece(&mut self, t: usize) { self.stroke(&self.whole_piece(t), REMOVED, false); }
+
+    pub fn put_back_piece(&mut self, t: usize) { self.stroke(&self.whole_piece(t), UNPAINTED, false); }
+
+    pub fn move_piece(&mut self, t: usize, by: Vec3) {
+        let mut shifts = self.shifts.clone();
+        shifts[self.piece_of(t) as usize] += by;
+        self.shift_to(shifts);
     }
 
     /// What lies at the same place on the other side. The two sides may be cut into triangles differently.
@@ -103,7 +182,7 @@ impl Canvas {
 
     pub fn joints(&self) -> [Vec3; COUNT] {
         let mut groups: Vec<HashMap<u32, Vec3>> = vec![HashMap::new(); COUNT];
-        for (t, p) in self.paint.iter().enumerate().filter(|(_, p)| **p != UNPAINTED) {
+        for (t, p) in self.paint.iter().enumerate().filter(|(_, p)| (**p as usize) < COUNT) {
             for c in self.model.triangles[t] {
                 groups[*p as usize].insert(self.model.weld[c as usize], self.model.points[c as usize]);
             }
@@ -142,24 +221,29 @@ impl Canvas {
 
     /// `turns` are the quarter turns made since the model was opened.
     pub fn save_with(&self, model: &str, turns: &[bool], height: f32) -> String {
-        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved }).expect("plain values")
+        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone() }).expect("plain values")
     }
 
     /// Gives back the turns and the height, so the caller can show them. The model is turned here.
     pub fn restore(&mut self, text: &str) -> Result<(Vec<bool>, f32), String> {
         let s: Saved = serde_json::from_str(text).map_err(|_| "This file isn't saved paint.".to_string())?;
         if s.paint.len() != self.paint.len() { return Err("This paint belongs to a different model.".into()); }
-        if s.paint.iter().any(|p| *p != UNPAINTED && *p as usize >= COUNT) || s.moved.iter().flatten().any(|m| !m.is_finite()) || s.turns.len() > 1000 {
+        if s.paint.iter().any(|p| *p < REMOVED && *p as usize >= COUNT) || s.moved.iter().flatten().any(|m| !m.is_finite()) || s.turns.len() > 1000
+            || !(s.shifts.is_empty() || s.shifts.len() == self.shifts.len()) || s.shifts.iter().any(|m| !m.is_finite()) {
             return Err("This paint file is damaged.".into());
         }
         for tip in &s.turns { self.model.turn(*tip); }
         self.paint = s.paint;
         self.moved = s.moved;
+        if !s.shifts.is_empty() { self.shift_to(s.shifts); }
+        self.mark_gone();
         Ok((s.turns, s.height))
     }
 
     pub fn turn(&mut self, tip: bool) {
+        // what was moved turns along
         self.model.turn(tip);
+        for v in &mut self.shifts { *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) }; }
         self.moved = [None; COUNT];
         (self.done, self.undone) = (vec![], vec![]);
     }
@@ -170,10 +254,18 @@ pub fn model_name(text: &str) -> Result<String, String> {
     serde_json::from_str::<Saved>(text).map(|s| s.model).map_err(|_| "This file isn't saved paint.".into())
 }
 
-fn swap(from: &mut Vec<State>, to: &mut Vec<State>, paint: &mut Vec<u8>, moved: &mut [Option<Vec3>; COUNT]) {
-    if let Some((p, m)) = from.pop() {
-        to.push((std::mem::replace(paint, p), std::mem::replace(moved, m)));
+fn find_pieces(m: &Model) -> Vec<u32> {
+    let mut above: Vec<u32> = (0..m.points.len() as u32).collect();
+    fn top(above: &mut [u32], mut i: u32) -> u32 {
+        while above[i as usize] != i { above[i as usize] = above[above[i as usize] as usize]; i = above[i as usize]; }
+        i
     }
+    for t in &m.triangles {
+        let first = top(&mut above, m.weld[t[0] as usize]);
+        for c in &t[1..] { let other = top(&mut above, m.weld[*c as usize]); above[other as usize] = first; }
+    }
+    let mut numbers = HashMap::new();
+    m.weld.iter().map(|w| { let next = numbers.len() as u32; *numbers.entry(top(&mut above, *w)).or_insert(next) }).collect()
 }
 
 fn mean(points: &[Vec3]) -> Vec3 { points.iter().sum::<Vec3>() / points.len().max(1) as f32 }

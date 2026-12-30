@@ -2,11 +2,11 @@
 //! The window: open a model, paint its parts, place its joints, save it as a character.
 use eframe::egui::{self, Color32, Key, PointerButton, RichText, Sense, Stroke};
 use glam::{vec2, Vec2, Vec3};
-use model_tool::{model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, UNPAINTED};
+use model_tool::{model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, REMOVED, UNPAINTED};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Tool { Brush, Fill, Erase, Joints, Move }
+enum Tool { Brush, Fill, Erase, Pieces, Joints, Move }
 
 struct Work { canvas: Canvas, camera: Camera, path: PathBuf, turns: Vec<bool>, height: f32, joints: [Vec3; COUNT], saved: bool }
 
@@ -14,7 +14,12 @@ struct App {
     work: Option<Work>,
     painter: SharedPainter,
     tool: Tool,
+    /// The part to paint with. One past the last means removing.
     part: usize,
+    /// A triangle of the piece that was clicked.
+    piece: Option<usize>,
+    /// Which unpainted triangle was shown last.
+    shown: usize,
     radius: f32,
     mirror: bool,
     lines: bool,
@@ -25,6 +30,8 @@ struct App {
     /// The joint being dragged, or whether the mouse is painting.
     held: Option<usize>,
     painting: bool,
+    /// The place where a piece is being dragged.
+    grip: Option<Vec3>,
     last: Vec2,
     message: String,
     /// What to do once unsaved paint has been dealt with.
@@ -47,8 +54,8 @@ impl App {
         });
         let gl = cc.gl.as_ref().ok_or("This PC's graphics can't show 3D models.")?;
         let mut app = Self {
-            work: None, painter: Arc::new(Mutex::new(Painter::new(gl)?)), tool: Tool::Brush, part: 2, radius: 24., mirror: true,
-            lines: true, missing: false, strength: 0.7, bend: [0.; COUNT], walking: false, held: None, painting: false, last: Vec2::ZERO,
+            work: None, painter: Arc::new(Mutex::new(Painter::new(gl)?)), tool: Tool::Brush, part: 2, piece: None, shown: 0, radius: 24., mirror: true,
+            lines: true, missing: false, strength: 0.7, bend: [0.; COUNT], walking: false, held: None, painting: false, grip: None, last: Vec2::ZERO,
             message: String::new(), asking: None, leaving: false,
             #[cfg(feature = "script")]
             script: Default::default(),
@@ -64,6 +71,7 @@ impl App {
                 self.message = match work.canvas.triangles() { 0..=6000 => String::new(), n => format!("This model has {n} triangles. That's a lot for this game, but it should work.") };
                 self.work = Some(work);
                 (self.bend, self.walking) = ([0.; COUNT], false);
+                (self.piece, self.shown) = (None, 0);
             }
             Err(e) => self.message = e,
         }
@@ -98,7 +106,10 @@ impl App {
     fn save_character(&mut self) {
         let Some(w) = &self.work else { return };
         match pack::write(&w.canvas, w.height) {
-            Err(e) => { self.missing = w.canvas.unpainted() > 0; self.message = e; }
+            Err(e) => {
+                self.missing = w.canvas.unpainted() > 0;
+                self.message = if self.missing { format!("{e} Click \"Show me\" to see where, or \"Paint the rest\".") } else { e };
+            }
             Ok(bytes) => {
                 let name = w.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
                 #[cfg(feature = "script")]
@@ -154,20 +165,22 @@ impl App {
                 (Tool::Brush, "Brush", "Paints what you can see under the circle"),
                 (Tool::Fill, "Fill", "Paints a whole piece, up to where the paint changes"),
                 (Tool::Erase, "Erase", "Takes paint off"),
+                (Tool::Pieces, "Pieces", "Click a loose piece to move or remove it"),
                 (Tool::Joints, "Joints", "Drag the dots to where the model should bend"),
                 (Tool::Move, "Try it", "See how it moves"),
             ] { if ui.selectable_label(self.tool == tool, name).on_hover_text(tip).clicked() { self.tool = tool; } }
         });
         if matches!(self.tool, Tool::Brush | Tool::Erase) { ui.add(egui::Slider::new(&mut self.radius, 2. ..=120.).text("Size").fixed_decimals(0)); }
-        if self.tool != Tool::Move { ui.checkbox(&mut self.mirror, "Do both sides at once"); }
+        if self.tool == Tool::Pieces { self.pieces(ui); }
+        if !matches!(self.tool, Tool::Move | Tool::Pieces) { ui.checkbox(&mut self.mirror, "Do both sides at once"); }
         if self.tool == Tool::Move {
             ui.checkbox(&mut self.walking, "Walk");
-            if !self.walking { ui.add(egui::Slider::new(&mut self.bend[self.part], -1.6..=1.6).text("Bend").fixed_decimals(1)); }
+            if !self.walking && self.part < COUNT { ui.add(egui::Slider::new(&mut self.bend[self.part], -1.6..=1.6).text("Bend").fixed_decimals(1)); }
             if ui.button("Stand straight").clicked() { (self.bend, self.walking) = ([0.; COUNT], false); }
         }
         ui.separator();
         let mut counts = [0usize; COUNT];
-        if let Some(w) = &self.work { for p in w.canvas.paint.iter().filter(|p| **p != UNPAINTED) { counts[*p as usize] += 1; } }
+        if let Some(w) = &self.work { for p in w.canvas.paint.iter().filter(|p| (**p as usize) < COUNT) { counts[*p as usize] += 1; } }
         for (p, part) in PARTS.iter().enumerate() {
             let [r, g, b] = part.color;
             ui.spacing_mut().item_spacing.y = 1.;
@@ -180,11 +193,33 @@ impl App {
                 if ui.selectable_label(self.part == p, name).clicked() { self.part = p; }
             });
         }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().button_padding.y = 2.;
+            ui.spacing_mut().interact_size.y = 18.;
+            let (spot, _) = ui.allocate_exact_size(egui::vec2(18., 18.), Sense::hover());
+            ui.painter().line_segment([spot.left_top(), spot.right_bottom()], Stroke::new(2_f32, Color32::from_rgb(220, 70, 70)));
+            ui.painter().line_segment([spot.right_top(), spot.left_bottom()], Stroke::new(2_f32, Color32::from_rgb(220, 70, 70)));
+            if ui.selectable_label(self.part == COUNT, "Remove").on_hover_text("Brush or fill with this to take away exactly what you paint").clicked() { self.part = COUNT; }
+        });
         ui.spacing_mut().item_spacing.y = 7.;
-        if let Some(w) = &self.work {
-            let left = w.canvas.unpainted();
-            if left == 0 { ui.label("Everything is painted."); } else { ui.label(format!("{left} triangles left to paint")); }
+        let missing = self.work.as_ref().map_or(vec![], |w| w.canvas.missing());
+        match missing.len() {
+            _ if self.work.is_none() => {}
+            0 => { ui.label("Everything is painted."); }
+            left => {
+                ui.label(if left == 1 { "1 triangle left to paint".into() } else { format!("{left} triangles left to paint") });
+                ui.horizontal(|ui| {
+                    if ui.button("Show me").on_hover_text("Goes to the next one, and circles them all, even inside the model").clicked() { self.show_next(&missing); }
+                    let some = left <= 2000 && left < self.work.as_ref().map_or(0, |w| w.canvas.triangles());
+                    if ui.add_enabled(some, egui::Button::new("Paint the rest")).on_hover_text("Each one gets the paint of what it lies next to").clicked() {
+                        self.change(|c| { c.begin(); c.finish(); c.end(); });
+                        self.message = "Painted the rest like what's next to it. Undo takes that back.".into();
+                    }
+                });
+            }
         }
+        let gone = self.work.as_ref().is_some_and(|w| w.canvas.paint.contains(&REMOVED));
+        if let Some(w) = &mut self.work { if gone { ui.checkbox(&mut w.canvas.model.show_gone, "Show what's removed"); } else { w.canvas.model.show_gone = false; } }
         ui.checkbox(&mut self.missing, "Show what's not painted");
         ui.checkbox(&mut self.lines, "Show triangles");
         ui.add(egui::Slider::new(&mut self.strength, 0. ..=1.).text("Paint").show_value(false));
@@ -208,12 +243,37 @@ impl App {
         }
     }
 
+    fn pieces(&mut self, ui: &mut egui::Ui) {
+        let (Some(w), Some(t)) = (&self.work, self.piece) else { ui.label("Click a piece. Drag to move it."); return };
+        let removed = w.canvas.is_removed(t);
+        if ui.button(if removed { "Put this piece back" } else { "Remove this piece" }).on_hover_text("Delete").clicked() { self.remove_or_put_back(); }
+    }
+
+    fn remove_or_put_back(&mut self) {
+        let Some(t) = self.piece else { return };
+        self.change(|c| { c.begin(); if c.is_removed(t) { c.put_back_piece(t) } else { c.remove_piece(t) } c.end(); });
+        if self.work.as_ref().is_some_and(|w| !w.canvas.model.there(t)) { self.piece = None; }
+    }
+
+    /// Looks straight at the next unpainted triangle.
+    fn show_next(&mut self, missing: &[usize]) {
+        let Some(w) = &mut self.work else { return };
+        let t = missing.iter().copied().find(|t| *t > self.shown).unwrap_or(missing[0]);
+        self.shown = t;
+        self.missing = true;
+        let m = &w.canvas.model;
+        let [a, b, c] = m.corners(t);
+        let way = (b - a).cross(c - a).normalize_or(Vec3::Z);
+        w.camera = Camera { yaw: way.x.atan2(way.z), pitch: way.y.clamp(-1., 1.).asin().clamp(-1.4, 1.4), far: m.size() * 0.7, target: m.middle(t), size: w.camera.size };
+    }
+
     fn keys(&mut self, ctx: &egui::Context) {
         let (undo, redo, save) = ctx.input_mut(|i| (
             i.consume_key(egui::Modifiers::CTRL, Key::Z), i.consume_key(egui::Modifiers::CTRL, Key::Y), i.consume_key(egui::Modifiers::CTRL, Key::S)));
         if undo { self.change(|c| c.undo()); }
         if redo { self.change(|c| c.redo()); }
         if save { self.save_paint(); }
+        if self.tool == Tool::Pieces && ctx.input(|i| i.key_pressed(Key::Delete)) { self.remove_or_put_back(); }
     }
 
     fn model(&mut self, ui: &mut egui::Ui) {
@@ -231,6 +291,7 @@ impl App {
         let by = { let d = got.drag_delta(); vec2(d.x, d.y) };
         let eye = w.camera.eye();
         let mut changed = false;
+        let brush = if self.part == COUNT { REMOVED } else { self.part as u8 };
 
         if let Some(at) = mouse {
             // the press itself, not the first movement after it
@@ -242,22 +303,33 @@ impl App {
                     Tool::Joints => self.held = (0..COUNT).filter_map(|p| w.camera.show(w.joints[p]).map(|s| (p, s.0.distance(at))))
                         .filter(|s| s.1 < 14.).min_by(|a, b| a.1.total_cmp(&b.1)).map(|s| s.0),
                     Tool::Fill => if let Some((t, _)) = w.canvas.model.hit(eye, w.camera.ray(at)) {
-                        w.canvas.fill(t, self.part as u8, self.mirror);
+                        w.canvas.fill(t, brush, self.mirror);
                         (changed, self.painting) = (true, true);
                     },
                     Tool::Brush | Tool::Erase => self.painting = !view::under_brush(&w.canvas.model, &w.camera, at, self.radius).is_empty(),
+                    Tool::Pieces => {
+                        self.piece = w.canvas.model.hit(eye, w.camera.ray(at)).map(|h| h.0);
+                        self.grip = w.canvas.model.hit(eye, w.camera.ray(at)).map(|h| eye + w.camera.ray(at) * h.1);
+                        self.painting = self.piece.is_some();
+                    }
                     Tool::Move => {}
                 }
                 if let Some(p) = self.held { self.part = p; }
             }
             let down = ui.input(|i| i.pointer.primary_down());
             if down && self.painting && matches!(self.tool, Tool::Brush | Tool::Erase) && (pressed || at != self.last) {
-                let part = if self.tool == Tool::Erase { UNPAINTED } else { self.part as u8 };
+                let part = if self.tool == Tool::Erase { UNPAINTED } else { brush };
                 let steps = (self.last.distance(at) / (self.radius * 0.5).max(1.)).ceil().clamp(1., 40.) as i32;
                 for i in 1..=steps {
                     let on = view::under_brush(&w.canvas.model, &w.camera, self.last.lerp(at, i as f32 / steps as f32), self.radius);
                     w.canvas.stroke(&on, part, self.mirror);
                 }
+                changed = true;
+            }
+            if let (true, Tool::Pieces, Some(t), Some(grip)) = (down && self.painting && at != self.last, self.tool, self.piece, self.grip) {
+                let to = w.camera.drag(grip, at);
+                w.canvas.move_piece(t, to - grip);
+                self.grip = Some(to);
                 changed = true;
             }
             if let (true, Some(p)) = (down && at != self.last, self.held) {
@@ -280,7 +352,8 @@ impl App {
             if self.walking { ui.ctx().request_repaint(); self.bend = walk(ui.input(|i| i.time) as f32); }
             Skeleton::new(w.joints).pose(&self.bend)
         });
-        let options = view::Options { paint: if pose.is_some() { 0. } else { self.strength }, missing: self.missing, lines: self.lines && pose.is_none() };
+        let options = view::Options { paint: if pose.is_some() { 0. } else { self.strength }, missing: self.missing, lines: self.lines && pose.is_none(),
+            piece: self.piece.filter(|_| self.tool == Tool::Pieces).map(|t| w.canvas.piece_of(t)) };
         let (scene, painter) = (view::scene(&w.canvas, &w.camera, pose.as_ref(), &options), self.painter.clone());
         ui.painter().add(egui::PaintCallback {
             rect: area,
@@ -297,6 +370,12 @@ impl App {
                 let (Some(at), [r, g, b]) = (spots[p], part.color) else { continue };
                 over.circle(at, if self.part == p { 9. } else { 6.5 }, Color32::from_rgb(r, g, b), Stroke::new(2_f32, Color32::BLACK));
                 if mouse.is_some_and(|m| there(m).distance(at) < 14.) { over.text(at + egui::vec2(14., 0.), egui::Align2::LEFT_CENTER, part.name, egui::FontId::proportional(16.), Color32::WHITE); }
+            }
+        }
+        if self.missing && self.tool != Tool::Move {
+            // circles go on top, so they show even when the triangle is inside
+            for t in w.canvas.missing().into_iter().take(300) {
+                if let Some((at, _)) = w.camera.show(w.canvas.model.middle(t)) { over.circle_stroke(there(at), if t == self.shown { 16. } else { 9. }, Stroke::new(2_f32, Color32::from_rgb(255, 60, 220))); }
             }
         }
         if let (Tool::Brush | Tool::Erase, Some(at), true) = (self.tool, mouse, got.hovered()) { over.circle_stroke(there(at), self.radius, Stroke::new(1.5_f32, Color32::WHITE)); }
@@ -351,7 +430,7 @@ impl eframe::App for App {
             ui.label(if self.message.is_empty() { help } else { &self.message });
             ui.add_space(3.);
         });
-        egui::SidePanel::left("side").resizable(false).exact_width(285.).show(ctx, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.side(ui)));
+        egui::SidePanel::left("side").resizable(false).exact_width(325.).show(ctx, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.side(ui)));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| self.model(ui));
         self.ask(ctx, &gl);
     }
@@ -395,6 +474,7 @@ mod script {
                     button: match rest { "right" => PointerButton::Secondary, "middle" => PointerButton::Middle, _ => PointerButton::Primary },
                 }),
                 "scroll" => input.events.push(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0., numbers[0]), modifiers: Default::default() }),
+                "key" => for pressed in [true, false] { input.events.push(egui::Event::Key { key: Key::from_name(rest).expect("a key"), physical_key: None, pressed, repeat: false, modifiers: Default::default() }); },
                 "wait" => self.wait = numbers[0] as u32,
                 "shot" => { self.shot = Some(rest.into()); ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default())); }
                 "quit" => std::process::exit(0),

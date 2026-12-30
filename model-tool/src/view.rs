@@ -1,5 +1,5 @@
 //! The camera, finding what's under the brush, and drawing the model.
-use crate::{model::Model, paint::Canvas, parts::{COUNT, PARTS}, UNPAINTED};
+use crate::{model::Model, paint::Canvas, parts::{COUNT, PARTS}, REMOVED, UNPAINTED};
 use eframe::glow::{self, HasContext};
 use glam::{vec2, Affine3A, Mat4, Vec2, Vec3};
 use std::sync::Arc;
@@ -71,7 +71,7 @@ pub fn under_brush(m: &Model, camera: &Camera, at: Vec2, radius: f32) -> Vec<usi
         let c = whole * p.extend(1.);
         (c.w > 0.).then(|| vec2(c.x / c.w + 1., 1. - c.y / c.w) * camera.size / 2.)
     }).collect();
-    let near: Vec<usize> = (0..m.triangles.len()).filter(|t| {
+    let near: Vec<usize> = (0..m.triangles.len()).filter(|t| m.there(*t)).filter(|t| {
         let [Some(a), Some(b), Some(c)] = m.triangles[*t].map(|c| shown[c as usize]) else { return true };
         let (low, high) = (a.min(b).min(c), a.max(b).max(c));
         low.x <= at.x + radius && low.y <= at.y + radius && high.x >= at.x - radius && high.y >= at.y - radius
@@ -100,11 +100,11 @@ const NUMBERS: usize = 15;
 /// What's sent to the graphics card, sorted by material: place, direction, picture place, model color, paint.
 pub struct Scene { numbers: Vec<f32>, runs: Vec<(u32, i32, i32)>, camera: Mat4, light: Vec3, size: f32 }
 
-pub struct Options { pub paint: f32, pub missing: bool, pub lines: bool }
+pub struct Options { pub paint: f32, pub missing: bool, pub lines: bool, pub piece: Option<u32> }
 
 pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &Options) -> Scene {
     let m = &c.model;
-    let mut order: Vec<usize> = (0..m.triangles.len()).collect();
+    let mut order: Vec<usize> = (0..m.triangles.len()).filter(|t| m.there(*t)).collect();
     order.sort_by_key(|t| m.material[*t]);
     let mut numbers = Vec::with_capacity(order.len() * 3 * NUMBERS);
     let mut runs: Vec<(u32, i32, i32)> = vec![];
@@ -114,11 +114,13 @@ pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &
         let part = c.paint[t];
         let color = Vec3::from(m.materials[material as usize].color.map(|c| c as f32 / 255.));
         let (paint, strength) = match part {
+            _ if o.piece == Some(c.piece_of(t)) => (Vec3::new(1., 0.95, 0.4), 0.6),
+            REMOVED => (Vec3::new(0.75, 0.1, 0.1), 0.75),
             UNPAINTED if o.missing => (Vec3::new(1., 0., 0.85), 1.),
             UNPAINTED => (Vec3::ONE, 0.),
             p => (Vec3::from(PARTS[p as usize].color.map(|c| c as f32 / 255.)), if o.missing { 0.25 } else { o.paint }),
         };
-        let place = pose.filter(|_| part != UNPAINTED).map_or(Affine3A::IDENTITY, |p| p[part as usize]);
+        let place = pose.filter(|_| (part as usize) < COUNT).map_or(Affine3A::IDENTITY, |p| p[part as usize]);
         for corner in m.triangles[t].map(|c| c as usize) {
             numbers.extend(place.transform_point3(m.points[corner]).to_array());
             numbers.extend(place.transform_vector3(m.normals[corner]).to_array());

@@ -81,3 +81,12 @@ fn a_texture_is_stored_once_as_a_png() {
     assert!(back.width() <= 512 && back.height() <= 512);
     assert_eq!(back.get_pixel(5, 5).0, [1, 2, 3, 255]);
 }
+
+#[test]
+fn removed_pieces_are_left_out() {
+    let mut c = painted();
+    c.remove_piece(2 * 12);
+    let back = pack::corners(&pack::read(&pack::write(&c, 600.).unwrap()).unwrap());
+    assert!(back.iter().all(|(part, _)| *part != 2));
+    assert_eq!(back.iter().map(|(_, v)| v.len()).sum::<usize>(), 14 * 36);
+}

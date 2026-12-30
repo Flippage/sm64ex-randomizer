@@ -1,5 +1,5 @@
 //! Writes a painted model as a DynOS actor file, the kind the game loads as a character.
-use crate::{model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, UNPAINTED};
+use crate::{model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, REMOVED, UNPAINTED};
 use glam::Vec3;
 use std::collections::BTreeMap;
 
@@ -77,6 +77,7 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         1 => return Err("1 triangle isn't painted yet.".into()),
         n => return Err(format!("{n} triangles aren't painted yet.")),
     }
+    if c.paint.iter().all(|p| *p == REMOVED) { return Err("Everything was removed, so there's nothing to save.".into()); }
     let (low, high) = m.bounds();
     let scale = height / (high.y - low.y);
     if !scale.is_finite() || !(50. ..=3000.).contains(&height) { return Err("This model has no height. Turn it so that it stands up.".into()); }
@@ -85,7 +86,7 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     let see_through: Vec<bool> = m.materials.iter().map(|m| m.picture.as_ref().is_some_and(|p| p.pixels().any(|p| p[3] < 200))).collect();
 
     let mut groups: BTreeMap<(usize, Look), Vec<usize>> = BTreeMap::new();
-    for t in 0..m.triangles.len() { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(t); }
+    for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(t); }
 
     let mut f = File::default();
     let mut colors: Vec<[u8; 3]> = groups.keys().map(|k| k.1.color).collect();

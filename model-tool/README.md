@@ -10,4 +10,7 @@ makers allow it.
 `model-tool --pack <saved paint> <character file>` converts without a window. `python tests/wick.py <folder>` makes
 Wick, a made-up figure to try it with. Building with `--features script` lets tests move the mouse (see `mod script`).
 
+Models often come with extra bits. **Pieces** moves or removes a loose piece, and painting with **Remove** takes away exact
+triangles. **Paint the rest** finishes places that can't be seen.
+
 Limits so far: one face, one hand shape, no special looks for the wing, metal or vanish cap, and triangles can't be cut in two.

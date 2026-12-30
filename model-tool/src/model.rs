@@ -22,6 +22,9 @@ pub struct Model {
     pub materials: Vec<Material>,
     /// Corners in the same place share a number, even when the file keeps them apart.
     pub weld: Vec<u32>,
+    /// Triangles that were removed. They don't count for anything, unless `show_gone` lets the mouse find them.
+    pub gone: Vec<bool>,
+    pub show_gone: bool,
 }
 
 #[derive(Default)]
@@ -67,7 +70,8 @@ impl Raw {
         }
         if self.points.iter().any(|p| !p.is_finite()) { return Err("This model is damaged.".into()); }
         if materials.is_empty() { materials.push(Material::plain([200; 3])); }
-        let mut m = Model { points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
+        let gone = vec![false; self.triangles.len()];
+        let mut m = Model { gone, show_gone: false, points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
         m.join_corners();
         Ok(m)
     }
@@ -82,8 +86,10 @@ impl Model {
     }
 
     pub fn bounds(&self) -> (Vec3, Vec3) {
-        self.triangles.iter().flatten().map(|c| self.points[*c as usize])
-            .fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)))
+        let around = |all: bool| (0..self.triangles.len()).filter(|t| all || !self.gone[*t]).flat_map(|t| self.corners(t))
+            .fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+        let (a, b) = around(false);
+        if a.x <= b.x { (a, b) } else { around(true) }
     }
 
     pub fn size(&self) -> f32 { let (a, b) = self.bounds(); (b - a).length().max(1e-6) }
@@ -97,6 +103,9 @@ impl Model {
         }).collect();
     }
 
+    /// Whether the mouse can find a triangle.
+    pub fn there(&self, t: usize) -> bool { self.show_gone || !self.gone[t] }
+
     pub fn corners(&self, t: usize) -> [Vec3; 3] { self.triangles[t].map(|c| self.points[c as usize]) }
 
     pub fn middle(&self, t: usize) -> Vec3 { self.corners(t).iter().sum::<Vec3>() / 3. }
@@ -104,7 +113,7 @@ impl Model {
     /// The triangle closest to a place, if there's one within reach.
     pub fn nearest(&self, p: Vec3, reach: f32) -> Option<usize> {
         let mut best = (None, reach);
-        for t in 0..self.triangles.len() {
+        for t in (0..self.triangles.len()).filter(|t| self.there(*t)) {
             let [a, b, c] = self.corners(t);
             if (a.min(b).min(c) - p).max_element() > best.1 || (p - a.max(b).max(c)).max_element() > best.1 { continue; }
             let far = away(p, a, b, c);
@@ -125,7 +134,7 @@ impl Model {
 
     pub fn hit_among(&self, some: impl Iterator<Item = usize>, from: Vec3, along: Vec3) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
-        for t in some {
+        for t in some.filter(|t| self.there(*t)) {
             let [a, b, c] = self.corners(t);
             let (e, f) = (b - a, c - a);
             let p = along.cross(f);

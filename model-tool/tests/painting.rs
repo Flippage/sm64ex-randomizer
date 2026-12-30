@@ -91,3 +91,83 @@ fn work_can_be_saved_and_opened_again() {
     let small = Model::new(vec![glam::Vec3::ZERO, glam::Vec3::X, glam::Vec3::Y], vec![[0, 1, 2]], vec![0], vec![model_tool::model::Material::plain([9; 3])]);
     assert!(Canvas::new(small).restore(&text).unwrap_err().contains("different model"));
 }
+
+#[test]
+fn the_rest_is_painted_like_what_it_lies_next_to() {
+    let (m, paint) = figure();
+    let mut c = Canvas::new(m);
+    c.paint = paint.clone();
+    for t in [5, 40, 100] { c.stroke(&[t], UNPAINTED, false); }
+    c.finish();
+    assert_eq!(c.paint, paint);
+}
+
+#[test]
+fn a_triangle_hidden_behind_its_double_can_be_finished() {
+    let p = |x: f32, y: f32| glam::vec3(x, y, 0.);
+    let mut c = Canvas::new(Model::new(vec![p(0., 0.), p(1., 0.), p(0., 1.)], vec![[0, 1, 2], [2, 1, 0]], vec![0; 2], vec![model_tool::model::Material::plain([9; 3])]));
+    c.stroke(&[0], 2, false);
+    c.finish();
+    assert_eq!(c.paint, [2, 2]);
+}
+
+#[test]
+fn removed_places_are_out_of_the_way() {
+    let mut c = blank();
+    let ray = |c: &Canvas| c.model.hit(glam::vec3(0., 19., 50.), glam::vec3(0., 0., -1.)).map(|h| h.0 / 12);
+    assert_eq!(ray(&c), Some(2));
+    c.begin(); c.remove_piece(2 * 12); c.end();
+    assert_eq!(ray(&c), None);
+    assert_eq!(c.model.bounds().1.y, 16., "its size no longer counts");
+    assert_eq!(c.unpainted(), 14 * 12);
+    c.model.show_gone = true;
+    assert_eq!(ray(&c), Some(2));
+    c.model.show_gone = false;
+    c.undo();
+    assert_eq!(ray(&c), Some(2));
+}
+
+#[test]
+fn a_piece_moves_alone_and_can_be_undone() {
+    let mut c = blank();
+    c.begin(); c.move_piece(2 * 12, glam::vec3(0., 5., 0.)); c.move_piece(2 * 12, glam::vec3(0., 1., 0.)); c.end();
+    assert_eq!(c.model.bounds().1.y, 28.);
+    assert_eq!(c.model.corners(0), blank().model.corners(0));
+    let text = c.save("m.glb");
+    c.undo();
+    assert_eq!(c.model.bounds().1.y, 22.);
+    let mut again = blank();
+    again.restore(&text).unwrap();
+    assert_eq!(again.model.bounds().1.y, 28.);
+}
+
+#[test]
+fn paint_saved_by_the_first_version_still_opens() {
+    let paint = vec!["3"; 180].join(",");
+    let moved = vec!["null"; 15].join(",");
+    let mut c = blank();
+    c.restore(&format!(r#"{{"model":"m.obj","turns":[],"height":600.0,"paint":[{paint}],"moved":[{moved}]}}"#)).unwrap();
+    assert_eq!(c.unpainted(), 0);
+}
+
+#[test]
+fn a_loose_bit_inside_follows_what_surrounds_it() {
+    // a wide chest box, with a small painted arm box poking in right next to a tiny loose square
+    let cube = |points: &mut Vec<glam::Vec3>, tris: &mut Vec<[u32; 3]>, mid: glam::Vec3, half: glam::Vec3| {
+        let at = points.len() as u32;
+        for i in 0..8 { points.push(mid + half * glam::vec3((i & 1) as f32 * 2. - 1., (i >> 1 & 1) as f32 * 2. - 1., (i >> 2) as f32 * 2. - 1.)); }
+        for q in [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] {
+            tris.push([q[0] + at, q[1] + at, q[2] + at]);
+            tris.push([q[0] + at, q[2] + at, q[3] + at]);
+        }
+    };
+    let (mut points, mut tris) = (vec![], vec![]);
+    cube(&mut points, &mut tris, glam::Vec3::ZERO, glam::Vec3::splat(10.));
+    cube(&mut points, &mut tris, glam::vec3(9., 0., 0.), glam::vec3(6., 1., 1.));
+    cube(&mut points, &mut tris, glam::Vec3::ZERO, glam::Vec3::splat(1.));
+    let mut c = Canvas::new(Model::new(points, tris, vec![0; 36], vec![model_tool::model::Material::plain([9; 3])]));
+    c.fill(0, 1, false);
+    c.fill(12, 3, false);
+    c.finish();
+    assert_eq!(c.paint[24..], [1; 12]);
+}
