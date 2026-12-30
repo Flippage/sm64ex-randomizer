@@ -29,10 +29,12 @@ pub struct Model {
     /// The part of each triangle and the joints, when the model's own skeleton tells.
     pub hints: Vec<u8>,
     pub joints: [Option<Vec3>; COUNT],
+    /// How much each corner follows each part, when the model's own skeleton tells.
+    pub follows: Vec<[f32; COUNT]>,
 }
 
 #[derive(Default)]
-pub(crate) struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32>, hints: Vec<u8> }
+pub(crate) struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32>, hints: Vec<u8>, pub(crate) follows: Vec<[f32; COUNT]> }
 
 impl Raw {
     fn add(&mut self, points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: &[[u32; 3]], material: u32) {
@@ -73,15 +75,16 @@ impl Raw {
         }
     }
 
-    pub(crate) fn finish(self, mut materials: Vec<Material>) -> Result<Model, String> {
+    pub(crate) fn finish(mut self, mut materials: Vec<Material>) -> Result<Model, String> {
         if self.triangles.is_empty() { return Err("There's no shape in this file.".into()); }
         if self.triangles.len() > MOST_TRIANGLES {
             return Err(format!("This model has {} triangles, and the most is {MOST_TRIANGLES}. Make it simpler first, for example with Blender's Decimate.", self.triangles.len()));
         }
         if self.points.iter().any(|p| !p.is_finite()) { return Err("This model is damaged.".into()); }
         if materials.is_empty() { materials.push(Material::plain([200; 3])); }
+        if self.follows.len() != self.points.len() { self.follows = vec![[0.; COUNT]; self.points.len()]; }
         let gone = vec![false; self.triangles.len()];
-        let mut m = Model { gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
+        let mut m = Model { follows: self.follows, gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
         m.join_corners();
         Ok(m)
     }

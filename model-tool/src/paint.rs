@@ -15,6 +15,8 @@ pub struct Canvas {
     pub moved: [Option<Vec3>; COUNT],
     /// Whether the character gets round ends inside its joints, so that nothing opens up when they bend.
     pub fill_gaps: bool,
+    /// Whether the skin stretches over the joints. If not, every part is stiff.
+    pub stretchy: bool,
     /// Which piece each corner is on. A piece is everything that's joined together.
     piece: Vec<u32>,
     /// How far each piece was moved.
@@ -25,7 +27,7 @@ pub struct Canvas {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3>, #[serde(default = "yes")] fill_gaps: bool }
+struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3>, #[serde(default = "yes")] fill_gaps: bool, #[serde(default = "yes")] stretchy: bool }
 
 fn yes() -> bool { true }
 
@@ -33,7 +35,7 @@ impl Canvas {
     pub fn new(model: Model) -> Self {
         let piece = find_pieces(&model);
         let shifts = vec![Vec3::ZERO; piece.iter().max().map_or(0, |p| *p as usize + 1)];
-        Self { piece, shifts, paint: model.hints.clone(), moved: model.joints, fill_gaps: true, model, done: vec![], undone: vec![], before: None }
+        Self { piece, shifts, paint: model.hints.clone(), moved: model.joints, fill_gaps: true, stretchy: true, model, done: vec![], undone: vec![], before: None }
     }
 
     pub fn triangles(&self) -> usize { self.paint.len() }
@@ -65,6 +67,30 @@ impl Canvas {
             if self.done.len() > 200 { self.done.remove(0); }
             self.undone.clear();
         }
+    }
+
+    /// How much each corner follows each part, adding up to one. The model's own skeleton says so where the paint still
+    /// agrees with it. Elsewhere a corner between two parts follows both alike.
+    pub fn follows(&self) -> Vec<Vec<(usize, f32)>> {
+        let m = &self.model;
+        let mut touching: HashMap<u32, ([f32; COUNT], bool)> = HashMap::new();
+        for (t, p) in self.paint.iter().enumerate().filter(|(_, p)| (**p as usize) < COUNT) {
+            for c in m.triangles[t] {
+                let at = touching.entry(m.weld[c as usize]).or_insert(([0.; COUNT], true));
+                at.0[*p as usize] = 1.;
+                at.1 &= m.hints[t] == *p;
+            }
+        }
+        (0..m.points.len()).map(|c| {
+            let (parts, agrees) = touching.get(&m.weld[c]).copied().unwrap_or(([0.; COUNT], false));
+            let own = m.follows[c];
+            let from = if agrees && own.iter().sum::<f32>() > 0.01 { own } else { parts };
+            let mut all: Vec<(usize, f32)> = from.into_iter().enumerate().filter(|f| f.1 > 0.02).collect();
+            all.sort_by(|a, b| b.1.total_cmp(&a.1));
+            all.truncate(4);
+            let sum: f32 = all.iter().map(|f| f.1).sum();
+            all.iter().map(|f| (f.0, f.1 / sum)).collect()
+        }).collect()
     }
 
     pub fn undo(&mut self) { self.end(); if let Some(s) = self.done.pop() { self.undone.push(self.state()); self.put(s); } }
@@ -224,7 +250,7 @@ impl Canvas {
 
     /// `turns` are the quarter turns made since the model was opened.
     pub fn save_with(&self, model: &str, turns: &[bool], height: f32) -> String {
-        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone(), fill_gaps: self.fill_gaps }).expect("plain values")
+        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone(), fill_gaps: self.fill_gaps, stretchy: self.stretchy }).expect("plain values")
     }
 
     /// Gives back the turns and the height, so the caller can show them. The model is turned here.
@@ -237,7 +263,7 @@ impl Canvas {
         }
         for tip in &s.turns { self.model.turn(*tip); }
         self.paint = s.paint;
-        (self.moved, self.fill_gaps) = (s.moved, s.fill_gaps);
+        (self.moved, self.fill_gaps, self.stretchy) = (s.moved, s.fill_gaps, s.stretchy);
         if !s.shifts.is_empty() { self.shift_to(s.shifts); }
         self.mark_gone();
         Ok((s.turns, s.height))

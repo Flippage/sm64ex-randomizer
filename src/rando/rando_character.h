@@ -5,6 +5,11 @@
 #include <PR/ultratypes.h>
 #include "types.h"
 
+/* Tags for G_NOOP, with a bone's number in the last byte. See gfx_bone in gfx_pc.c. */
+#define RANDO_BONES 16
+#define RANDO_BONE_KEEP 0x424F4E00
+#define RANDO_BONE_USE 0x424F4F00
+
 /* Reads a character's model (a DynOS actor, *_geo.bin) to use in place of Mario's. False if it can't be used. */
 bool rando_character_load(const char *path, const char *colors, char problem[200]);
 

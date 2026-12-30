@@ -222,7 +222,8 @@ impl App {
         if let Some(w) = &mut self.work { if gone { ui.checkbox(&mut w.canvas.model.show_gone, "Show what's removed"); } else { w.canvas.model.show_gone = false; } }
         ui.checkbox(&mut self.missing, "Show what's not painted");
         if let Some(w) = &mut self.work {
-            if ui.checkbox(&mut w.canvas.fill_gaps, "Fill gaps at the joints").on_hover_text("Rounds the ends inside the joints of the saved character. Try it doesn't show this.").changed() { w.saved = false; }
+            if ui.checkbox(&mut w.canvas.stretchy, "Stretchy joints").on_hover_text("The skin bends over the joints. Without this every part is stiff, which suits robots and toys.").changed() { w.saved = false; }
+            if !w.canvas.stretchy && ui.checkbox(&mut w.canvas.fill_gaps, "Fill gaps at the joints").on_hover_text("Rounds the ends inside the joints of the saved character. Try it doesn't show this.").changed() { w.saved = false; }
         }
         ui.checkbox(&mut self.lines, "Show triangles");
         ui.add(egui::Slider::new(&mut self.strength, 0. ..=1.).text("Paint").show_value(false));

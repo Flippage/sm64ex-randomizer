@@ -103,6 +103,11 @@ static struct ColorCombiner color_combiner_pool[128];
 static uint8_t color_combiner_pool_size;
 static bool drawing_grey; // see G_GREY_TAG
 
+/* Skin that stretches: each bone keeps its matrix under a number. The skin comes after them, and picks up the matrices
+ * again to place its corners. A corner that follows several bones is loaded once for each, and mixed with what's there. */
+static float kept_bones[RANDO_BONES][4][4];
+static bool mixing_corners;
+
 static struct RSP {
     float modelview_matrix_stack[11][4][4];
     uint8_t modelview_matrix_stack_size;
@@ -741,6 +746,21 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
         rsp.lights_changed = 1;
     }
     gfx_matrix_mul(rsp.MP_matrix, rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1], rsp.P_matrix);
+    mixing_corners = false;
+}
+
+static void gfx_bone(uintptr_t tag) {
+    float (*now)[4] = rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1];
+    float (*kept)[4] = kept_bones[tag & 0xFF];
+    if ((tag & 0xFF) >= RANDO_BONES) return;
+    if ((tag & ~(uintptr_t) 0xFF) == RANDO_BONE_KEEP) {
+        memcpy(kept, now, sizeof(kept_bones[0]));
+    } else {
+        memcpy(now, kept, sizeof(kept_bones[0]));
+        gfx_matrix_mul(rsp.MP_matrix, now, rsp.P_matrix);
+        rsp.lights_changed = 1;
+        mixing_corners = true;
+    }
 }
 
 static void gfx_sp_pop_matrix(uint32_t count) {
@@ -770,6 +790,14 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
         float w = v->ob[0] * rsp.MP_matrix[0][3] + v->ob[1] * rsp.MP_matrix[1][3] + v->ob[2] * rsp.MP_matrix[2][3] + rsp.MP_matrix[3][3];
         
         x = gfx_adjust_x_for_aspect_ratio(x);
+        
+        const float mix = mixing_corners ? (uint16_t) v->flag / 65535.0f : 0.0f; // 0 starts a new corner
+        if (mix > 0.0f) {
+            x = d->x + (x - d->x) * mix;
+            y = d->y + (y - d->y) * mix;
+            z = d->z + (z - d->z) * mix;
+            w = d->w + (w - d->w) * mix;
+        }
         
         short U = v->tc[0] * rsp.texture_scaling_factor.s >> 16;
         short V = v->tc[1] * rsp.texture_scaling_factor.t >> 16;
@@ -803,9 +831,17 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
                 }
             }
             
-            d->color.r = r > 255 ? 255 : r;
-            d->color.g = g > 255 ? 255 : g;
-            d->color.b = b > 255 ? 255 : b;
+            if (r > 255) r = 255;
+            if (g > 255) g = 255;
+            if (b > 255) b = 255;
+            if (mix > 0.0f) {
+                r = d->color.r + (r - d->color.r) * mix;
+                g = d->color.g + (g - d->color.g) * mix;
+                b = d->color.b + (b - d->color.b) * mix;
+            }
+            d->color.r = r;
+            d->color.g = g;
+            d->color.b = b;
             
             if (rsp.geometry_mode & G_TEXTURE_GEN) {
                 float dotx = 0, doty = 0;
@@ -1520,6 +1556,8 @@ static void gfx_run_dl(Gfx* cmd) {
             case (uint8_t)G_NOOP:
                 if ((cmd->words.w1 & ~(uintptr_t) 1) == G_GREY_TAG) {
                     drawing_grey = cmd->words.w1 & 1;
+                } else if ((cmd->words.w1 & ~(uintptr_t) 0x1FF) == RANDO_BONE_KEEP) {
+                    gfx_bone(cmd->words.w1);
                 }
                 break;
             // RSP commands:

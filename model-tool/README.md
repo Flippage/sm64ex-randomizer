@@ -11,7 +11,9 @@ makers allow it.
 Wick, a made-up figure to try it with. Building with `--features script` lets tests move the mouse (see `mod script`).
 
 A `.dae` model with a skeleton is painted by itself, from the names of its bones, and its joints are used. The paint can still be
-changed. **Fill gaps at the joints** rounds the ends inside the joints, so that nothing opens up when they bend.
+changed. **Stretchy joints** lets the skin bend over the joints, following the model's own
+skeleton or, without one, the edges between painted parts. Turned off, every part is stiff, and **Fill gaps at the joints**
+rounds the ends inside them.
 
 Models often come with extra bits. **Pieces** moves or removes a loose piece, and painting with **Remove** takes away exact
 triangles. **Paint the rest** finishes places that can't be seen.

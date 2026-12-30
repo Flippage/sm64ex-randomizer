@@ -242,6 +242,7 @@ pub fn open(path: &Path) -> Result<Model, String> {
             }).collect();
             let corners: Vec<&Corner> = triangles.iter().flatten().collect();
             let count = corners.len() as u32;
+            raw.follows.extend(corners.iter().map(|c| worn.as_ref().and_then(|w| w.follows.get(c.point)).copied().unwrap_or([0.; COUNT])));
             raw.add_painted(corners.iter().map(|c| points[c.point]).collect(),
                 corners.iter().zip(normals.iter().flatten()).map(|(c, n)| c.normal.map_or(*n, |n| tilt.transform_vector3(n).normalize_or(Vec3::Y))).collect(),
                 corners.iter().map(|c| c.uv).collect(), vec![], &(0..count / 3).map(|t| [t * 3, t * 3 + 1, t * 3 + 2]).collect::<Vec<_>>(), material, &hints);

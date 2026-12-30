@@ -3,8 +3,9 @@ use crate::{paint::Canvas, parts::{HEAD, PARTS}, skeleton::Skeleton, REMOVED};
 use glam::{Vec2, Vec3};
 use std::collections::HashMap;
 
+/// `point` is the model's own corner it came from.
 #[derive(Clone, Copy)]
-pub struct Corner { pub at: Vec3, pub normal: Vec3, pub uv: Vec2 }
+pub struct Corner { pub at: Vec3, pub normal: Vec3, pub uv: Vec2, pub point: usize }
 
 const RINGS: usize = 3;
 
@@ -36,7 +37,7 @@ pub fn ends(c: &Canvas, s: &Skeleton) -> Vec<(usize, [Corner; 3])> {
         let ring = |c: usize, k: usize| {
             let (sin, cos) = (k as f32 / RINGS as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
             let at = joint + (m.points[c] - joint) * cos + (tip - joint) * sin;
-            Corner { at, normal: (m.normals[c] * cos + into * sin).normalize_or(into), uv: m.uv[c] }
+            Corner { at, normal: (m.normals[c] * cos + into * sin).normalize_or(into), uv: m.uv[c], point: c }
         };
         for &(t, a, b) in cut {
             for k in 0..RINGS {

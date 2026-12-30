@@ -3,7 +3,7 @@ use common::{figure, near};
 use glam::Vec3;
 use model_tool::{model::Material, pack, paint::Canvas, skeleton::Skeleton, UNPAINTED};
 
-fn painted() -> Canvas { let (m, p) = figure(); let mut c = Canvas::new(m); c.paint = p; c.fill_gaps = false; c }
+fn painted() -> Canvas { let (m, p) = figure(); let mut c = Canvas::new(m); c.paint = p; c.fill_gaps = false; c.stretchy = false; c }
 
 #[test]
 fn bones_point_the_way_marios_do() {
@@ -89,4 +89,18 @@ fn removed_pieces_are_left_out() {
     let back = pack::corners(&pack::read(&pack::write(&c, 600.).unwrap()).unwrap());
     assert!(back.iter().all(|(part, _)| *part != 2));
     assert_eq!(back.iter().map(|(_, v)| v.len()).sum::<usize>(), 14 * 36);
+}
+
+#[test]
+fn see_through_places_show_from_both_sides() {
+    // the castle's mirror turns the character inside out, and only makes up for it where things are solid
+    let mut c = painted();
+    let picture = image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 0]));
+    c.model.materials = vec![Material { color: [255; 3], picture: Some(picture), double_sided: false }];
+    for stretchy in [false, true] {
+        c.stretchy = stretchy;
+        let items = pack::read(&pack::write(&c, 600.).unwrap()).unwrap();
+        let drawing: Vec<_> = items.iter().filter(|i| i.kind == 4 && i.values.iter().step_by(2).any(|v| v >> 24 == 5)).collect();
+        assert!(!drawing.is_empty() && drawing.iter().all(|l| l.values.contains(&0xD9FFF9FF)));
+    }
 }

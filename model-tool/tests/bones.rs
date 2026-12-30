@@ -144,7 +144,7 @@ fn worst_hole(c: &Canvas) -> f32 {
 #[test]
 fn a_bent_joint_has_no_gap() {
     let mut c = Canvas::new(open("gap", &arm()).unwrap());
-    c.fill_gaps = false;
+    (c.fill_gaps, c.stretchy) = (false, false);
     let open_ends = 100.; // both ends of this test arm are open
     let before = worst_hole(&c);
     c.fill_gaps = true;
@@ -156,10 +156,56 @@ fn a_bent_joint_has_no_gap() {
 #[test]
 fn filling_keeps_the_choice_when_saved() {
     let mut c = Canvas::new(open("keep", &arm()).unwrap());
-    c.fill_gaps = false;
+    (c.fill_gaps, c.stretchy) = (false, false);
     let text = c.save("m.dae");
     let mut again = Canvas::new(open("keep", &arm()).unwrap());
     again.restore(&text).unwrap();
-    assert!(!again.fill_gaps);
+    assert!(!again.fill_gaps && !again.stretchy);
     assert!(again.paint.iter().all(|p| *p != UNPAINTED));
+}
+
+/// The skin as the game shows it, back in the model's own measure.
+fn shown(c: &Canvas, bend: [f32; 15]) -> Vec<[Vec3; 3]> {
+    let s = Skeleton::new(c.joints());
+    let (low, high) = c.model.bounds();
+    let (frames, pose, scale) = (s.frames(), s.pose(&bend), 600. / (high.y - low.y));
+    let bones = std::array::from_fn(|p| pose[p] * glam::Affine3A::from_mat3_translation(frames[p].0 / scale, frames[p].1));
+    pack::draw_skin(&pack::read(&pack::write(c, 600.).unwrap()).unwrap(), &bones)
+}
+
+#[test]
+fn stretchy_skin_rests_where_the_model_is() {
+    let c = Canvas::new(open("rest", &arm()).unwrap());
+    let all = shown(&c, [0.; 15]);
+    assert_eq!(all.len(), 32);
+    for t in 0..32 { for p in c.model.corners(t) { assert!(all.iter().flatten().any(|q| near(*q, p, 0.01)), "{p}"); } }
+}
+
+#[test]
+fn stretchy_skin_stays_closed_when_it_bends() {
+    // once with the model's own shares, once with paint alone
+    for repaint in [false, true] {
+        let mut c = Canvas::new(open("bend", &arm()).unwrap());
+        if repaint { for t in 0..32 { c.paint[t] = if c.model.middle(t).x < 6.5 { 3 } else { 4 }; } }
+        let mut bend = [0.; 15];
+        bend[4] = 1.4;
+        let all = shown(&c, bend);
+        assert!(!near(all[31][0], c.model.corners(31)[0], 0.5), "it did bend");
+        let mut edges = std::collections::HashMap::new();
+        let key = |p: Vec3| (p * 20.).round().as_ivec3();
+        for t in &all { for i in 0..3 { let (a, b) = (key(t[i]), key(t[(i + 1) % 3])); *edges.entry(if a.to_array() < b.to_array() { (a, b) } else { (b, a) }).or_insert(0) += 1; } }
+        // only the two open ends of the tube, with four edges each, may be loose
+        assert_eq!(edges.values().filter(|n| **n == 1).count(), 8, "{repaint}");
+    }
+}
+
+#[test]
+fn a_corner_between_parts_follows_both() {
+    let mut c = Canvas::new(open("both", &arm()).unwrap());
+    for t in 0..32 { c.paint[t] = if c.model.middle(t).x < 6. { 3 } else { 4 }; }
+    let f = c.follows();
+    for (i, p) in c.model.points.iter().enumerate() {
+        let want: &[(usize, f32)] = if p.x < 5.5 { &[(3, 1.)] } else if p.x < 6.5 { &[(3, 0.5), (4, 0.5)] } else { &[(4, 1.)] };
+        assert_eq!(f[i], want, "{p}");
+    }
 }

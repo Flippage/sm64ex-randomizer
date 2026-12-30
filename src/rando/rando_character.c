@@ -238,7 +238,11 @@ static void fill_list(struct Item *item) {
                 w0 = 0xDC080000 | (w0 & 0xFFFF);
                 break;
             }
-            case 0x00: case 0xD7: case 0xD9: case 0xDB: case 0xDF: case 0xE2: case 0xE3: case 0xE6: case 0xE7: case 0xE8:
+            case 0x00: /* nothing, or a bone */
+                if (w1 != 0 && ((w1 & ~(uintptr_t) 0x1FF) != RANDO_BONE_KEEP || (w1 & 0xFF) >= RANDO_BONES))
+                    fail("It has parts this game can't use", item->name);
+                break;
+            case 0xD7: case 0xD9: case 0xDB: case 0xDF: case 0xE2: case 0xE3: case 0xE6: case 0xE7: case 0xE8:
                 break;
             case 0xF0: case 0xF3: case 0xF4: case 0xF5: /* loading textures: slots 5 and 6 are as good as 7, the only one the renderer takes */
                 if ((w1 >> 24 & 7) == 5 || (w1 >> 24 & 7) == 6) w1 |= 7 << 24;

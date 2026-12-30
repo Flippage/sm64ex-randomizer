@@ -104,6 +104,7 @@ pub struct Options { pub paint: f32, pub missing: bool, pub lines: bool, pub pie
 
 pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &Options) -> Scene {
     let m = &c.model;
+    let follows = pose.filter(|_| c.stretchy).map(|_| c.follows());
     let mut order: Vec<usize> = (0..m.triangles.len()).filter(|t| m.there(*t)).collect();
     order.sort_by_key(|t| m.material[*t]);
     let mut numbers = Vec::with_capacity(order.len() * 3 * NUMBERS);
@@ -122,8 +123,13 @@ pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &
         };
         let place = pose.filter(|_| (part as usize) < COUNT).map_or(Affine3A::IDENTITY, |p| p[part as usize]);
         for corner in m.triangles[t].map(|c| c as usize) {
-            numbers.extend(place.transform_point3(m.points[corner]).to_array());
-            numbers.extend(place.transform_vector3(m.normals[corner]).to_array());
+            let (mut at, mut way) = (place.transform_point3(m.points[corner]), place.transform_vector3(m.normals[corner]));
+            if let (Some(f), Some(pose)) = (follows.as_ref().map(|f| &f[corner]).filter(|f| !f.is_empty()), pose) {
+                at = f.iter().map(|(p, share)| pose[*p].transform_point3(m.points[corner]) * *share).sum();
+                way = f.iter().map(|(p, share)| pose[*p].transform_vector3(m.normals[corner]) * *share).sum();
+            }
+            numbers.extend(at.to_array());
+            numbers.extend(way.to_array());
             numbers.extend(m.uv[corner].to_array());
             numbers.extend((color * m.tint[corner]).to_array());
             numbers.extend(paint.extend(strength).to_array());

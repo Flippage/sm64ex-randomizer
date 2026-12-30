@@ -11,6 +11,12 @@ const LARGEST_PICTURE: u32 = 512;
 /// The round shadow that follows the player.
 const SHADOW: i16 = 99;
 
+/// The game keeps a bone's place under a number, and uses it again for the skin.
+const BONE_KEEP: u32 = 0x424F4E00;
+const BONE_USE: u32 = 0x424F4F00;
+/// Triangles drawn at once: the game has room for 64 corners.
+const SKIN_BATCH: usize = 21;
+
 const FUNCTION: u32 = 0x434E5546;
 const POINTER: u32 = 0x52544E50;
 const LIGHTS: u8 = 1;
@@ -46,6 +52,33 @@ impl File {
             Pointer(name, part) => { self.number(POINTER); self.name(name); self.number(*part); }
         }
     }
+    /// `mix` is how far this bone pulls a corner that's already there. Zero puts it down.
+    fn corner(&mut self, c: &Corner, whole: glam::Vec2, turn: glam::Mat3, joint: Vec3, scale: f32, mix: u16) -> Result<(), String> {
+        let p = turn.transpose() * (c.at - joint) * scale;
+        if p.abs().max_element() > 32000. { return Err("A joint is too far from its part.".into()); }
+        for v in p.to_array() { self.0.extend((v.round() as i16).to_le_bytes()); }
+        self.0.extend(mix.to_le_bytes());
+        // the game counts pictures as 64 by 32, and adds half a dot of its own
+        let uv = (c.uv - whole) * glam::vec2(64., 32.) * 32. - 16.;
+        for v in uv.to_array() { self.0.extend((v.round().clamp(-32768., 32767.) as i16).to_le_bytes()); }
+        let n = (turn.transpose() * c.normal).normalize_or(Vec3::X) * 127.;
+        self.0.extend(n.to_array().map(|v| v.round() as i8 as u8));
+        self.0.push(255);
+        Ok(())
+    }
+
+    /// Adds the tree of bones, and squeezes it all.
+    fn end(mut self, geo: &[Value]) -> Result<Vec<u8>, String> {
+        self.start(GEO, "character_geo");
+        self.number(geo.len() as u32);
+        for v in geo { self.value(v); }
+        let mut out = b"DYNOSBIN".to_vec();
+        out.extend((self.0.len() as u64).to_le_bytes());
+        out.extend(miniz_oxide::deflate::compress_to_vec_zlib(&self.0, 8));
+        if out.len() >= 16 << 20 || self.0.len() > 64 << 20 { return Err("This model is too big for the game. Use smaller pictures or fewer triangles.".into()); }
+        Ok(out)
+    }
+
     fn list(&mut self, name: &str, commands: &[(u32, Value)]) {
         self.start(LIST, name);
         self.number(commands.len() as u32);
@@ -53,9 +86,9 @@ impl File {
     }
 }
 
-/// Triangles that are drawn the same way.
+/// Triangles that are drawn the same way. Two-sided ones come last: they end with the usual side hidden, which is wrong in the castle's mirror.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Look { see_through: bool, picture: Option<usize>, color: [u8; 3], double_sided: bool }
+struct Look { see_through: bool, double_sided: bool, picture: Option<usize>, color: [u8; 3] }
 
 fn look(m: &Model, t: usize, see_through: &[bool]) -> Look {
     let index = m.material[t] as usize;
@@ -66,7 +99,7 @@ fn look(m: &Model, t: usize, see_through: &[bool]) -> Look {
         let c = (material.color[i] as f32 * tint[i]).clamp(0., 255.);
         if tint == Vec3::ONE { c as u8 } else { ((c / 8.).round() * 8.).min(255.) as u8 }
     });
-    Look { see_through: see_through[index], picture: material.picture.is_some().then_some(index), color, double_sided: material.double_sided }
+    Look { see_through: see_through[index], picture: material.picture.is_some().then_some(index), color, double_sided: material.double_sided || see_through[index] } // the mirror only flips solid ones
 }
 
 /// `height` is the finished character's, in the units of `HEIGHT`.
@@ -87,10 +120,10 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
 
     let mut groups: BTreeMap<(usize, Look), Vec<[Corner; 3]>> = BTreeMap::new();
     for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) {
-        let corners = m.triangles[t].map(|c| c as usize).map(|c| Corner { at: m.points[c], normal: m.normals[c], uv: m.uv[c] });
+        let corners = m.triangles[t].map(|c| c as usize).map(|c| Corner { at: m.points[c], normal: m.normals[c], uv: m.uv[c], point: c });
         groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners);
     }
-    if c.fill_gaps {
+    if c.fill_gaps && !c.stretchy {
         for (t, corners) in fill::ends(c, &skeleton) { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners); }
     }
 
@@ -118,6 +151,8 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         f.0.extend(png.into_inner());
     }
 
+    if c.stretchy { return stretchy(f, c, &skeleton, scale, low.y, groups, &colors); }
+
     // for each part: its solid lists, and its lists with holes in them
     let mut lists: Vec<[Vec<String>; 2]> = vec![Default::default(); COUNT];
     for (n, ((part, look), triangles)) in groups.iter().enumerate() {
@@ -126,22 +161,10 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         f.start(VERTICES, &corners);
         f.number(triangles.len() as u32 * 3);
         for t in triangles {
-            // pictures repeat, so whole steps can go: the numbers have to stay small
-            let whole = t.iter().map(|c| c.uv).reduce(|a, b| a.min(b)).expect("three").floor();
-            for c in t {
-                let p = turn.transpose() * (c.at - joint) * scale;
-                if p.abs().max_element() > 32000. { return Err("A joint is too far from its part.".into()); }
-                for v in p.to_array() { f.0.extend((v.round() as i16).to_le_bytes()); }
-                f.0.extend([0; 2]);
-                // the game counts pictures as 64 by 32, and adds half a dot of its own
-                let uv = (c.uv - whole) * glam::vec2(64., 32.) * 32. - 16.;
-                for v in uv.to_array() { f.0.extend((v.round().clamp(-32768., 32767.) as i16).to_le_bytes()); }
-                let n = (turn.transpose() * c.normal).normalize_or(Vec3::X) * 127.;
-                f.0.extend(n.to_array().map(|v| v.round() as i8 as u8));
-                f.0.push(255);
-            }
+            let whole = steps(t);
+            for c in t { f.corner(c, whole, turn, joint, scale, 0)?; }
         }
-        f.list(&list, &commands(look, &corners, triangles.len(), colors.binary_search(&look.color).expect("listed")));
+        f.list(&list, &commands(look, colors.binary_search(&look.color).expect("listed"), draw(&corners, triangles.len())));
         lists[*part][look.see_through as usize].push(list);
     }
     let mut whole: Vec<[Option<String>; 2]> = vec![[None, None]; COUNT];
@@ -155,22 +178,90 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         }
     }
 
-    let geo = layout(&skeleton, scale, (skeleton.joints[HIPS].y - low.y) * scale - HIP_HEIGHT, &whole);
-    f.start(GEO, "character_geo");
-    f.number(geo.len() as u32);
-    for v in &geo { f.value(v); }
-
-    let mut out = b"DYNOSBIN".to_vec();
-    out.extend((f.0.len() as u64).to_le_bytes());
-    out.extend(miniz_oxide::deflate::compress_to_vec_zlib(&f.0, 8));
-    if out.len() >= 16 << 20 || f.0.len() > 64 << 20 { return Err("This model is too big for the game. Use smaller pictures or fewer triangles.".into()); }
-    Ok(out)
+    let geo = layout(&skeleton, scale, (skeleton.joints[HIPS].y - low.y) * scale - HIP_HEIGHT, &whole, &[None, None]);
+    f.end(&geo)
 }
 
-fn commands(look: &Look, corners: &str, triangles: usize, color: usize) -> Vec<(u32, Value)> {
+/// Pictures repeat, so whole steps can go: the numbers have to stay small.
+fn steps(t: &[Corner; 3]) -> glam::Vec2 { t.iter().map(|c| c.uv).reduce(|a, b| a.min(b)).expect("three").floor() }
+
+/// Bones only remember where they are. All of the skin is drawn after them, and each corner is placed by the bones it follows.
+fn stretchy(mut f: File, c: &Canvas, skeleton: &Skeleton, scale: f32, low: f32, groups: BTreeMap<(usize, Look), Vec<[Corner; 3]>>, colors: &[[u8; 3]]) -> Result<Vec<u8>, String> {
+    let (frames, follows) = (skeleton.frames(), c.follows());
+    let mut looks: BTreeMap<Look, Vec<[Corner; 3]>> = BTreeMap::new();
+    for ((_, look), t) in groups { looks.entry(look).or_default().extend(t); }
+    let holes = looks.keys().any(|l| l.see_through);
+    let solid = looks.keys().any(|l| !l.see_through);
+
+    let mut skins: [Vec<String>; 2] = Default::default();
+    for (n, (look, triangles)) in looks.iter().enumerate() {
+        let (corners, list) = (format!("skin_{n}_corners"), format!("skin_{n}"));
+        let (mut bytes, mut count, mut drawing) = (File::default(), 0u32, vec![]);
+        for some in triangles.chunks(SKIN_BATCH) {
+            let all: Vec<(&Corner, glam::Vec2)> = some.iter().flat_map(|t| t.iter().map(|c| (c, steps(t)))).collect();
+            let mut placed = vec![0f32; all.len()];
+            for (part, (turn, joint)) in frames.iter().enumerate() {
+                let share = |i: usize| follows[all[i].0.point].iter().find(|f| f.0 == part).map(|f| f.1);
+                let mut i = 0;
+                let mut used = false;
+                while i < all.len() {
+                    if share(i).is_none() { i += 1; continue; }
+                    let (first, from) = (i, count);
+                    while let Some(s) = (i < all.len()).then(|| share(i)).flatten() {
+                        placed[i] += s;
+                        // the first bone puts the corner down, and each next one pulls it over by its share so far
+                        let mix = if placed[i] == s { 0 } else { (s / placed[i] * 65535.).round().max(1.) as u16 };
+                        bytes.corner(all[i].0, all[i].1, *turn, *joint, scale, mix)?;
+                        (i, count) = (i + 1, count + 1);
+                    }
+                    if !std::mem::replace(&mut used, true) { drawing.push((0, Number(BONE_USE | part as u32))); }
+                    drawing.push((0x01000000 | ((i - first) as u32) << 12 | (i as u32) << 1, Pointer(corners.clone(), from)));
+                }
+            }
+            drawing.extend(three(some.len()));
+        }
+        f.start(VERTICES, &corners);
+        f.number(count);
+        f.0.extend(bytes.0);
+        f.list(&list, &commands(look, colors.binary_search(&look.color).expect("listed"), drawing));
+        skins[look.see_through as usize].push(list);
+    }
+    let skin = [0, 1].map(|kind| (!skins[kind].is_empty()).then(|| {
+        let name = format!("skin_{}", ["solid", "holes"][kind]);
+        let mut all: Vec<_> = skins[kind].iter().map(|n| (0xDE000000, Pointer(n.clone(), 0))).collect();
+        all.push((0xDF000000, Number(0)));
+        f.list(&name, &all);
+        name
+    }));
+    // the game draws everything solid first, so each kind needs to be told anew
+    let bones: Vec<[Option<String>; 2]> = (0..COUNT).map(|p| {
+        let name = format!("bone_{p}");
+        f.list(&name, &[(0, Number(BONE_KEEP | p as u32)), (0xDF000000, Number(0))]);
+        [solid.then(|| name.clone()), holes.then_some(name)]
+    }).collect();
+    let geo = layout(skeleton, scale, (skeleton.joints[HIPS].y - low) * scale - HIP_HEIGHT, &bones, &skin);
+    f.end(&geo)
+}
+
+/// Loads corners that belong to one bone, and draws them.
+fn draw(corners: &str, triangles: usize) -> Vec<(u32, Value)> {
+    let mut c = vec![];
+    for first in (0..triangles).step_by(10) {
+        let count = (triangles - first).min(10);
+        c.push((0x01000000 | (count as u32 * 3) << 12 | (count as u32 * 3) << 1, Pointer(corners.into(), first as u32 * 3)));
+        c.extend(three(count));
+    }
+    c
+}
+
+fn three(count: usize) -> impl Iterator<Item = (u32, Value)> {
+    (0..count as u32).map(|t| t * 6).map(|v| (0x05000000 | v << 16 | (v + 2) << 8 | (v + 4), Number(0)))
+}
+
+fn commands(look: &Look, color: usize, drawing: Vec<(u32, Value)>) -> Vec<(u32, Value)> {
     let color = |part| Pointer(format!("color_{color}"), part);
     let mut c = vec![(0xE7000000, Number(0))];
-    if look.double_sided { c.push((0xD9FFFBFF, Number(0))); }
+    if look.double_sided { c.push((0xD9FFF9FF, Number(0))); }
     c.push(match (look.picture, look.see_through) {
         (None, _) => (0xFCFFFFFF, Number(0xFFFE793C)),
         (_, false) => (0xFC127E24, Number(0xFFFFF9FC)),
@@ -187,11 +278,7 @@ fn commands(look: &Look, corners: &str, triangles: usize, color: usize) -> Vec<(
         ]);
     }
     c.extend([(0xDB020000, Number(0x18)), (0xDC08060A, color(1)), (0xDC08090A, color(0))]);
-    for first in (0..triangles).step_by(10) {
-        let count = (triangles - first).min(10) as u32;
-        c.push((0x01000000 | (count * 3) << 12 | (count * 3) << 1, Pointer(corners.into(), first as u32 * 3)));
-        c.extend((0..count).map(|t| t * 6).map(|v| (0x05000000 | v << 16 | (v + 2) << 8 | (v + 4), Number(0))));
-    }
+    c.extend(drawing);
     c.push((0xE7000000, Number(0)));
     // leave things as Mario's own lists do
     if look.picture.is_some() { c.extend([(0xD7000000, Number(0xFFFFFFFF)), (0xFCFFFFFF, Number(0xFFFE793C))]); }
@@ -264,7 +351,7 @@ impl Layout<'_> {
     }
 }
 
-fn layout(skeleton: &Skeleton, scale: f32, lift: f32, lists: &[[Option<String>; 2]]) -> Vec<Value> {
+fn layout(skeleton: &Skeleton, scale: f32, lift: f32, lists: &[[Option<String>; 2]], skin: &[Option<String>; 2]) -> Vec<Value> {
     debug_assert!(parts::is_foot(14) && parts::is_hand(8));
     let mut l = Layout { out: vec![], skeleton, scale, lists };
     l.command(0x16, 0, SHADOW);
@@ -290,6 +377,7 @@ fn layout(skeleton: &Skeleton, scale: f32, lift: f32, lists: &[[Option<String>; 
                 l.leg(9);
                 l.leg(12);
             })));
+            for (layer, n) in [SOLID, HOLES].into_iter().zip(skin) { if let Some(n) = n { l.show(layer, n); } }
             l.call(does::MIRROR, 1);
         });
     });
@@ -298,7 +386,7 @@ fn layout(skeleton: &Skeleton, scale: f32, lift: f32, lists: &[[Option<String>; 
 }
 
 /// One thing in a file, for checking what was written.
-pub struct Item { pub kind: u8, pub name: String, pub bytes: Vec<u8>, pub values: Vec<u32> }
+pub struct Item { pub kind: u8, pub name: String, pub bytes: Vec<u8>, pub values: Vec<u32>, pub links: Vec<(String, u32)> }
 
 pub fn read(file: &[u8]) -> Option<Vec<Item>> {
     let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(file.strip_prefix(b"DYNOSBIN")?.get(8..)?, 64 << 20).ok()?;
@@ -313,7 +401,7 @@ pub fn read(file: &[u8]) -> Option<Vec<Item>> {
     let mut out = vec![];
     while !rest.is_empty() {
         let kind = take(&mut rest, 1)?[0];
-        let mut item = Item { kind, name: name(&mut rest)?, bytes: vec![], values: vec![] };
+        let mut item = Item { kind, name: name(&mut rest)?, bytes: vec![], values: vec![], links: vec![] };
         if kind == LIGHTS { item.bytes = take(&mut rest, 24)?.to_vec(); out.push(item); continue; }
         let count = number(&mut rest)? as usize;
         match kind {
@@ -324,7 +412,7 @@ pub fn read(file: &[u8]) -> Option<Vec<Item>> {
                 let v = number(&mut rest)?;
                 item.values.push(v);
                 if v == FUNCTION { number(&mut rest)?; }
-                if v == POINTER { name(&mut rest)?; number(&mut rest)?; }
+                if v == POINTER { let to = name(&mut rest)?; item.links.push((to, number(&mut rest)?)); }
             },
             _ => return None,
         }
@@ -339,4 +427,33 @@ pub fn corners(items: &[Item]) -> Vec<(usize, Vec<Vec3>)> {
         let part = i.name.split('_').nth(1).and_then(|n| n.parse().ok()).unwrap_or(UNPAINTED as usize);
         (part, i.bytes.chunks_exact(16).map(|v| Vec3::from_array(std::array::from_fn(|a| i16::from_le_bytes([v[a * 2], v[a * 2 + 1]]) as f32))).collect())
     }).collect()
+}
+
+/// Draws the stretchy skin the way the game does, with each bone where `bones` says. Gives the triangles.
+pub fn draw_skin(items: &[Item], bones: &[glam::Affine3A; COUNT]) -> Vec<[Vec3; 3]> {
+    let mut out = vec![];
+    for list in items.iter().filter(|i| i.kind == LIST && i.name.starts_with("skin_") && i.name[5..].parse::<usize>().is_ok()) {
+        let (mut links, mut room, mut bone) = (list.links.iter(), [Vec3::NAN; 64], glam::Affine3A::IDENTITY);
+        for c in list.values.chunks_exact(2) {
+            let link = if c[1] == POINTER { links.next() } else { None };
+            match c[0] >> 24 {
+                0 if c[1] & !0xFF == BONE_USE => bone = bones[(c[1] & 0xFF) as usize],
+                1 => {
+                    let (name, first) = link.expect("corners");
+                    let from = items.iter().find(|i| i.kind == VERTICES && i.name == *name).expect("there");
+                    let (count, end) = ((c[0] >> 12 & 0xFF) as usize, (c[0] >> 1 & 0x7F) as usize);
+                    for (i, v) in from.bytes.chunks_exact(16).skip(*first as usize).take(count).enumerate() {
+                        let n = |a: usize| i16::from_le_bytes([v[a * 2], v[a * 2 + 1]]);
+                        let at = bone.transform_point3(Vec3::new(n(0) as f32, n(1) as f32, n(2) as f32));
+                        let mix = n(3) as u16 as f32 / 65535.;
+                        let spot = &mut room[end - count + i];
+                        *spot = if mix > 0. { spot.lerp(at, mix) } else { at };
+                    }
+                }
+                5 => out.push([c[0] >> 16, c[0] >> 8, c[0]].map(|n| room[(n & 0xFF) as usize / 2])),
+                _ => {}
+            }
+        }
+    }
+    out
 }
