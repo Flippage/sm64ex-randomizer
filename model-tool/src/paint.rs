@@ -13,6 +13,8 @@ pub struct Canvas {
     pub paint: Vec<u8>,
     /// Joints that were moved by hand. The rest follow the paint.
     pub moved: [Option<Vec3>; COUNT],
+    /// Whether the character gets round ends inside its joints, so that nothing opens up when they bend.
+    pub fill_gaps: bool,
     /// Which piece each corner is on. A piece is everything that's joined together.
     piece: Vec<u32>,
     /// How far each piece was moved.
@@ -23,13 +25,15 @@ pub struct Canvas {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3> }
+struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3>, #[serde(default = "yes")] fill_gaps: bool }
+
+fn yes() -> bool { true }
 
 impl Canvas {
     pub fn new(model: Model) -> Self {
         let piece = find_pieces(&model);
         let shifts = vec![Vec3::ZERO; piece.iter().max().map_or(0, |p| *p as usize + 1)];
-        Self { piece, shifts, paint: vec![UNPAINTED; model.triangles.len()], moved: [None; COUNT], model, done: vec![], undone: vec![], before: None }
+        Self { piece, shifts, paint: model.hints.clone(), moved: model.joints, fill_gaps: true, model, done: vec![], undone: vec![], before: None }
     }
 
     pub fn triangles(&self) -> usize { self.paint.len() }
@@ -220,7 +224,7 @@ impl Canvas {
 
     /// `turns` are the quarter turns made since the model was opened.
     pub fn save_with(&self, model: &str, turns: &[bool], height: f32) -> String {
-        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone() }).expect("plain values")
+        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone(), fill_gaps: self.fill_gaps }).expect("plain values")
     }
 
     /// Gives back the turns and the height, so the caller can show them. The model is turned here.
@@ -233,7 +237,7 @@ impl Canvas {
         }
         for tip in &s.turns { self.model.turn(*tip); }
         self.paint = s.paint;
-        self.moved = s.moved;
+        (self.moved, self.fill_gaps) = (s.moved, s.fill_gaps);
         if !s.shifts.is_empty() { self.shift_to(s.shifts); }
         self.mark_gone();
         Ok((s.turns, s.height))
@@ -243,7 +247,7 @@ impl Canvas {
         // what was moved turns along
         self.model.turn(tip);
         for v in &mut self.shifts { *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) }; }
-        self.moved = [None; COUNT];
+        self.moved = self.model.joints;
         (self.done, self.undone) = (vec![], vec![]);
     }
 }

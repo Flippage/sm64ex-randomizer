@@ -1,5 +1,5 @@
 //! Writes a painted model as a DynOS actor file, the kind the game loads as a character.
-use crate::{model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, REMOVED, UNPAINTED};
+use crate::{fill::{self, Corner}, model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, REMOVED, UNPAINTED};
 use glam::Vec3;
 use std::collections::BTreeMap;
 
@@ -85,8 +85,14 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     let frames = skeleton.frames();
     let see_through: Vec<bool> = m.materials.iter().map(|m| m.picture.as_ref().is_some_and(|p| p.pixels().any(|p| p[3] < 200))).collect();
 
-    let mut groups: BTreeMap<(usize, Look), Vec<usize>> = BTreeMap::new();
-    for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(t); }
+    let mut groups: BTreeMap<(usize, Look), Vec<[Corner; 3]>> = BTreeMap::new();
+    for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) {
+        let corners = m.triangles[t].map(|c| c as usize).map(|c| Corner { at: m.points[c], normal: m.normals[c], uv: m.uv[c] });
+        groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners);
+    }
+    if c.fill_gaps {
+        for (t, corners) in fill::ends(c, &skeleton) { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners); }
+    }
 
     let mut f = File::default();
     let mut colors: Vec<[u8; 3]> = groups.keys().map(|k| k.1.color).collect();
@@ -120,18 +126,17 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         f.start(VERTICES, &corners);
         f.number(triangles.len() as u32 * 3);
         for t in triangles {
-            let corners = m.triangles[*t].map(|c| c as usize);
             // pictures repeat, so whole steps can go: the numbers have to stay small
-            let whole = corners.iter().map(|c| m.uv[*c]).reduce(|a, b| a.min(b)).expect("three").floor();
-            for c in corners {
-                let p = turn.transpose() * (m.points[c] - joint) * scale;
+            let whole = t.iter().map(|c| c.uv).reduce(|a, b| a.min(b)).expect("three").floor();
+            for c in t {
+                let p = turn.transpose() * (c.at - joint) * scale;
                 if p.abs().max_element() > 32000. { return Err("A joint is too far from its part.".into()); }
                 for v in p.to_array() { f.0.extend((v.round() as i16).to_le_bytes()); }
                 f.0.extend([0; 2]);
                 // the game counts pictures as 64 by 32, and adds half a dot of its own
-                let uv = (m.uv[c] - whole) * glam::vec2(64., 32.) * 32. - 16.;
+                let uv = (c.uv - whole) * glam::vec2(64., 32.) * 32. - 16.;
                 for v in uv.to_array() { f.0.extend((v.round().clamp(-32768., 32767.) as i16).to_le_bytes()); }
-                let n = (turn.transpose() * m.normals[c]).normalize_or(Vec3::X) * 127.;
+                let n = (turn.transpose() * c.normal).normalize_or(Vec3::X) * 127.;
                 f.0.extend(n.to_array().map(|v| v.round() as i8 as u8));
                 f.0.push(255);
             }

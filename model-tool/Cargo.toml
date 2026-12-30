@@ -17,6 +17,7 @@ rfd = { version = "0.15", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tobj = "4"
+xml-rs = "0.8"
 
 [features]
 # lets tests move the mouse and take pictures: MODEL_TOOL_SCRIPT=<file>

@@ -1,4 +1,5 @@
 //! A made-up figure of plain boxes, one for each part, standing with its arms out.
+#![allow(dead_code)]
 use glam::{vec3, Vec3};
 use model_tool::model::{Material, Model};
 

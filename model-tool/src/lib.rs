@@ -1,4 +1,7 @@
 //! Turns a painted 3D model into a character for SM64 Randomizer PC.
+pub mod bones;
+mod dae;
+mod fill;
 pub mod model;
 pub mod pack;
 pub mod paint;

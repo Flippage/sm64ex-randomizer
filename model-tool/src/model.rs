@@ -1,4 +1,5 @@
-//! Opens .glb and .obj files. They may come from strangers, so nothing outside the file's own folder is read.
+//! Opens .glb and .obj files, and .dae with `dae`. They may come from strangers, so nothing outside the file's own folder is read.
+use crate::{parts::COUNT, UNPAINTED};
 use glam::{Mat4, Vec2, Vec3};
 use std::{collections::HashMap, path::Path};
 
@@ -25,14 +26,22 @@ pub struct Model {
     /// Triangles that were removed. They don't count for anything, unless `show_gone` lets the mouse find them.
     pub gone: Vec<bool>,
     pub show_gone: bool,
+    /// The part of each triangle and the joints, when the model's own skeleton tells.
+    pub hints: Vec<u8>,
+    pub joints: [Option<Vec3>; COUNT],
 }
 
 #[derive(Default)]
-struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32> }
+pub(crate) struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32>, hints: Vec<u8> }
 
 impl Raw {
-    /// Adds one piece. Pieces without normals get flat ones, which needs corners of their own.
     fn add(&mut self, points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: &[[u32; 3]], material: u32) {
+        self.add_painted(points, normals, uv, tint, triangles, material, &[]);
+    }
+
+    /// Adds one piece. Pieces without normals get flat ones, which needs corners of their own.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn add_painted(&mut self, points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: &[[u32; 3]], material: u32, hints: &[u8]) {
         let at = self.points.len() as u32;
         let flat = normals.len() != points.len();
         let uv_at = |i: usize| uv.get(i).copied().unwrap_or(Vec2::ZERO);
@@ -42,7 +51,7 @@ impl Raw {
             self.points.extend(&points);
             self.normals.extend(normals);
         }
-        for t in triangles {
+        for (i, t) in triangles.iter().enumerate() {
             if t.iter().any(|c| *c as usize >= points.len()) { continue; }
             let [a, b, c] = t.map(|c| points[c as usize]);
             let normal = (b - a).cross(c - a);
@@ -60,10 +69,11 @@ impl Raw {
                 self.triangles.push(t.map(|c| c + at));
             }
             self.material.push(material);
+            self.hints.push(hints.get(i).copied().unwrap_or(UNPAINTED));
         }
     }
 
-    fn finish(self, mut materials: Vec<Material>) -> Result<Model, String> {
+    pub(crate) fn finish(self, mut materials: Vec<Material>) -> Result<Model, String> {
         if self.triangles.is_empty() { return Err("There's no shape in this file.".into()); }
         if self.triangles.len() > MOST_TRIANGLES {
             return Err(format!("This model has {} triangles, and the most is {MOST_TRIANGLES}. Make it simpler first, for example with Blender's Decimate.", self.triangles.len()));
@@ -71,7 +81,7 @@ impl Raw {
         if self.points.iter().any(|p| !p.is_finite()) { return Err("This model is damaged.".into()); }
         if materials.is_empty() { materials.push(Material::plain([200; 3])); }
         let gone = vec![false; self.triangles.len()];
-        let mut m = Model { gone, show_gone: false, points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
+        let mut m = Model { gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
         m.join_corners();
         Ok(m)
     }
@@ -127,6 +137,7 @@ impl Model {
         let go = |v: &mut Vec3| *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) };
         self.points.iter_mut().for_each(go);
         self.normals.iter_mut().for_each(go);
+        self.joints.iter_mut().flatten().for_each(go);
     }
 
     /// The first triangle along a line, and how far away it is.
@@ -169,7 +180,8 @@ pub fn open(path: &Path) -> Result<Model, String> {
     match kind.as_str() {
         "glb" => open_glb(path),
         "obj" => open_obj(path),
-        _ => Err("Only .glb and .obj models can be opened. Blender can save both.".into()),
+        "dae" => crate::dae::open(path),
+        _ => Err("Only .glb, .obj and .dae models can be opened. Blender can save the first two.".into()),
     }
 }
 

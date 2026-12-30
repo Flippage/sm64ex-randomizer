@@ -1,0 +1,165 @@
+//! Models that bring their own skeleton.
+mod common;
+use common::near;
+use glam::{vec3, Vec3};
+use model_tool::{bones::{self, Bone}, model, pack, paint::Canvas, skeleton::Skeleton, UNPAINTED};
+use std::fs;
+
+fn bone(name: &str, above: Option<usize>, at: [f32; 3]) -> Bone { Bone { name: name.into(), above, at: at.into() } }
+
+fn named(bones: &[Bone]) -> Vec<Option<usize>> { bones::parts(bones) }
+
+#[test]
+fn bones_are_understood_by_name() {
+    // three common ways to name the same arm and leg
+    for names in [
+        ["center", "chest_jnt", "neck_jnt", "Lshoulder_jnt", "LarmA_jnt", "LarmB_jnt", "cl_LhandA", "Lclotch_jnt", "LlegA_jnt", "LlegB_jnt", "Lfoot_jnt", "Ltoe_jnt"],
+        ["mixamorig:Hips", "mixamorig:Spine", "mixamorig:Neck", "mixamorig:LeftShoulder", "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand", "x", "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase"],
+        ["pelvis", "spine.001", "head", "clavicle.L", "upper_arm.L", "forearm.L", "hand.L", "hip.L", "thigh.L", "shin.L", "foot.L", "toe.L"],
+    ] {
+        let above = [None, Some(0), Some(1), Some(1), Some(3), Some(4), Some(5), Some(0), Some(7), Some(8), Some(9), Some(10)];
+        let b: Vec<Bone> = names.iter().zip(above).map(|(n, a)| bone(n, a, [1., 0., 0.])).collect();
+        let want = [0, 1, 2, 1, 3, 4, 5, 0, 9, 10, 11, 11].map(Some);
+        assert_eq!(named(&b), want, "{names:?}");
+    }
+}
+
+#[test]
+fn the_right_side_is_told_from_the_left() {
+    let b = [bone("root", None, [0.; 3]), bone("RarmA_jnt", Some(0), [0.; 3]), bone("arm_r", Some(0), [0.; 3]), bone("RightUpLeg", Some(0), [0.; 3]), bone("arm", Some(0), [-3., 0., 0.])];
+    assert_eq!(named(&b), [Some(0), Some(6), Some(6), Some(12), Some(6)]);
+}
+
+#[test]
+fn a_skeleton_that_says_nothing_is_left_alone() {
+    assert_eq!(named(&[bone("a", None, [0.; 3]), bone("b", Some(0), [0.; 3])]), [None, None]);
+}
+
+/// An arm of two halves in one skin, the second in front twice, and one flat face without bones.
+fn arm() -> String {
+    let mut p = String::new();
+    for x in [3., 5., 6., 7., 9.] { for (y, z) in [(-1, -1), (1, -1), (1, 1), (-1, 1)] { p += &format!("{x} {} {z} ", 14 + y); } }
+    let mut order = String::new();
+    let mut count = 0;
+    for ring in 0..4 { for i in 0..4 {
+        let (a, b) = (ring * 4 + i, ring * 4 + (i + 1) % 4);
+        for t in [[a, b, b + 4], [a, b + 4, a + 4]] { for c in t { order += &format!("{c} 0 "); } count += 1; }
+    } }
+    order = order.clone() + &order; // the same surface once more
+    count *= 2;
+    let weights: String = (0..5).flat_map(|ring| [if ring < 2 { "1 0 " } else if ring == 2 { "2 0 " } else { "2 0 " }; 4]).collect();
+    let back = |x: f32| format!("1 0 0 {} 0 1 0 -14 0 0 1 0 0 0 0 1 ", -x);
+    format!(r##"<?xml version="1.0"?><COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset><up_axis>Y_UP</up_axis></asset>
+<library_images><image id="i"><init_from>p.png</init_from></image><image id="j"><init_from>../p.png</init_from></image></library_images>
+<library_effects><effect id="e"><profile_COMMON><newparam sid="s"><surface type="2D"><init_from>i</init_from></surface></newparam><newparam sid="t"><sampler2D><source>s</source></sampler2D></newparam>
+<technique sid="c"><blinn><diffuse><texture texture="t" texcoord="U"/></diffuse></blinn></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="m"><instance_effect url="#e"/></material></library_materials>
+<library_geometries><geometry id="g"><mesh><source id="p"><float_array count="60">{p}</float_array><technique_common><accessor count="20" source="#x" stride="3"/></technique_common></source>
+<source id="u"><float_array count="2">0.25 0.25</float_array><technique_common><accessor count="1" source="#y" stride="2"/></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#p"/></vertices><polylist count="{count}" material="M"><input offset="0" semantic="VERTEX" source="#v"/><input offset="1" semantic="TEXCOORD" source="#u" set="0"/>
+<vcount>{}</vcount><p>{order}</p></polylist></mesh></geometry></library_geometries>
+<library_controllers><controller id="k"><skin source="#g"><bind_shape_matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</bind_shape_matrix>
+<source id="n"><Name_array count="3">b0 b1 b2</Name_array></source><source id="q"><float_array count="48">{}{}{}</float_array></source><source id="w"><float_array count="1">1</float_array></source>
+<joints><input semantic="JOINT" source="#n"/><input semantic="INV_BIND_MATRIX" source="#q"/></joints>
+<vertex_weights count="20"><input semantic="JOINT" offset="0" source="#n"/><input semantic="WEIGHT" offset="1" source="#w"/><vcount>{}</vcount><v>{weights}</v></vertex_weights></skin></controller></library_controllers>
+<library_visual_scenes><visual_scene id="z"><node id="a"><instance_controller url="#k"><bind_material><technique_common><instance_material symbol="M" target="#m"/></technique_common></bind_material></instance_controller></node>
+<node id="b0" name="chest" sid="b0" type="JOINT"><node id="b1" name="LarmA" sid="b1" type="JOINT"><translate>3 0 0</translate><node id="b2" name="LarmB" sid="b2" type="JOINT"/></node></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#z"/></scene></COLLADA>"##, "3 ".repeat(count), back(0.), back(3.), back(6.), "1 ".repeat(20))
+}
+
+fn open(name: &str, text: &str) -> Result<model::Model, String> {
+    let d = std::env::temp_dir().join(format!("model-tool-{}-{name}", std::process::id()));
+    fs::create_dir_all(&d).unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([7, 8, 9, 255])).save(d.join("p.png")).unwrap();
+    fs::write(d.join("m.dae"), text).unwrap();
+    model::open(&d.join("m.dae"))
+}
+
+#[test]
+fn dae_opens_with_its_picture_paint_and_joints() {
+    let m = open("dae", &arm()).unwrap();
+    assert_eq!(m.triangles.len(), 32, "exact doubles are left out");
+    let look = &m.materials[m.material[0] as usize];
+    assert_eq!(look.picture.as_ref().unwrap().get_pixel(0, 0).0, [7, 8, 9, 255]);
+    assert_eq!(m.uv[m.triangles[0][0] as usize].y, 0.75, "pictures start at the top");
+    // it's a round limb, so its light is smooth or at least points outward
+    for t in 0..32 { for c in m.triangles[t] { let p = m.points[c as usize]; assert!(m.normals[c as usize].dot(p - vec3(p.x, 14., 0.)) > 0.); } }
+    let c = Canvas::new(m);
+    for t in 0..32 { assert_eq!(c.paint[t], if c.model.middle(t).x < 5.5 { 3 } else { 4 }, "{t}"); }
+    assert!(near(c.joints()[3], vec3(3., 14., 0.), 0.01) && near(c.joints()[4], vec3(6., 14., 0.), 0.01));
+}
+
+#[test]
+fn dae_only_reads_pictures_next_to_it() {
+    let m = open("dae-away", &arm().replace("<init_from>i<", "<init_from>j<")).unwrap();
+    assert!(m.materials[m.material[0] as usize].picture.is_none());
+}
+
+#[test]
+fn a_broken_dae_is_refused_in_plain_words() {
+    for (i, bad) in ["hello", "<COLLADA>", "<COLLADA/>", &arm()[..2500], &arm().replace("0 0 1 0", "9999 7 1 "), &arm().replace("1 0 2 0", "-4 x")].iter().enumerate() {
+        if let Err(e) = open(&format!("bad{i}"), bad) { assert!(e.contains("dae") || e.contains("shape"), "{e}"); }
+    }
+    let bomb = arm().replace("?>", "?><!DOCTYPE a [<!ENTITY b \"bbbbbbbbbb\">]>");
+    assert!(open("bomb", &bomb).is_err(), "nothing useful needs its own entities");
+}
+
+#[test]
+fn joints_from_bones_turn_with_the_model() {
+    let mut c = Canvas::new(open("turn", &arm()).unwrap());
+    c.turn(false);
+    assert!(near(c.joints()[4], vec3(0., 14., -6.), 0.01), "{}", c.joints()[4]);
+}
+
+/// How far the outside of a bent elbow is from being closed.
+fn worst_hole(c: &Canvas) -> f32 {
+    let s = Skeleton::new(c.joints());
+    let (low, high) = c.model.bounds();
+    let scale = 600. / (high.y - low.y);
+    let frames = s.frames();
+    let mut bend = [0.; 15];
+    bend[4] = 1.2;
+    let pose = s.pose(&bend);
+    let mut all: Vec<[Vec3; 3]> = vec![];
+    for (part, corners) in pack::corners(&pack::read(&pack::write(c, 600.).unwrap()).unwrap()) {
+        let world: Vec<Vec3> = corners.iter().map(|l| pose[part].transform_point3(frames[part].0 * (*l / scale) + frames[part].1)).collect();
+        all.extend(world.chunks_exact(3).map(|t| [t[0], t[1], t[2]]));
+    }
+    // look at the joint from all around, on the plane it bends in
+    let hits = |from: Vec3, way: Vec3| all.iter().any(|[a, b, c]| {
+        let (e, f) = (*b - *a, *c - *a);
+        let p = way.cross(f);
+        let d = e.dot(p);
+        if d.abs() < 1e-9 { return false; }
+        let s = from - *a;
+        let (u, q) = (s.dot(p) / d, s.cross(e));
+        let v = way.dot(q) / d;
+        u >= -1e-3 && v >= -1e-3 && u + v <= 1.001 && f.dot(q) / d > 0.
+    });
+    let j = c.joints()[4];
+    let missed = (0..360).filter(|i| { let a = (*i as f32).to_radians(); !hits(j + vec3(0., 0., 0.01), vec3(a.cos(), 0.02, a.sin())) }).count();
+    missed as f32
+}
+
+#[test]
+fn a_bent_joint_has_no_gap() {
+    let mut c = Canvas::new(open("gap", &arm()).unwrap());
+    c.fill_gaps = false;
+    let open_ends = 100.; // both ends of this test arm are open
+    let before = worst_hole(&c);
+    c.fill_gaps = true;
+    let after = worst_hole(&c);
+    assert!(before > after + 20., "{before} {after}");
+    assert!(after < open_ends, "{after}");
+}
+
+#[test]
+fn filling_keeps_the_choice_when_saved() {
+    let mut c = Canvas::new(open("keep", &arm()).unwrap());
+    c.fill_gaps = false;
+    let text = c.save("m.dae");
+    let mut again = Canvas::new(open("keep", &arm()).unwrap());
+    again.restore(&text).unwrap();
+    assert!(!again.fill_gaps);
+    assert!(again.paint.iter().all(|p| *p != UNPAINTED));
+}

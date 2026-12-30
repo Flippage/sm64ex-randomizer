@@ -3,7 +3,7 @@ use common::{figure, near};
 use glam::Vec3;
 use model_tool::{model::Material, pack, paint::Canvas, skeleton::Skeleton, UNPAINTED};
 
-fn painted() -> Canvas { let (m, p) = figure(); let mut c = Canvas::new(m); c.paint = p; c }
+fn painted() -> Canvas { let (m, p) = figure(); let mut c = Canvas::new(m); c.paint = p; c.fill_gaps = false; c }
 
 #[test]
 fn bones_point_the_way_marios_do() {

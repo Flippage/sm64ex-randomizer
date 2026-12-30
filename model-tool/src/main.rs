@@ -128,7 +128,7 @@ impl App {
         match next {
             Next::Leave => { self.leaving = true; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
             Next::Open(path) => {
-                let path = path.or_else(|| rfd::FileDialog::new().add_filter("Models and saved paint", &["glb", "obj", "json"]).pick_file());
+                let path = path.or_else(|| rfd::FileDialog::new().add_filter("Models and saved paint", &["glb", "obj", "dae", "json"]).pick_file());
                 if let Some(p) = path { self.open(&p, gl); }
             }
         }
@@ -221,6 +221,9 @@ impl App {
         let gone = self.work.as_ref().is_some_and(|w| w.canvas.paint.contains(&REMOVED));
         if let Some(w) = &mut self.work { if gone { ui.checkbox(&mut w.canvas.model.show_gone, "Show what's removed"); } else { w.canvas.model.show_gone = false; } }
         ui.checkbox(&mut self.missing, "Show what's not painted");
+        if let Some(w) = &mut self.work {
+            if ui.checkbox(&mut w.canvas.fill_gaps, "Fill gaps at the joints").on_hover_text("Rounds the ends inside the joints of the saved character. Try it doesn't show this.").changed() { w.saved = false; }
+        }
         ui.checkbox(&mut self.lines, "Show triangles");
         ui.add(egui::Slider::new(&mut self.strength, 0. ..=1.).text("Paint").show_value(false));
         ui.separator();
@@ -280,7 +283,7 @@ impl App {
         let (area, got) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         ui.painter().rect_filled(area, 0., Color32::from_rgb(38, 41, 48));
         let Some(w) = &mut self.work else {
-            let text = "Open a .glb or .obj model, or drop one here.\nLeft and right are the character's own.";
+            let text = "Open a .glb, .obj or .dae model, or drop one here.\nLeft and right are the character's own.";
             ui.painter().text(area.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(20.), Color32::from_gray(190));
             return;
         };
