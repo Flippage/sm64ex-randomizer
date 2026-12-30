@@ -15,6 +15,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -62,7 +63,7 @@ sealed class Launcher {
         { "Page", "#F7F8F4", "#161D1A" }, { "Panel", "#E4EBE2", "#1F2925" }, { "Field", "#FFFFFF", "#2A3631" },
         { "Ink", "#20302A", "#EEF3EF" }, { "Soft", "#53625B", "#A9B8B0" }, { "Line", "#8D9C95", "#6B7C74" },
         { "Hover", "#E4EBE2", "#34423C" }, { "Red", "#C8322B", "#C8322B" }, { "Warn", "#C8322B", "#FF8A80" },
-        { "Link", "#A5241E", "#FF9C93" }, { "Focused", "#1F6FE0", "#7FB2FF" },
+        { "Link", "#A5241E", "#FF9C93" }, { "Gold", "#8A6100", "#FFCD3C" }, { "Focused", "#1F6FE0", "#7FB2FF" },
     };
 
     void Paint(bool isDark) {
@@ -308,9 +309,14 @@ sealed class Launcher {
             string second = s.State == SlotState.Run || s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
             string third = s.State == SlotState.Run ? PresetName(s.Plan) : "";
             var text = new StackPanel();
-            var top = new StackPanel { Orientation = Orientation.Horizontal };
-            top.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
-            if (s.Beaten) top.Children.Add(BeatenLabel());
+            var top = new TextBlock { FontWeight = FontWeights.SemiBold };
+            top.Inlines.Add("File " + (i + 1));
+            if (s.Beaten) {
+                var beaten = new Run("Beaten") { FontSize = 12 };
+                beaten.SetResourceReference(TextElement.ForegroundProperty, "Gold");
+                top.Inlines.Add(new Run("  "));
+                top.Inlines.Add(beaten);
+            }
             text.Children.Add(top);
             foreach (string line in new[] { first, second, third }) {
                 var small = new TextBlock { Text = line, FontSize = 12 };
@@ -335,13 +341,6 @@ sealed class Launcher {
     }
     bool configRead;
 
-    static UIElement BeatenLabel() {
-        return new Border {
-            Background = new SolidColorBrush(Color.FromRgb(255, 205, 60)), CornerRadius = new CornerRadius(7), Padding = new Thickness(5, 0, 5, 1),
-            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "You beat the last Bowser",
-            Child = new TextBlock { Text = "Beaten", FontSize = 10.5, Foreground = new SolidColorBrush(Color.FromRgb(50, 38, 0)) }
-        };
-    }
     static string CountStars(int n) { return n == 1 ? "1 star" : n + " stars"; }
     static string PresetName(RunPlan p) { return p.Preset == RunPlan.Custom ? "Custom" : RunPlan.Presets[p.Preset]; }
 
