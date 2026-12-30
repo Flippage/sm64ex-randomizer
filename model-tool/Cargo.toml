@@ -1,0 +1,27 @@
+[package]
+name = "model-tool"
+version = "0.1.0"
+edition = "2021"
+description = "Paint a model's parts and turn it into a character for SM64 Randomizer PC"
+
+[lib]
+name = "model_tool"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+glam = { version = "0.29", features = ["serde"] }
+gltf = { version = "1.4", features = ["KHR_materials_unlit"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+miniz_oxide = "0.8"
+rfd = { version = "0.15", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tobj = "4"
+
+[features]
+# lets tests move the mouse and take pictures: MODEL_TOOL_SCRIPT=<file>
+script = []
+
+[profile.release]
+strip = true
+lto = "thin"

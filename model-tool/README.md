@@ -1,0 +1,13 @@
+# Character Painter
+
+Turns a 3D model (`.glb` or `.obj`) into a character for SM64 Randomizer PC. Paint which triangles are the head, the
+arms and so on, put the joints in place, and save the character. No models come with it: use your own, or ones whose
+makers allow it.
+
+    cargo build --release
+    cargo test
+
+`model-tool --pack <saved paint> <character file>` converts without a window. `python tests/wick.py <folder>` makes
+Wick, a made-up figure to try it with. Building with `--features script` lets tests move the mouse (see `mod script`).
+
+Limits so far: one face, one hand shape, no special looks for the wing, metal or vanish cap, and triangles can't be cut in two.

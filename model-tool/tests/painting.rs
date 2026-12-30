@@ -1,0 +1,93 @@
+mod common;
+use common::figure;
+use model_tool::{model::Model, paint::Canvas, parts, UNPAINTED};
+
+fn blank() -> Canvas { Canvas::new(figure().0) }
+
+#[test]
+fn a_new_model_is_unpainted() { assert_eq!(blank().unpainted(), 15 * 12); }
+
+#[test]
+fn fill_stops_at_the_edge_of_a_piece() {
+    let mut c = blank();
+    c.fill(2 * 12, 2, false);
+    assert!((0..c.paint.len()).all(|t| (c.paint[t] == 2) == (t / 12 == 2)));
+}
+
+#[test]
+fn fill_stops_at_other_paint() {
+    // a strip of four squares; the second one is already painted
+    let mut points = vec![];
+    for x in 0..5 { for y in 0..2 { points.push(glam::vec3(x as f32, y as f32, 0.)); } }
+    let mut tris = vec![];
+    for x in 0..4u32 { let a = x * 2; tris.push([a, a + 2, a + 3]); tris.push([a, a + 3, a + 1]); }
+    let mut c = Canvas::new(Model::new(points, tris, vec![0; 8], vec![model_tool::model::Material::plain([9; 3])]));
+    c.stroke(&[2, 3], 1, false);
+    c.fill(0, 0, false);
+    assert_eq!(c.paint, [0, 0, 1, 1, UNPAINTED, UNPAINTED, UNPAINTED, UNPAINTED]);
+}
+
+#[test]
+fn mirror_paints_the_other_side_with_the_other_name() {
+    let mut c = blank();
+    c.fill(3 * 12, 3, true);
+    assert_eq!(c.paint[3 * 12], 3);
+    assert!(c.paint[6 * 12..7 * 12].iter().all(|p| *p == 6), "{:?}", &c.paint[6 * 12..7 * 12]);
+}
+
+#[test]
+fn undo_and_redo_take_whole_strokes() {
+    let mut c = blank();
+    c.begin(); c.stroke(&[0], 1, false); c.stroke(&[1, 2], 1, false); c.end();
+    c.begin(); c.stroke(&[5], 2, false); c.end();
+    c.undo();
+    assert_eq!((c.paint[1], c.paint[5]), (1, UNPAINTED));
+    c.undo();
+    assert_eq!(c.unpainted(), 180);
+    c.redo();
+    assert_eq!(c.paint[2], 1);
+}
+
+#[test]
+fn joints_come_from_where_the_painted_parts_meet() {
+    let (m, paint) = figure();
+    let mut c = Canvas::new(m);
+    c.paint = paint;
+    let j = c.joints();
+    for (part, at) in [(4, [6., 14., 0.]), (7, [-6., 14., 0.]), (10, [2., 5., 0.]), (2, [0., 16., 0.]), (5, [9., 14., 0.])] {
+        assert!(common::near(j[part], at.into(), 0.3), "{}: {}", parts::PARTS[part].name, j[part]);
+    }
+}
+
+#[test]
+fn a_joint_moved_by_hand_stays_put_and_can_be_undone() {
+    let mut c = blank();
+    c.begin(); c.move_joint(4, glam::vec3(7., 14., 0.), true); c.end();
+    assert_eq!(c.joints()[4], glam::vec3(7., 14., 0.));
+    assert!(common::near(c.joints()[7], glam::vec3(-7., 14., 0.), 0.001));
+    c.undo();
+    assert_ne!(c.joints()[4], glam::vec3(7., 14., 0.));
+}
+
+#[test]
+fn a_ray_hits_the_nearest_triangle() {
+    let c = blank();
+    let t = c.model.hit(glam::vec3(0., 19., 50.), glam::vec3(0., 0., -1.)).unwrap();
+    assert_eq!(t.0 / 12, 2);
+    assert!((t.1 - 47.).abs() < 0.01);
+    assert!(c.model.hit(glam::vec3(0., 90., 50.), glam::vec3(0., 0., -1.)).is_none());
+}
+
+#[test]
+fn work_can_be_saved_and_opened_again() {
+    let mut c = blank();
+    c.stroke(&[0, 7], 3, false);
+    c.move_joint(4, glam::vec3(7., 14., 0.), false);
+    let text = c.save("figure.glb");
+    let mut again = blank();
+    again.restore(&text).unwrap();
+    assert_eq!((again.paint.clone(), again.joints()), (c.paint.clone(), c.joints()));
+    assert_eq!(model_tool::paint::model_name(&text).unwrap(), "figure.glb");
+    let small = Model::new(vec![glam::Vec3::ZERO, glam::Vec3::X, glam::Vec3::Y], vec![[0, 1, 2]], vec![0], vec![model_tool::model::Material::plain([9; 3])]);
+    assert!(Canvas::new(small).restore(&text).unwrap_err().contains("different model"));
+}
