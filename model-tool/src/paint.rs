@@ -194,10 +194,9 @@ impl Canvas {
             if mine.is_empty() || above.is_empty() { return usual[p]; }
             let shared: Vec<Vec3> = mine.iter().filter(|(k, _)| above.contains_key(k)).map(|(_, v)| *v).collect();
             if shared.len() >= 4 { return mean(&shared); }
-            // They don't touch: use the end of whichever piece is long.
+            // They don't touch. Arms and legs start at their own end, the rest where the two overlap.
             let (own, other): (Vec<Vec3>, Vec<Vec3>) = (mine.values().copied().collect(), above.values().copied().collect());
-            if parts::hangs_from_limb(p) { near_end(&other, long_way(&other), mean(&own)) }
-            else { near_end(&own, if p <= HEAD { Vec3::Y } else { long_way(&own) }, mean(&other)) }
+            if parts::hangs_from_limb(p) || p <= HEAD { between(&own, &other) } else { near_end(&own, long_way(&own), mean(&other)) }
         });
         for p in 1..COUNT { if let Some(at) = self.moved[p] { out[p] = at; } }
         out[HIPS] = self.moved[HIPS].unwrap_or((out[9] + out[12]) / 2.);
@@ -279,6 +278,13 @@ fn long_way(points: &[Vec3]) -> Vec3 {
         way = next.try_normalize().unwrap_or(way);
     }
     way
+}
+
+/// The middle of the space two pieces share, or of the gap between them.
+fn between(a: &[Vec3], b: &[Vec3]) -> Vec3 {
+    let corners = |p: &[Vec3]| (p.iter().copied().reduce(Vec3::min).expect("not empty"), p.iter().copied().reduce(Vec3::max).expect("not empty"));
+    let ((a_low, a_high), (b_low, b_high)) = (corners(a), corners(b));
+    (a_low.max(b_low) + a_high.min(b_high)) / 2.
 }
 
 /// The middle of the end of a piece that's closest to something else.

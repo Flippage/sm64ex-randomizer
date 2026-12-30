@@ -171,3 +171,25 @@ fn a_loose_bit_inside_follows_what_surrounds_it() {
     c.finish();
     assert_eq!(c.paint[24..], [1; 12]);
 }
+
+#[test]
+fn joints_of_loose_pieces_are_where_the_pieces_overlap() {
+    // boxes stuck into each other: a hip box deep inside the chest, and shins deeper than they are tall
+    let boxes = [
+        (0u8, [-3., 8., -1.], [3., 9., 1.]), (1, [-3., 5., -2.], [3., 16., 2.]),
+        (10, [1., 2., -3.], [3., 5., 2.]), (11, [0.5, 0., -3.], [4., 3., 6.]),
+    ];
+    let (mut points, mut triangles, mut paint) = (vec![], vec![], vec![]);
+    for (part, a, b) in boxes {
+        let first = points.len() as u32;
+        for i in 0..8 { points.push(glam::Vec3::from_array(std::array::from_fn(|axis| if i >> axis & 1 == 1 { b[axis] } else { a[axis] }))); }
+        for q in [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] {
+            for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] { triangles.push(t.map(|c| c + first)); paint.push(part); }
+        }
+    }
+    let mut c = Canvas::new(Model::new(points, triangles, vec![0; 48], vec![model_tool::model::Material::plain([9; 3])]));
+    c.paint = paint;
+    let j = c.joints();
+    assert!(common::near(j[11], glam::vec3(2., 2.5, -0.5), 0.01), "ankle {}", j[11]);
+    assert!(common::near(j[1], glam::vec3(0., 8.5, 0.), 0.01), "waist {}", j[1]);
+}
