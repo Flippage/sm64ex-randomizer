@@ -104,3 +104,22 @@ fn see_through_places_show_from_both_sides() {
         assert!(!drawing.is_empty() && drawing.iter().all(|l| l.values.contains(&0xD9FFF9FF)));
     }
 }
+
+#[test]
+fn the_body_leans_from_its_waist() {
+    // Mario leans from between his legs, which drags the belt of anyone slimmer to the side
+    let c = painted();
+    let items = pack::read(&pack::write(&c, 600.).unwrap()).unwrap();
+    let geo = &items.last().unwrap().values;
+    let high = |v: u32| (v >> 16) as u16 as i16;
+    let leans: Vec<usize> = (0..geo.len()).filter(|i| geo[*i] == 0x12).collect();
+    assert_eq!(geo[leans[0] + 3] & 0xFF, 0x15, "the hips are drawn leaning");
+    let lean = leans[1];
+    let bone = lean + 3;
+    assert_eq!((geo[bone] & 0xFF, high(geo[bone]), geo[bone + 1]), (0x13, 0, 0), "the chest starts where it leans");
+    let j = c.joints();
+    let (a, b) = c.model.bounds();
+    let waist = ((j[1].y - j[0].y) * 600. / (b.y - a.y)).round() as i16;
+    let moved = lean - 5;
+    assert_eq!((geo[moved] & 0xFF, high(geo[moved])), (0x11, waist), "{:?}", &geo[moved..bone + 2]);
+}

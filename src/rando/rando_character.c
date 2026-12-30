@@ -10,6 +10,7 @@
 #include "sm64.h"
 #include "geo_commands.h"
 #include "game/mario_misc.h"
+#include "engine/graph_node.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -85,6 +86,20 @@ static Gfx *no_player_colors(UNUSED s32 context, UNUSED struct GraphNode *node, 
     return NULL;
 }
 
+/* Mario leans with his chest alone. On slimmer characters that looks broken at the waist, so the hips take a share. */
+static Gfx *lean(s32 context, struct GraphNode *node, Mat4 *mtx, f32 share) {
+    s32 i;
+    geo_mario_tilt_torso(context, node, mtx);
+    if (context == GEO_CONTEXT_RENDER) {
+        struct GraphNodeRotation *turn = (struct GraphNodeRotation *) node->next;
+        for (i = 0; i < 3; i++) turn->rotation[i] *= share;
+    }
+    return NULL;
+}
+
+static Gfx *lean_hips(s32 context, struct GraphNode *node, Mat4 *mtx) { return lean(context, node, mtx, 0.4f); }
+static Gfx *lean_chest(s32 context, struct GraphNode *node, Mat4 *mtx) { return lean(context, node, mtx, 0.6f); }
+
 static uintptr_t function(s32 number) {
     switch (number) {
         case 0: return (uintptr_t) geo_mirror_mario_set_alpha;
@@ -101,6 +116,8 @@ static uintptr_t function(s32 number) {
         case 12: return (uintptr_t) geo_mirror_mario_backface_culling;
         case 37: return (uintptr_t) geo_move_mario_part_from_parent;
         case 49: return (uintptr_t) no_player_colors;
+        case 100: return (uintptr_t) lean_hips; /* these two are our own */
+        case 101: return (uintptr_t) lean_chest;
     }
     fail("It needs something this game doesn't have", "");
     return 0;

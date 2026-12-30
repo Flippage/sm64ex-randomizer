@@ -27,7 +27,9 @@ const GEO: u8 = 5;
 
 /// Functions of the game that a model can ask for, by their number.
 mod does {
-    pub const TILT_CHEST: u32 = 3;
+    /// The game's own way to lean, shared between hips and chest.
+    pub const LEAN_HIPS: u32 = 100;
+    pub const LEAN_CHEST: u32 = 101;
     pub const TURN_HEAD: u32 = 4;
     pub const PUNCH_SIZE: u32 = 6;
     pub const HOLD: u32 = 10;
@@ -363,17 +365,27 @@ fn layout(skeleton: &Skeleton, scale: f32, lift: f32, lists: &[[Option<String>; 
             l.call(does::MIRROR, 0);
             l.command(0x11, 0, 0);
             l.pair(lift.round() as i16, 0);
-            l.inside(|l| l.bone(Vec3::ZERO, None, |l| l.bone(Vec3::ZERO, Some(HIPS), |l| {
+            l.inside(|l| l.bone(Vec3::ZERO, None, |l| l.bone(Vec3::ZERO, None, |l| {
                 l.call(does::FOLLOW, 0);
-                l.call(does::TILT_CHEST, 0);
-                l.turned(|l| l.bone(skeleton.offset(CHEST), Some(CHEST), |l| {
-                    l.bone(skeleton.offset(HEAD), None, |l| {
-                        l.call(does::TURN_HEAD, 0);
-                        l.turned(|l| l.part(HEAD));
+                // the hips lean a bit, and the chest the rest, from the waist
+                let [x, y, z] = (skeleton.offset(CHEST) * scale).to_array().map(|v| v.round() as i16);
+                l.call(does::LEAN_HIPS, 0);
+                l.turned(|l| {
+                    l.part(HIPS);
+                    l.command(0x11, 0, x);
+                    l.pair(y, z);
+                    l.inside(|l| {
+                        l.call(does::LEAN_CHEST, 0);
+                        l.turned(|l| l.bone(Vec3::ZERO, Some(CHEST), |l| {
+                            l.bone(skeleton.offset(HEAD), None, |l| {
+                                l.call(does::TURN_HEAD, 0);
+                                l.turned(|l| l.part(HEAD));
+                            });
+                            l.arm(3, 1);
+                            l.arm(6, 0);
+                        }));
                     });
-                    l.arm(3, 1);
-                    l.arm(6, 0);
-                }));
+                });
                 l.leg(9);
                 l.leg(12);
             })));
