@@ -33,7 +33,7 @@ public sealed class Option {
         Setting("Objects", "Objects", 13, "What moves", "Stars only moves the stars and whatever hands them out. Everything moves coins, enemies and boxes as well.", "Stars", "Everything"),
         Setting("Nonstop", "Modes", 11, "Nonstop", "Grab a star and keep playing, without getting sent back to the castle. No dance skips the victory pose as well.", "Off", "On", "On, no dance"),
         Setting("Difficulty", "Objects", 9, "Difficulty", "On harder settings, things turn up in higher, steeper and riskier spots, and more coins are really moneybags.", "Easy", "Normal", "Hard"),
-        Setting("StarSpawns", "Objects", 8, "Stars that appear later", "Random moves the stars you get from bosses, boxes and secrets.", "Original", "Random"),
+        Setting("StarSpawns", "Objects", 8, "Stars that appear later", "Random moves the stars you get from bosses, races and chests. Stars from boxes stay where they pop out.", "Original", "Random"),
         Setting("Doors", "Levels", 6, "Star doors", "How many stars you need to open the other doors in the castle.", "Original", "Random", "No stars"),
         Setting("Spawn", "Levels", 5, "Starting spot in levels", "Random drops you somewhere different every time you enter, even on the same seed.", "Original", "Random"),
         Setting("Door", "Levels", 1, "Final door", "Stars you need for the last Bowser.",
