@@ -162,6 +162,10 @@ static class LauncherTests {
             Eq(SaveSlot.Read(folder, 2).Plan.Code, "SMR2-00005-74606-3", "the code of a new run");
             File.WriteAllText(run, "layout=1\nseed=86813\nsettings=222580\nextras=3\nlooks=2,1,1,1,2\n");
             Eq(slot.Plan["StarColors"], 2, "its looks");
+            Eq(slot.Beaten, false, "not beaten yet");
+            File.AppendAllText(run, "beaten=1\n");
+            Eq(SaveSlot.Read(folder, 2).Beaten, true, "a beaten run");
+            Eq(SaveSlot.Read(folder, 2).Plan.Code, slot.Plan.Code, "is still the same run");
 
             // 7 stars in the first course with its cannon open, 1 in the second, 2 in the castle
             File.WriteAllBytes(saves, Saves(2, 0x03000001, 0xFF, 0x81));

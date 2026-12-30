@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SM64 Randomizer PC" Width="1180" Height="900" MinWidth="884" MinHeight="480" WindowStartupLocation="CenterScreen"
+        Title="SM64 Randomizer PC" Width="1180" Height="942" MinWidth="884" MinHeight="480" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}" FontFamily="Bahnschrift, Segoe UI" FontSize="14"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" ToolTipService.InitialShowDelay="300">
   <Window.Resources>

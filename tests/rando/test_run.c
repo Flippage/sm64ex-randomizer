@@ -102,6 +102,36 @@ int main(int argc, char **argv) {
     CHECK_STR(read_slot(3), three);
     CHECK_STR(read_slot(4), four);
 
+    /* beating the last Bowser is remembered by that run only */
+    rando_run_beat();
+    CHECK(rando_run_finish());
+    CHECK_STR(read_slot(2), "layout=2\nseed=22222\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\nbeaten=1\n");
+    CHECK_STR(read_slot(1), one);
+    memset(&gRandoRun, 0, sizeof(gRandoRun));
+    CHECK(rando_run_continue(2));
+    CHECK(gRandoRun.beaten);
+    CHECK(rando_run_continue(1));
+    CHECK_EQ(gRandoRun.beaten, 0);
+
+    /* while another program holds the file, it isn't lost */
+    CHECK(rando_run_continue(4));
+    FILE *held = open_slot(4, L"rb");
+    rando_run_beat();
+    rando_run_flush();
+    CHECK_EQ(rando_run_finish(), 0);
+    CHECK_STR(read_slot(4), four);
+    fclose(held);
+    for (int i = 0; i < 61; i++) rando_run_flush();
+    CHECK(strstr(read_slot(4), "\nbeaten=1\n") != NULL);
+    CHECK(rando_run_finish());
+
+    /* a new run in the same slot starts over, even from a copy of a beaten one */
+    two = gRandoRun;
+    two.slot = 2;
+    CHECK(rando_run_start(&two));
+    CHECK_EQ(gRandoRun.beaten, 0);
+    CHECK(strstr(read_slot(2), "beaten") == NULL);
+
     /* files that can't be used are refused and kept */
     refuses("a newer layout", "layout=3\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\nvisits=\nnew=1\n");
     refuses("no layout", "layout=0\nseed=5\nsettings=74606\nextras=3\nlooks=0,0,0,0,0\n");

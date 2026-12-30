@@ -178,14 +178,16 @@ def row_over_a_pit():
             def around(): return {o for o in g.objects('bhvYellowCoin') if g.obj(o, 'parentObj', 'Q') == row}  # other rows can be near
             g.set_obj(row, 'oAction', 'i', 1)
             g.set_obj(row, 'oPosX', '3f', x, y, z)
-            before = around()
+            # Gone first, as the new ones can get the same places in memory
+            for o in around(): g.set_obj(o, 'activeFlags', 'h', 0)
+            g.wait(lambda: not around(), 3, 'the old coins to go')
             g.set_obj(row, 'oAction', 'i', 0)
             end = time.time() + 4
             while time.time() < end and g.obj(row, 'oAction', 'i') == 0:
                 K.settle(g); g.place(x, y + 1500, z - 1000); time.sleep(0.02)
             P.expect(g.obj(row, 'oAction', 'i') != 0, 'the row never appeared')
             time.sleep(0.15)
-            return [round(g.obj(o, 'oPosX', '3f')[1]) for o in around() - before]
+            return [round(g.obj(o, 'oPosX', '3f')[1]) for o in around()]
 
         over_pit = new_coins(4000, 0, 4000)
         P.expect(over_pit == [0] * 5, f'heights of the coins over the pit: {over_pit}')

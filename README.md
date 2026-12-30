@@ -19,6 +19,8 @@ pictures, sounds or music. The launcher gets all of that from your ROM.
 Windows will probably warn you about the launcher the first time, because it isn't signed. Click **More info**, then
 **Run anyway**.
 
+Once you've beaten the last Bowser, the launcher marks that file as **Beaten**. You can still go back in and keep playing.
+
 When a new version comes out, close the launcher and unzip the new one over the old folder. Your saves are kept somewhere
 else, in `%APPDATA%\sm64-rando-pc`.
 
@@ -47,6 +49,8 @@ Some things are different on purpose, whichever extras you pick:
 - Coins that enemies and boxes drop don't vanish after a while. If one falls into lava, quicksand or a pit, you get it
   anyway.
 - You have unlimited lives.
+- With Nonstop on, Exit Course puts Mario back at the entrance on his feet and in full health. The original throws him out
+  as if he had died.
 - Start takes you straight into your file, without the intro.
 
 ## Extras

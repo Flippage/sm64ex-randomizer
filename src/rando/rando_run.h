@@ -12,6 +12,7 @@ struct RandoRun {
     struct RandoSettings settings;
     struct RandoLooks looks;
     u32 extras;
+    bool beaten; /* the last Bowser, at least once */
 };
 
 extern struct RandoRun gRandoRun;
@@ -31,6 +32,12 @@ enum RandoRunFile rando_run_check(int slot);
 bool rando_run_start(const struct RandoRun *run);
 /* Makes the slot's file the current run. When it returns false nothing has changed. */
 bool rando_run_continue(int slot);
+/* Remembers that the last Bowser is beaten. Saved by the next flush. */
+void rando_run_beat(void);
+/* Called on every step of the game. Repeats a save that failed until it works. */
+void rando_run_flush(void);
+/* Saves what's left. Returns false if it couldn't. */
+bool rando_run_finish(void);
 bool rando_looks_parse(const char *text, struct RandoLooks *out);
 
 #define RANDO_PATH_LENGTH 1100

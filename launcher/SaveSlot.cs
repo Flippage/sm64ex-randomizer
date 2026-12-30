@@ -12,6 +12,7 @@ public sealed class SaveSlot {
     public SlotState State;
     public RunPlan Plan; // only for Run
     public int Stars;
+    public bool Beaten; // the last Bowser
 
     public static SaveSlot Read(string folder, int slot) {
         var result = new SaveSlot {
@@ -24,7 +25,9 @@ public sealed class SaveSlot {
             return result;
         }
         try {
-            result.Plan = ReadPlan(File.ReadAllLines(run));
+            string[] lines = File.ReadAllLines(run);
+            result.Plan = ReadPlan(lines);
+            result.Beaten = result.Plan != null && lines.Contains("beaten=1");
         } catch (IOException) {
         } catch (UnauthorizedAccessException) {
         }

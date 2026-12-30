@@ -178,6 +178,7 @@ void rando_launch_begin(void) {
 
 static bool save_the_rest(void) {
     bool saved = rando_progress_finish();
+    saved = rando_run_finish() && saved;
     save_file_retry(TRUE);
     return saved && !save_file_is_unsaved();
 }

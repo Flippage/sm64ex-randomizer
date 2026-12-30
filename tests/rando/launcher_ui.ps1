@@ -339,7 +339,10 @@ try {
   # Four used files, with the longest texts there are
   [Win]::Close([Win]::Launcher($p.Id)); [void]$p.WaitForExit(5000)
   foreach ($n in 1..4) { [IO.File]::WriteAllText((Join-Path $save "slot$n.run"), "layout=1`nseed=88888`nsettings=74606`nextras=127`nlooks=1,1,1,1,1`nvisits=`n") }
+  foreach ($n in 1, 3) { [IO.File]::AppendAllText((Join-Path $save "slot$n.run"), "beaten=1`n") }
   Open-Launcher; Shot '6-four-files'
+  Is "$(File-Name 1); $(File-Name 2)" 'File 1, Beaten, Seed 88888, 0 stars, Default Plus; File 2, Seed 88888, 0 stars, Default Plus' 'a beaten file says so'
+  Is (Get-Item2 'Continue' Button).Current.IsEnabled 'True' 'and can still be continued'
   foreach ($size in 1180, 960) {
     $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($size, 700); Start-Sleep -Milliseconds 500
     $edge = (Get-Item2 'Extended Moveset' CheckBox).Current.BoundingRectangle.Left - 200

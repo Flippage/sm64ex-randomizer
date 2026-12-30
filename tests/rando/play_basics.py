@@ -1,13 +1,13 @@
-"""Plays the basics in the real game: a star and its door, a cap switch, Bowser 1 and his key, and saving.
+"""Plays the basics in the real game: a star and its door, a cap switch, Bowser 1 and his key, the last Bowser, and saving.
 
-Usage: python tests/rando/play_basics.py <folder for pictures and saves>
+Usage: python tests/rando/play_basics.py <folder for pictures and saves> [parts]
 Mario is moved straight to things, but the game's own code does the collecting, opening and saving.
 """
 import traceback, concurrent.futures as F, os, shutil, sys, time
 import drive
 
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else '.'
-CASTLE, BOB, GROUNDS, WF, TOTWC, BOWSER_1 = 6, 9, 16, 24, 29, 30
+CASTLE, BOB, GROUNDS, WF, TOTWC, BOWSER_1, BOWSER_3 = 6, 9, 16, 24, 29, 30, 34
 KEY_1, WING_CAP, BASEMENT_OPEN = 1 << 4, 1 << 1, 1 << 6
 DIALOG_BUTTON = 'a'
 CALM = 'SMR2-1-131598-3'  # nothing shuffled: usual doors, keys and entrances
@@ -171,6 +171,41 @@ def bowser_key():
     return 'Bowser beaten, key kept after a restart, basement door unlocked with it'
 
 
+def last_bowser():
+    """The star he leaves marks the run as beaten at once, before the ending has played."""
+    run = lambda g: open(next(os.path.join(g.save, f) for f in os.listdir(g.save) if f.endswith('.run'))).read()
+    g = open_game('last', 0)
+    try:
+        enter(g, BOWSER_3)
+        bowser = g.wait(lambda: next(g.objects('bhvBowser'), None), 10, 'Bowser')
+        press_until(g, lambda: g.obj(bowser, 'oAction', 'i') not in (5, 6), 25, 'the Bowser fight to start')
+        time.sleep(2)
+        expect('beaten' not in run(g), 'beaten before the fight')
+        g.set_obj(bowser, 'oHealth', 'i', 0)
+        g.set_obj(bowser, 'oAction', 'i', 4)  # beaten, as after the last throw
+        g.set_obj(bowser, 'oSubAction', 'i', 0)
+        end = time.time() + 40
+        while not any(g.objects('bhvGrandStar')) and time.time() < end:
+            if g.obj(bowser, 'oSubAction', 'i') >= 2:
+                x, y, z = g.obj(bowser, 'oPosX', '3f')
+                m = g.mario('pos', '3f')
+                if abs(m[0] - x) + abs(m[2] - z) > 700: g.place(x * 0.8, y + 20, z * 0.8, 0 if z > 0 else -0x8000)
+                g.press('a', after=0.4)
+            time.sleep(0.1)
+        star = next(g.objects('bhvGrandStar'))
+        g.wait(lambda: g.obj(star, 'oAction', 'i') == 2, 20, 'the star to land')
+        expect('beaten' not in run(g), 'beaten before the star')
+        g.place(*g.obj(star, 'oPosX', '3f'))
+        g.wait(lambda: run(g).endswith('beaten=1\n'), 5, 'the run to be marked as beaten')
+        pic(g, 'star')
+        g.p.kill()  # as when the PC stops
+    finally: g.close()
+    g = open_game('last', 0, fresh=False)
+    try: expect(run(g).count('beaten=1') == 1, f'after going on with it: {run(g)}')
+    finally: g.close()
+    return 'the run is marked as beaten, and can be played on'
+
+
 def enter_castle(g):
     g.warp(CASTLE, 1, 0)
     g.wait(lambda: g.level() == CASTLE, 10, 'the castle')
@@ -189,4 +224,5 @@ def run_parts(parts):
 
 
 if __name__ == '__main__':
-    sys.exit(run_parts((star_and_door, cap_switch, bowser_key)))
+    only = sys.argv[2:]
+    sys.exit(run_parts([p for p in (star_and_door, cap_switch, bowser_key, last_bowser) if not only or p.__name__ in only]))

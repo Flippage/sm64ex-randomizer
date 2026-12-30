@@ -13,6 +13,10 @@ struct RandoRun gRandoRun;
 
 static char sFolder[PATH_LENGTH - 20];
 
+#define RETRY_STEPS 60
+static bool sUnsaved;
+static int sWaitSteps;
+
 bool rando_wide_path(const char *path, wchar_t out[PATH_LENGTH]) {
     return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, PATH_LENGTH) != 0;
 }
@@ -50,9 +54,10 @@ static bool write_run(void) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     const struct RandoLooks *l = &gRandoRun.looks;
     int n = snprintf(text, sizeof(text),
-                     "layout=%d\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n",
+                     "layout=%d\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n%s",
                      gRandoRun.layout, (unsigned) gRandoRun.seed, (unsigned) rando_settings_pack(&gRandoRun.settings),
-                     (unsigned) gRandoRun.extras, l->mario, l->music, l->sky, l->coins, l->stars);
+                     (unsigned) gRandoRun.extras, l->mario, l->music, l->sky, l->coins, l->stars,
+                     gRandoRun.beaten ? "beaten=1\n" : "");
     rando_slot_path(gRandoRun.slot, "run", path);
     return rando_write_atomic(path, text, n);
 }
@@ -124,7 +129,7 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
     fclose(f);
     text[n] = '\0';
 
-    u32 layout, settings;
+    u32 layout, settings, beaten;
     const char *looks = find_line(text, "looks");
     memset(run, 0, sizeof(*run));
     run->slot = slot;
@@ -137,6 +142,7 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
         return RANDO_RUN_UNREADABLE;
     }
     run->layout = layout;
+    run->beaten = find_number(text, "beaten", 1, &beaten) && beaten == 1;
     return RANDO_RUN_READY;
 }
 
@@ -148,6 +154,8 @@ enum RandoRunFile rando_run_check(int slot) {
 bool rando_run_start(const struct RandoRun *run) {
     gRandoRun = *run;
     gRandoRun.layout = RANDO_LAYOUT;
+    gRandoRun.beaten = false;
+    sUnsaved = false;
     return write_run();
 }
 
@@ -157,5 +165,28 @@ bool rando_run_continue(int slot) {
         return false;
     }
     gRandoRun = run;
+    sUnsaved = false;
     return true;
+}
+
+void rando_run_beat(void) {
+    if (gRandoRun.slot == 0 || gRandoRun.beaten) return;
+    gRandoRun.beaten = true;
+    sUnsaved = true;
+    sWaitSteps = 0;
+}
+
+void rando_run_flush(void) {
+    if (!sUnsaved || --sWaitSteps > 0) return;
+    sUnsaved = !write_run();
+    if (sUnsaved) {
+        fprintf(stderr, "Couldn't save that run %d is beaten\n", gRandoRun.slot);
+        sWaitSteps = RETRY_STEPS;
+    }
+}
+
+bool rando_run_finish(void) {
+    sWaitSteps = 0;
+    rando_run_flush();
+    return !sUnsaved;
 }

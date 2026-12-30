@@ -840,6 +840,7 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
 #endif
 
         if (grandStar) {
+            rando_run_beat();
             return set_mario_action(m, ACT_JUMBO_STAR_CUTSCENE, 0);
         }
 

@@ -308,14 +308,17 @@ sealed class Launcher {
             string second = s.State == SlotState.Run || s.State == SlotState.StarsOnly ? CountStars(s.Stars) : "";
             string third = s.State == SlotState.Run ? PresetName(s.Plan) : "";
             var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
+            var top = new StackPanel { Orientation = Orientation.Horizontal };
+            top.Children.Add(new TextBlock { Text = "File " + (i + 1), FontWeight = FontWeights.SemiBold });
+            if (s.Beaten) top.Children.Add(BeatenLabel());
+            text.Children.Add(top);
             foreach (string line in new[] { first, second, third }) {
                 var small = new TextBlock { Text = line, FontSize = 12 };
                 small.SetResourceReference(TextBlock.ForegroundProperty, "Soft");
                 text.Children.Add(small);
             }
             files[i].Content = text;
-            AutomationProperties.SetName(files[i], "File " + (i + 1) + ", " + first + (second == "" ? "" : ", " + second) + (third == "" ? "" : ", " + third));
+            AutomationProperties.SetName(files[i], "File " + (i + 1) + (s.Beaten ? ", Beaten, " : ", ") + first + (second == "" ? "" : ", " + second) + (third == "" ? "" : ", " + third));
         }
         string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers these two
         try {
@@ -332,6 +335,13 @@ sealed class Launcher {
     }
     bool configRead;
 
+    static UIElement BeatenLabel() {
+        return new Border {
+            Background = new SolidColorBrush(Color.FromRgb(255, 205, 60)), CornerRadius = new CornerRadius(7), Padding = new Thickness(5, 0, 5, 1),
+            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "You beat the last Bowser",
+            Child = new TextBlock { Text = "Beaten", FontSize = 10.5, Foreground = new SolidColorBrush(Color.FromRgb(50, 38, 0)) }
+        };
+    }
     static string CountStars(int n) { return n == 1 ? "1 star" : n + " stars"; }
     static string PresetName(RunPlan p) { return p.Preset == RunPlan.Custom ? "Custom" : RunPlan.Presets[p.Preset]; }
 
