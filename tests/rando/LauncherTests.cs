@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Windows.Media.Media3D;
 
 static class LauncherTests {
     static int checks, failed;
@@ -203,6 +204,156 @@ static class LauncherTests {
         } finally {
             Directory.Delete(folder, true);
         }
+    }
+
+    /* Writes small characters, piece by piece. Numbers are uint, and whatever else follows is a name to point at. */
+    sealed class Actor {
+        readonly MemoryStream all = new MemoryStream();
+        readonly BinaryWriter w;
+        public Actor() { w = new BinaryWriter(all, Encoding.UTF8); }
+        void Start(int kind, string name) { w.Write((byte)kind); w.Write(name); }
+        void Value(object v) {
+            string s = v as string;
+            if (s == null) { w.Write(Convert.ToUInt32(v)); return; }
+            if (s[0] == '!') { w.Write(0x434E5546u); w.Write(uint.Parse(s.Substring(1))); return; }
+            w.Write(0x52544E50u); w.Write(s.TrimStart('1', '2', '3', '+')); w.Write(s.Contains("+") ? uint.Parse(s.Split('+')[0]) : 0u);
+        }
+        public Actor Light(string name, byte r, byte g, byte b) {
+            Start(1, name);
+            var four = new byte[] { (byte)(r / 2), (byte)(g / 2), (byte)(b / 2), 0 };
+            w.Write(four); w.Write(four); w.Write(new byte[] { r, g, b, 0, r, g, b, 0, 40, 40, 40, 0, 0, 0, 0, 0 });
+            return this;
+        }
+        public Actor Picture(string name, byte[] png) { Start(2, name); w.Write(png.Length); w.Write(png); return this; }
+        /* x, y, z, how far to pull, across, down */
+        public Actor Corners(string name, params int[] v) {
+            Start(3, name); w.Write(v.Length / 6);
+            for (int i = 0; i < v.Length; i += 6) { for (int j = 0; j < 6; j++) w.Write((ushort)v[i + j]); w.Write(new byte[] { 0, 0, 127, 255 }); }
+            return this;
+        }
+        public Actor List(string name, params object[] v) { Start(4, name); w.Write(v.Length / 2); for (int i = 0; i < v.Length; i++) Value(v[i]); return this; }
+        public Actor Tree(string name, params object[] v) { Start(5, name); w.Write(v.Length); foreach (object o in v) Value(o); return this; }
+        public byte[] Done() {
+            var packed = new MemoryStream();
+            var head = new BinaryWriter(packed);
+            head.Write(Encoding.ASCII.GetBytes("DYNOSBIN")); head.Write((ulong)all.Length); head.Write((ushort)0x9C78);
+            using (var z = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionMode.Compress, true)) z.Write(all.ToArray(), 0, (int)all.Length);
+            head.Write(0); // the checksum
+            return packed.ToArray();
+        }
+    }
+
+    static string Say(Point3D p) { return Math.Round(p.X, 2) + "," + Math.Round(p.Y, 2) + "," + Math.Round(p.Z, 2); }
+
+    static string Corners(CharacterModel m, int eyes, int surface, Vector3D move, params int[][] turns) {
+        Drawing d = m.Eyes[eyes];
+        d.Move(m.Pose(move, turns));
+        return string.Join(" ", d.Surfaces[surface].Corners.Select(c => Say(d.Points[c])));
+    }
+
+    static byte[] Png(int width, int height) {
+        var pixels = Enumerable.Repeat((byte)200, width * height * 4).ToArray();
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, pixels, width * 4)));
+        var to = new MemoryStream();
+        png.Save(to);
+        return to.ToArray();
+    }
+
+    /* The launcher draws characters the way the game does. */
+    static void CharacterModels() {
+        const uint end = 0xDF000000, three = 0x01003006, tri = 0x05000204;
+        int[] still = { 0, 0, 0 }, quarter = { 0, 0, 0x4000 };
+        var none = new Vector3D();
+        int[] corners = { 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 2048, 0, 0, 10, 0, 0, 0, 1024 };
+
+        // two bones, the second one 100 up and drawn first in the file
+        byte[] plain = new Actor().Light("red", 200, 10, 20).Corners("c", corners)
+            .List("dl", 0xDC08060Au, "1+red", three, "c", tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x113u, 0u, 0u, 4u, 0x113u, 100u, "dl", 5u, 5u, 1u).Done();
+        CharacterModel m = CharacterModel.Read(plain, "");
+        Eq(m.Eyes.Length, 1, "no eyes to blink with");
+        Eq(m.Eyes[0].Surfaces.Count, 1, "one surface");
+        Eq(m.Eyes[0].Surfaces[0].Color, 0xC80A14, "in its own color");
+        Eq(Corners(m, 0, 0, new Vector3D(0, 5, 0), still, still), "0,105,0 10,105,0 0,115,0", "standing where its bones are");
+        Eq(Corners(m, 0, 0, none, quarter, still), "-100,0,0 -100,10,0 -110,0,0", "turned by the first bone");
+        Eq(Corners(m, 0, 0, none, still, quarter), "0,100,0 0,110,0 -10,100,0", "and by its own");
+        Eq(Corners(m, 0, 0, none), "0,100,0 10,100,0 0,110,0", "bones past the end of an animation stay still");
+
+        // skin: the first bone puts the corners down, the second pulls two of them over
+        int[] skin = corners.Concat(new[] { 0, 0, 0, 32768, 0, 0, 10, 0, 0, 65535, 0, 0 }).ToArray();
+        m = CharacterModel.Read(new Actor().Corners("c", skin).List("k0", 0u, 0x424F4E00u, end, 0u).List("k1", 0u, 0x424F4E01u, end, 0u)
+            .List("dl", 0u, 0x424F4F00u, three, "c", 0u, 0x424F4F01u, 0x01002004u, "3+c", tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x113u, 0u, "k0", 4u, 0x113u, 100u, "k1", 5u, 0x115u, "dl", 5u, 1u).Done(), "");
+        Eq(Corners(m, 0, 0, none, still, still), "0,50,0 10,100,0 0,10,0", "skin between two bones");
+
+        // half of a triangle from the bone before, as packs from other games do
+        m = CharacterModel.Read(new Actor().Corners("c", corners).List("a", three, "c", end, 0u).List("b", 0x01001002u, "c", tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x113u, 0u, "a", 4u, 0x113u, 100u, "b", 5u, 5u, 1u).Done(), "");
+        Eq(Corners(m, 0, 0, none), "0,100,0 10,0,0 0,10,0", "corners stay where an earlier bone put them");
+
+        // eyes: three kinds, of which the third is missing, so it's the first again
+        m = CharacterModel.Read(new Actor().Corners("c", corners).Corners("far", 0, 0, 9, 0, 0, 0, 10, 0, 9, 0, 0, 0, 0, 10, 9, 0, 0, 0)
+            .List("open", three, "c", tri, 0u, end, 0u).List("shut", three, "far", tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x0Eu, "!2", 4u, 0x115u, "open", 0x115u, "shut", 5u, 5u, 1u).Done(), "");
+        Eq(m.Eyes.Length, 3, "eyes to blink with");
+        Eq(Corners(m, 1, 0, none), "0,0,9 10,0,9 0,10,9", "half open");
+        Eq(Corners(m, 2, 0, none), "0,0,0 10,0,0 0,10,0", "a missing kind");
+
+        // the wings of the wing cap hide beside the cap, and other choices show the first
+        m = CharacterModel.Read(new Actor().Corners("c", corners).List("dl", three, "c", tri, 0u, end, 0u).List("no", three, "c", tri, 0u, tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x0Eu, "!8", 4u, 0x115u, "dl", 0x115u, "no", 5u, 0x10u, 0u, 0u, 0u, 4u, 0x115u, "no", 5u, 5u, 1u).Done(), "");
+        Eq(m.Eyes[0].Surfaces.Sum(s => s.Corners.Count), 3, "no wings, and only the first choice");
+
+        // colors the pack leaves to the game, and a picture that is stretched, mirrored and only drawn where it isn't see-through
+        m = CharacterModel.Read(new Actor().Corners("c", corners).Picture("p", Png(8, 4))
+            .List("dl", 0xD212060Au, 0u, 0xFC147E28u, 0x44FE7B3Du, 0xFD100000u, "p", 0xF5100000u, 0x07000000u, 0xF3000000u, 0x077FF080u, 0xF5102000u, 0x00014160u, 0xF2000000u, 0x000FC07Cu,
+                  0xD7000002u, 0x80008000u, three, "c", tri, 0u, end, 0u)
+            .Tree("geo", 0x0Bu, 4u, 0x115u, "dl", 5u, 1u).Done(), "0000FF00112233");
+        Surface s0 = m.Eyes[0].Surfaces[0];
+        Eq(s0.Color.ToString("X6"), "FF0000", "the usual colors when its own are damaged");
+        Eq(s0.Use + " " + s0.Picture.PixelWidth + " " + s0.Mirror + " " + s0.Clamp, "Over 8 1 0", "a picture over its color, that is mirrored across");
+        Eq(string.Join(" ", s0.Places.Select(p => Math.Round(p.X, 3) + "," + Math.Round(p.Y, 3))), "0.008,0.016 0.508,0.016 0.008,0.516", "at the game's places");
+        Eq(s0.SeeThrough, false, "solid");
+
+        // nothing in a broken file may take the launcher down with it
+        var loop = new Actor().List("a", 0xDE000000u, "a", end, 0u).Tree("geo", 0x0Bu, 4u, 0x115u, "a", 5u, 1u).Done();
+        var tower = new Actor().Tree("geo", 0x0Bu, 4u, 0u, "geo", 5u, 1u).Done();
+        var deep = new Actor().Tree("geo", Enumerable.Range(0, 100000).Select(i => (object)(i % 2 == 0 ? 0x0Bu : 4u)).ToArray()).Done();
+        foreach (byte[] bad in new[] { loop, tower, deep, new byte[0], Encoding.ASCII.GetBytes("DYNOSBIN"), plain.Take(40).ToArray() }) Eq(Broken(bad), true, "a broken character");
+        var random = new Random(5);
+        for (int i = 0; i < 3000; i++) {
+            var hurt = Unpacked(plain);
+            for (int n = 0; n < 1 + i % 4; n++) hurt[random.Next(hurt.Length)] = (byte)random.Next(256);
+            Broken(Packed(hurt)); // or not, but it has to come back
+        }
+    }
+
+    static bool Broken(byte[] file) {
+        try {
+            CharacterModel m = CharacterModel.Read(file, "");
+            m.Eyes[0].Move(m.Pose(new Vector3D(), new int[0][]));
+            return false;
+        } catch (InvalidDataException) {
+            return true;
+        }
+    }
+
+    static byte[] Unpacked(byte[] file) {
+        using (var z = new System.IO.Compression.DeflateStream(new MemoryStream(file, 18, file.Length - 18), System.IO.Compression.CompressionMode.Decompress)) {
+            var to = new MemoryStream();
+            z.CopyTo(to);
+            return to.ToArray();
+        }
+    }
+
+    static byte[] Packed(byte[] raw) {
+        var to = new MemoryStream();
+        to.Write(Encoding.ASCII.GetBytes("DYNOSBIN"), 0, 8);
+        to.Write(BitConverter.GetBytes((ulong)raw.Length), 0, 8);
+        to.Write(new byte[] { 0x78, 0x9C }, 0, 2);
+        using (var z = new System.IO.Compression.DeflateStream(to, System.IO.Compression.CompressionMode.Compress, true)) z.Write(raw, 0, raw.Length);
+        return to.ToArray();
     }
 
     static byte[] Saves(int slot, uint flags, params byte[] stars) {
@@ -446,6 +597,7 @@ static class LauncherTests {
         RandomOptions();
         CharacterCodes();
         CharacterFiles();
+        CharacterModels();
         Slots();
         Arguments();
         Console.WriteLine("{0} launcher: {1} checks, {2} failed", failed == 0 ? "PASS" : "FAIL", checks, failed);

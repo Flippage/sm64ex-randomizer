@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 
-/* Mario and the coins as the run on screen will color them. Drawn with the player's ROM. */
+/* Mario and the coins as the run on screen will color them, or another character. Drawn with the player's ROM. */
 sealed class Preview {
     readonly Viewport3D view;
     readonly Image coin, redCoin;
@@ -16,8 +16,14 @@ sealed class Preview {
     readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(33) }; // the game's own pace
     RomModel model;
     MatrixTransform3D[] joints;
-    ModelVisual3D head;
+    ModelVisual3D body, head;
+    Model3DGroup mario;
     Model3DGroup[] eyes;
+    Camera marioCamera;
+    Vector3D back; // from him to whoever looks
+    CharacterModel character; // instead of Mario, or null
+    MeshGeometry3D[][] skin;  // its surfaces, for each kind of eyes
+    Model3DGroup[] skins;
     readonly BitmapSource[][] coins = new BitmapSource[2][];
     int tick;
 
@@ -34,7 +40,7 @@ sealed class Preview {
         model = from;
         view.Children.Clear();
         // The game's light: half everywhere, the rest from behind, above and to the right of whoever looks.
-        var back = new Vector3D(-0.42, 0.12, 1);
+        back = new Vector3D(-0.42, 0.12, 1);
         back.Normalize();
         Vector3D right = Vector3D.CrossProduct(new Vector3D(0, 1, 0), back);
         right.Normalize();
@@ -42,7 +48,7 @@ sealed class Preview {
         view.Children.Add(new ModelVisual3D { Content = new DirectionalLight(Colors.White, -(right + back + Vector3D.CrossProduct(back, right))) });
 
         var pictures = model.Pictures.ToDictionary(p => p.Key, p => Painted(p.Value));
-        var mario = new Model3DGroup();
+        mario = new Model3DGroup();
         joints = model.Joints.Select(j => new MatrixTransform3D()).ToArray();
         for (int j = 0; j < joints.Length; j++) {
             Joint joint = model.Joints[j];
@@ -51,16 +57,89 @@ sealed class Preview {
             MatrixTransform3D place = joints[j];
             eyes = joint.Eyes.Select(e => Solid(e, pictures, place)).ToArray();
         }
-        head = new ModelVisual3D();
-        view.Children.Add(new ModelVisual3D { Content = mario });
-        view.Children.Add(head);
+        view.Children.Add(body = new ModelVisual3D());
+        view.Children.Add(head = new ModelVisual3D());
         Pose();
         // Stand back far enough to fit him, a little to the side.
         Rect3D size = mario.Bounds;
         size.Union(eyes[0].Bounds);
         var middle = new Point3D(size.X + size.SizeX / 2, size.Y + size.SizeY / 2, 0);
-        back *= size.SizeY * 3.22;
-        view.Camera = new PerspectiveCamera(middle + back, -back, new Vector3D(0, 1, 0), 15);
+        marioCamera = Camera(middle, size.SizeY * 3.22);
+        Play(character);
+    }
+
+    Camera Camera(Point3D middle, double away) { return new PerspectiveCamera(middle + back * away, -back, new Vector3D(0, 1, 0), 15) { NearPlaneDistance = away / 100 }; }
+
+    /* Shows this character, or Mario for null. False if there's nothing to see of it. */
+    public bool Play(CharacterModel who) {
+        character = who;
+        if (model == null) return true; // Load comes back to it
+        Camera camera = marioCamera;
+        if (who != null) {
+            skin = who.Eyes.Select(e => e.Surfaces.Select(s => new MeshGeometry3D {
+                TextureCoordinates = new PointCollection(s.Places), TriangleIndices = Sides(s),
+                Positions = new Point3DCollection(s.Corners.Select(c => new Point3D())), Normals = new Vector3DCollection(s.Corners.Select(c => new Vector3D()))
+            }).ToArray()).ToArray();
+            skins = who.Eyes.Select((e, i) => new Model3DGroup { Children = new Model3DCollection(e.Surfaces.Select((s, n) => new GeometryModel3D(skin[i][n], Painted(s)))) }).ToArray();
+            // Room for all he does, seen from where he's looked at.
+            Vector3D up = new Vector3D(0, 1, 0), right = Vector3D.CrossProduct(up, back);
+            right.Normalize();
+            double low = double.MaxValue, high = double.MinValue, side = 0;
+            for (int i = 0; i < 12; i++) {
+                who.Eyes[0].Move(Bones(model.Frames * i / 12));
+                foreach (Surface s in who.Eyes[0].Surfaces) foreach (int c in s.Corners) {
+                    var p = (Vector3D)who.Eyes[0].Points[c];
+                    low = Math.Min(low, p.Y);
+                    high = Math.Max(high, p.Y);
+                    side = Math.Max(side, Math.Abs(Vector3D.DotProduct(p, right)));
+                }
+            }
+            double away = Math.Max((high - low) * 3.22, side * 8.1);
+            if (away > 0.01 && away < 1e6) camera = Camera(new Point3D(0, (low + high) / 2, 0), away);
+            else character = null;
+        }
+        view.Camera = camera;
+        body.Content = character == null ? mario : null;
+        Pose();
+        return character == who;
+    }
+
+    static Int32Collection Sides(Surface s) {
+        var all = new List<int>();
+        for (int i = 0; i < s.Corners.Count; i += 3) {
+            all.AddRange(new[] { i, i + 1, i + 2 });
+            if (s.TwoSided) all.AddRange(new[] { i, i + 2, i + 1 }); // with the same light as the front, as in the game
+        }
+        return new Int32Collection(all);
+    }
+
+    static Material Painted(Surface s) {
+        Color color = Color.FromRgb((byte)(s.Color >> 16), (byte)(s.Color >> 8), (byte)s.Color);
+        var plain = new DiffuseMaterial(new SolidColorBrush(color));
+        if (s.Use == Use.None) return plain;
+        int wide = s.Picture.PixelWidth, high = s.Picture.PixelHeight;
+        var pixels = new byte[wide * high * 4];
+        s.Picture.CopyPixels(pixels, wide * 4, 0);
+        if (s.Use == Use.Over) return new MaterialGroup { Children = { plain, Lit(pixels, b => Tiled(b, wide, high, s)) } };
+        for (int i = 3; i < pixels.Length; i += 4) if (!s.SeeThrough || s.Cut) pixels[i] = (byte)(!s.SeeThrough || pixels[i] > 76 ? 255 : 0);
+        return new DiffuseMaterial(Tiled(pixels, wide, high, s)) { Color = color };
+    }
+
+    /* A picture that repeats, or goes on with its outermost dots. */
+    static ImageBrush Tiled(byte[] picture, int wide, int high, Surface s) {
+        const double over = 0.02; // less than this past an edge isn't seen
+        bool across = (s.Clamp & 1) != 0 && s.Places.Any(p => p.X < -over || p.X > 1 + over), down = (s.Clamp & 2) != 0 && s.Places.Any(p => p.Y < -over || p.Y > 1 + over);
+        ImageBrush brush = Stretched(picture, wide, high, across, down);
+        bool flipX = (s.Mirror & 1) != 0 && !across, flipY = (s.Mirror & 2) != 0 && !down;
+        brush.TileMode = flipX ? flipY ? TileMode.FlipXY : TileMode.FlipX : flipY ? TileMode.FlipY : TileMode.Tile;
+        brush.Freeze();
+        return brush;
+    }
+
+    Matrix3D[] Bones(int frame) {
+        Vector3D move;
+        int[][] turns = model.Turns(frame, out move);
+        return character.Pose(move, turns);
     }
 
     Model3DGroup Solid(IEnumerable<Shape> shapes, Dictionary<int, MaterialGroup> pictures, Transform3D place) {
@@ -76,25 +155,27 @@ sealed class Preview {
     }
 
     /* The game doesn't light Mario's pictures: black where they go, then the picture as light of its own. */
-    static MaterialGroup Painted(byte[] picture) {
+    static MaterialGroup Painted(byte[] picture) { return Lit(picture, p => Stretched(p, RomModel.PictureSize, RomModel.PictureSize, true, true)); }
+
+    static MaterialGroup Lit(byte[] picture, Func<byte[], ImageBrush> brush) {
         var black = (byte[])picture.Clone();
         for (int i = 0; i < black.Length; i++) if (i % 4 != 3) black[i] = 0;
-        return new MaterialGroup { Children = { new DiffuseMaterial(Stretched(black)), new EmissiveMaterial(Stretched(picture)) } };
+        return new MaterialGroup { Children = { new DiffuseMaterial(brush(black)), new EmissiveMaterial(brush(picture)) } };
     }
 
     /* Past its edges a picture goes on with its outermost dots, as on the N64. */
-    static ImageBrush Stretched(byte[] picture) {
-        const int size = RomModel.PictureSize, wide = 3 * size;
-        var all = new byte[wide * wide * 4];
-        for (int i = 0; i < wide * wide; i++) {
-            int x = Math.Max(0, Math.Min(size - 1, i % wide - size)), y = Math.Max(0, Math.Min(size - 1, i / wide - size));
-            Buffer.BlockCopy(picture, (y * size + x) * 4, all, i * 4, 4);
+    static ImageBrush Stretched(byte[] picture, int width, int height, bool across, bool down) {
+        int wide = across ? 3 * width : width, high = down ? 3 * height : height, left = across ? width : 0, top = down ? height : 0;
+        var all = new byte[wide * high * 4];
+        for (int i = 0; i < wide * high; i++) {
+            int x = Math.Max(0, Math.Min(width - 1, i % wide - left)), y = Math.Max(0, Math.Min(height - 1, i / wide - top));
+            Buffer.BlockCopy(picture, (y * width + x) * 4, all, i * 4, 4);
         }
-        return new ImageBrush(Bitmap(all, wide)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(-1, -1, 3, 3) };
+        return new ImageBrush(Bitmap(all, wide, high)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(across ? -1 : 0, down ? -1 : 0, across ? 3 : 1, down ? 3 : 1) };
     }
 
-    static BitmapSource Bitmap(byte[] pixels, int size = RomModel.PictureSize) {
-        BitmapSource b = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+    static BitmapSource Bitmap(byte[] pixels, int width = RomModel.PictureSize, int height = RomModel.PictureSize) {
+        BitmapSource b = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
         b.Freeze();
         return b;
     }
@@ -119,10 +200,31 @@ sealed class Preview {
     }
 
     void Pose() {
-        Matrix3D[] pose = model.Pose(tick);
-        for (int i = 0; i < pose.Length; i++) joints[i].Matrix = pose[i];
-        int blink = tick / 2 % 48; // two quick ones, now and then, as in the game
-        head.Content = eyes[blink < 7 ? new[] { 1, 2, 1, 0, 1, 2, 1 }[blink] : 0];
+        int blink = tick / 2 % 48, look = blink < 7 ? new[] { 1, 2, 1, 0, 1, 2, 1 }[blink] : 0; // two quick ones, now and then, as in the game
+        if (character == null) {
+            Matrix3D[] pose = model.Pose(tick);
+            for (int i = 0; i < pose.Length; i++) joints[i].Matrix = pose[i];
+            head.Content = eyes[look];
+        } else {
+            look %= character.Eyes.Length;
+            Drawing drawing = character.Eyes[look];
+            drawing.Move(Bones(tick));
+            for (int i = 0; i < drawing.Surfaces.Count; i++) {
+                List<int> corners = drawing.Surfaces[i].Corners;
+                MeshGeometry3D mesh = skin[look][i];
+                Point3DCollection points = mesh.Positions;
+                Vector3DCollection normals = mesh.Normals;
+                mesh.Positions = null; // or each corner tells the window that it moved
+                mesh.Normals = null;
+                for (int c = 0; c < corners.Count; c++) {
+                    points[c] = drawing.Points[corners[c]];
+                    normals[c] = drawing.Normals[corners[c]];
+                }
+                mesh.Positions = points;
+                mesh.Normals = normals;
+            }
+            head.Content = skins[look];
+        }
         ShowCoins();
     }
 

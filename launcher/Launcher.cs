@@ -304,11 +304,34 @@ sealed class Launcher {
             AutomationProperties.SetHelpText(who, help);
             if (help != WhoHelp) Say(whoHelp);
         }
-        bool mario = character == null;
-        Find<UIElement>("MarioView").Visibility = mario ? Visibility.Visible : Visibility.Hidden;
-        Find<UIElement>("SomeoneView").Visibility = mario ? Visibility.Collapsed : Visibility.Visible;
-        Find<TextBlock>("SomeoneName").Text = mario ? "" : plan.IsSecret ? "?" : character.Name;
-        Find<TextBlock>("SomeoneName").FontSize = plan.IsSecret ? 104 : 30;
+        ShowModel(character);
+    }
+
+    /* The character's own model. A secret is a question mark, and a model that can't be drawn just has its name. */
+    void ShowModel(Character character) {
+        string wanted = character == null ? "" : plan.IsSecret ? "?" : character.Path + "|" + character.Colors + "|" + File.GetLastWriteTimeUtc(character.Path).Ticks;
+        if (wanted == shown) return;
+        shown = wanted;
+        if (character == null || plan.IsSecret) {
+            ShowView(null, character == null ? "" : "?");
+            return;
+        }
+        Task.Factory.StartNew(() => CharacterModel.Read(File.ReadAllBytes(character.Path), character.Colors)).ContinueWith(done => {
+            CharacterModel read = done.Exception == null ? done.Result : null; // the game explains what's wrong with it
+            if (shown == wanted) ShowView(read, character.Name);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    string shown = ""; // which model that is
+
+    void ShowView(CharacterModel character, string name) {
+        bool seen = preview.Play(character) && (character != null || name == "");
+        var view = Find<FrameworkElement>("MarioView");
+        AutomationProperties.SetName(view, name == "" ? "Mario in this seed's colors" : name);
+        view.Visibility = seen ? Visibility.Visible : Visibility.Hidden;
+        Find<UIElement>("SomeoneView").Visibility = seen ? Visibility.Collapsed : Visibility.Visible;
+        Find<TextBlock>("SomeoneName").Text = seen ? "" : name;
+        Find<TextBlock>("SomeoneName").FontSize = name == "?" ? 104 : 30;
     }
 
     string PlayAs(RunPlan p) {
@@ -688,6 +711,8 @@ sealed class Launcher {
                 ShowRom();
             }
             preview.Load(done.Result);
+            shown = null; // a character may have been waiting for this
+            ShowWho();
             preview.Show(plan);
             Find<UIElement>("Preview").Visibility = Visibility.Visible;
             RunPreview();

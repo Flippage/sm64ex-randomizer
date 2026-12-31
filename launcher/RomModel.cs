@@ -160,8 +160,8 @@ public sealed class RomModel {
     int Animation(int number) { return AnimationsAt + Word(rom, AnimationsAt + 8 + number * 8); }
     int Length(int number) { return Half(rom, Animation(number) + 8); }
 
-    /* Where every joint is, some way into Mario's idling. */
-    public Matrix3D[] Pose(int frame) {
+    /* How far each joint is turned, some way into Mario's idling, and where the first one is. */
+    public int[][] Turns(int frame, out Vector3D move) {
         int i = 0;
         for (frame %= Frames; frame >= Length(Idle[i]); i++) frame -= Length(Idle[i]);
         int start = Animation(Idle[i]), index = start + Word(rom, start + 16), values = start + Word(rom, start + 12), divisor = Half(rom, start + 2);
@@ -170,18 +170,23 @@ public sealed class RomModel {
             index += 4;
             return Half(rom, values + (first + Math.Min(frame, count - 1)) * 2);
         };
-        var pose = new Matrix3D[Joints.Count];
         double scale = divisor == 0 ? 1 : 189.0 / divisor; // how high Mario's middle is
+        move = new Vector3D(next() * scale, next() * scale, next() * scale);
+        return Joints.Select(j => new[] { next(), next(), next() }).ToArray();
+    }
+
+    public Matrix3D[] Pose(int frame) {
+        Vector3D move;
+        int[][] turns = Turns(frame, out move);
+        var pose = new Matrix3D[Joints.Count];
         for (int j = 0; j < pose.Length; j++) {
-            Vector3D move = Joints[j].Offset;
-            if (j == 0) move += new Vector3D(next() * scale, next() * scale, next() * scale);
-            Matrix3D m = Turn(next(), next(), next(), move);
+            Matrix3D m = Turn(turns[j][0], turns[j][1], turns[j][2], Joints[j].Offset + (j == 0 ? move : new Vector3D()));
             pose[j] = Joints[j].Parent < 0 ? m : m * pose[Joints[j].Parent];
         }
         return pose;
     }
 
-    static Matrix3D Turn(int x, int y, int z, Vector3D move) {
+    public static Matrix3D Turn(int x, int y, int z, Vector3D move) {
         const double unit = Math.PI / 32768;
         double sx = Math.Sin(x * unit), cx = Math.Cos(x * unit), sy = Math.Sin(y * unit), cy = Math.Cos(y * unit), sz = Math.Sin(z * unit), cz = Math.Cos(z * unit);
         return new Matrix3D(cy * cz, cy * sz, -sy, 0,

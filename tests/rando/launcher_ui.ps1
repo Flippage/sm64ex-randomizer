@@ -86,6 +86,8 @@ function Pick-Item($name, $item) { $list = Get-Item2 $name ComboBox; $open = $li
   $all.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $open.Collapse(); Start-Sleep -Milliseconds 300 }
 # The smallest character: one part that draws nothing
 $shape = [Convert]::FromBase64String('RFlOT1NCSU44AAAAAAAAAHjaY2FKyWFkAIP7IIKVOT01nw3I4AZiFiAWBcoG+IUEAdWB5YEYpB4AqQcFQQ==')
+# One with something to see: a red triangle
+$triangle = [Convert]::FromBase64String('RFlOT1NCSU7AAAAAAAAAAHjaY2TMSeHiYgDhEyIiYKyhocEAAsyMZcxA6sZ/BiRQ/1+DAZXPwDANhc/CmMIGZHCxcdwJ8AsJYsxhBPE4YTyQIjYDBkYwrwzEY2FiYIXqfg6l74MIVsZ0kEHcICVALAo0B6wpBSwJxCCDAcVDFwo=')
 function Get-Code { $w.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.GetCurrentPropertyValue($A::ItemStatusProperty) + '|' + $_.Current.Name } }
 function Chosen { (Get-Code | Where-Object { $_ -like 'Selected|*' }) -replace '.*\|' }
 # The launcher draws only its inside, so the picture gets the size of the whole window
@@ -236,10 +238,16 @@ function Test-Characters {
   Switch-Away; Pick-Item 'Character' 'Peach'; $hers = Get-Text 'Code'
   Is "$(List-Value 'Character') $(Get-Text 'SomeoneName') $($hers -like "$plain-?????") $($hers -match 'peach')" 'Peach Peach True False' 'a new character is in the list, and in the code without a name'
   Shot 'who-1-peach'
+  [IO.File]::WriteAllBytes("$cast\Luigi_geo.bin", $triangle); Switch-Away; Pick-Item 'Character' 'Luigi'
+  Is "$([bool](By-Id 'SomeoneName')) $((By-Id 'MarioView').Current.Name)" 'False Luigi' 'a character with something to see is drawn'
+  Shot 'who-1-model'; $b = New-Object Drawing.Bitmap (Join-Path $Out 'who-1-model.png'); $red = 0
+  for ($x = 0; $x -lt $b.Width / 2; $x += 4) { for ($y = 0; $y -lt $b.Height; $y += 4) { $c = $b.GetPixel($x, $y); if ($c.R -gt 90 -and $c.G -lt 40 -and $c.B -lt 40) { $red++ } } }; $b.Dispose()
+  Is ($red -gt 100) 'True' 'in its own color'
+  Pick-Item 'Character' 'Peach'; Is (Get-Text 'SomeoneName') 'Peach' 'and one without is just a name'
   Set-Seed '54322'; Is ((Get-Text 'Code').Substring($plain.Length) -ceq $hers.Substring($plain.Length)) 'False' 'another seed has another ending'
   Pick-Item 'Character' 'Mario'; Is (Get-Text 'Code') $plain.Replace('54321', '54322') 'Mario has none'
   [Windows.Forms.Clipboard]::SetText($hers); Push-Button 'Paste'
-  Is "$(List-Value 'Character') $(Get-Text 'SomeoneName') $((Get-Text 'Code') -ceq $hers)" 'Surprise ? True' 'a pasted code keeps the secret'
+  Is "$(List-Value 'Character') $(Get-Text 'SomeoneName') $((Get-Text 'Code') -ceq $hers) $([bool](By-Id 'MarioView'))" 'Surprise ? True False' 'a pasted code keeps the secret'
   Is ([bool](Get-Code | Where-Object { $_ -match 'You''ll play as|Playing as Peach' })) 'False' 'nowhere in the window'
   Start-Sleep -Milliseconds 500; Is ([Spoken]::All -like "*You'll see who in the game*") 'True' 'and a screen reader only hears that there is one'
   Shot 'who-2-secret'
