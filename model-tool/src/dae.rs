@@ -83,7 +83,8 @@ impl<'a> Scene<'a> {
 
 /// How much each corner follows each part.
 /// `pull` is the middle of the bones that each corner follows.
-struct Skin { rest: Mat4, follows: Vec<[f32; COUNT]>, pull: Vec<Option<Vec3>> }
+/// `load` is how much follows each bone.
+struct Skin { rest: Mat4, follows: Vec<[f32; COUNT]>, pull: Vec<Option<Vec3>>, load: Vec<f32> }
 
 impl Skin {
     /// How far the shape is from its bones.
@@ -114,6 +115,8 @@ fn bones_of(list: &Node, ids: &Ids, scene: &Scene) -> Option<Vec<Option<usize>>>
 fn rest(s: &Node, ids: &Ids, scene: &mut Scene) -> Option<()> {
     let list = s.get("joints")?;
     let all: Vec<f32> = input(list, "INV_BIND_MATRIX", ids)?.0?.get("float_array")?.numbers()?;
+    // one that has them all in the middle doesn't know
+    if all.len() > 16 && all.chunks_exact(16).all(|m| matrix(m) == Some(Mat4::IDENTITY)) { return None; }
     for (b, m) in bones_of(list, ids, scene)?.iter().zip(all.chunks_exact(16)) {
         if let (Some(b), Some(m)) = (b, matrix(m).filter(|m| m.determinant().abs() > 1e-12)) { scene.bones[*b].at = m.inverse().w_axis.truncate(); }
     }
@@ -129,6 +132,7 @@ fn skin(s: &Node, ids: &Ids, scene: &Scene, parts: &[Option<usize>]) -> Option<S
     let step = weights.all("input").filter_map(|i| i.tag("offset").parse::<usize>().ok()).max()?.min(100) + 1;
     let order: Vec<i64> = weights.get("v")?.numbers()?;
     let mut pairs = order.chunks_exact(step);
+    let mut load = vec![0.; scene.bones.len()];
     let (follows, pull) = weights.get("vcount")?.numbers::<usize>()?.into_iter().map(|count| {
         let mut f = [0.; COUNT];
         let mut sum = Vec3::ZERO.extend(0.);
@@ -138,11 +142,11 @@ fn skin(s: &Node, ids: &Ids, scene: &Scene, parts: &[Option<usize>]) -> Option<S
             let part = bone.and_then(|b| parts.get(b).copied().flatten());
             let amount = usize::try_from(pair[amount_at.min(step - 1)]).ok().and_then(|a| amounts.get(a)).copied();
             if let (Some(p), Some(a)) = (part, amount) { f[p] += a; }
-            if let (Some(b), Some(a)) = (bone, amount) { sum += scene.bones[b].at.extend(1.) * a; }
+            if let (Some(b), Some(a)) = (bone, amount) { load[b] += a; sum += scene.bones[b].at.extend(1.) * a; }
         }
         (f, (sum.w > 0.01).then(|| sum.truncate() / sum.w))
     }).unzip();
-    Some(Skin { rest, follows, pull })
+    Some(Skin { rest, follows, pull, load })
 }
 
 /// The picture or color of a material. The way there is long: material, effect, sampler, surface, image.
@@ -188,7 +192,7 @@ fn triangles(shape: &Node, ids: &Ids) -> Option<Vec<[Corner; 3]>> {
     let point_at: usize = shape.all("input").find(|i| i.tag("semantic") == "VERTEX")?.tag("offset").parse().ok()?;
     let points = follow(ids, shape.all("input").find(|i| i.tag("semantic") == "VERTEX")?.tag("source"))?;
     let (uv, normal) = (input("TEXCOORD", &[shape]), input("NORMAL", &[shape]));
-    let shared = input("NORMAL", &[points]);
+    let (shared_uv, shared) = (input("TEXCOORD", &[points]), input("NORMAL", &[points]));
     let order: Vec<usize> = shape.all("p").filter_map(|p| p.numbers::<usize>()).flatten().collect();
     let corner = |c: usize| -> Option<Corner> {
         let c = order.get(c.checked_mul(step)?..)?.get(..step)?;
@@ -196,7 +200,7 @@ fn triangles(shape: &Node, ids: &Ids) -> Option<Vec<[Corner; 3]>> {
         let three = |v: &[f32]| (v.len() >= 3).then(|| Vec3::new(v[0], v[1], v[2]));
         Some(Corner {
             point,
-            uv: uv.as_ref().and_then(|i| value(i, *c.get(i.at)?)).filter(|v| v.len() >= 2).map_or(Vec2::ZERO, |v| Vec2::new(v[0], 1. - v[1])),
+            uv: uv.as_ref().and_then(|i| value(i, *c.get(i.at)?)).or_else(|| shared_uv.as_ref().and_then(|i| value(i, point))).filter(|v| v.len() >= 2).map_or(Vec2::ZERO, |v| Vec2::new(v[0], 1. - v[1])),
             normal: normal.as_ref().and_then(|i| three(value(i, *c.get(i.at)?)?)).or_else(|| shared.as_ref().and_then(|i| three(value(i, point)?))),
         })
     };
@@ -233,13 +237,21 @@ pub fn open(path: &Path) -> Result<Model, String> {
     let shapes = std::mem::take(&mut scene.shapes);
     for s in shapes.iter().filter_map(|(i, _)| follow(&ids, i.tag("url"))?.get("skin")) { rest(s, &ids, &mut scene); }
     let parts = bones::parts(&scene.bones);
+    let shapes: Vec<_> = shapes.into_iter().filter_map(|(instance, here)| {
+        let target = follow(&ids, instance.tag("url"))?;
+        let skin_node = target.get("skin");
+        let mesh = match skin_node { Some(s) => follow(&ids, s.tag("source")), None => Some(target) }?.get("mesh")?;
+        Some((instance, here, skin_node.and_then(|s| skin(s, &ids, &scene, &parts)), mesh))
+    }).collect();
+    let mut load = vec![0.; scene.bones.len()];
+    for s in shapes.iter().filter_map(|s| s.2.as_ref()) { for (l, s) in load.iter_mut().zip(&s.load) { *l += s; } }
     let up = match root.get("asset").and_then(|a| a.get("up_axis")).map(|u| u.text.trim()) {
         Some("Z_UP") => Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
         Some("X_UP") => Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2),
         _ => Mat4::IDENTITY,
     };
     // Some files say the wrong thing: the head isn't level with the feet.
-    let known = bones::joints(&scene.bones, &parts);
+    let known = bones::joints(&scene.bones, &parts, &load);
     let up = match (known[HEAD], known[11], known[14]) {
         (Some(head), Some(l), Some(r)) => {
             let body = head - (l + r) / 2.;
@@ -251,12 +263,6 @@ pub fn open(path: &Path) -> Result<Model, String> {
 
     let (mut raw, mut materials, mut numbers) = (Raw::default(), vec![Material::plain([200; 3])], HashMap::new());
     let (mut seen, mut looked_at) = (HashSet::new(), 0);
-    let shapes: Vec<_> = shapes.into_iter().filter_map(|(instance, here)| {
-        let target = follow(&ids, instance.tag("url"))?;
-        let skin_node = target.get("skin");
-        let mesh = match skin_node { Some(s) => follow(&ids, s.tag("source")), None => Some(target) }?.get("mesh")?;
-        Some((instance, here, skin_node.and_then(|s| skin(s, &ids, &scene, &parts)), mesh))
-    }).collect();
     // The place of a skin's node shouldn't count, but in some files the body only fits its bones with it.
     let (mut still, mut moved) = (0., 0.);
     for (_, here, worn, mesh) in &shapes {
@@ -302,7 +308,7 @@ pub fn open(path: &Path) -> Result<Model, String> {
                 corners.iter().map(|c| c.uv).collect(), vec![], &(0..count / 3).map(|t| [t * 3, t * 3 + 1, t * 3 + 2]).collect::<Vec<_>>(), material, &hints);
         }
     }
-    let joints = bones::joints(&scene.bones, &parts).map(|j| j.map(|j| up.transform_point3(j)).filter(|j| j.is_finite()));
+    let joints = bones::joints(&scene.bones, &parts, &load).map(|j| j.map(|j| up.transform_point3(j)).filter(|j| j.is_finite()));
     let mut m = raw.finish(materials)?;
     m.joints = joints;
     m.bones = scene.bones.iter().map(|b| up.transform_point3(b.at)).filter(|b| b.is_finite()).collect();

@@ -45,7 +45,7 @@ fn doubled_bones_and_legs_called_feet_are_understood() {
     let want = [0, 1, 1, 3, 3, 3, 4, 4, 5, 4, 3, 2, 12, 12, 13, 13, 14, 14].map(Some);
     let parts = named(&b);
     assert_eq!(parts, want);
-    let j = bones::joints(&b, &parts);
+    let j = bones::joints(&b, &parts, &[]);
     assert_eq!([j[4], j[13], j[14]], [Some(vec3(34., 127., 0.)), Some(vec3(-4., 53., 0.)), Some(vec3(-4., 12., 0.))]);
 }
 
@@ -58,6 +58,46 @@ fn arms_called_shoulders_and_a_bone_for_both_legs_are_understood() {
         ("LegC", Some(0), [0., 5., 0.]), ("LegR", Some(8), [-1., 4., 0.]), ("KneeR", Some(9), [-1., 2., 0.]), ("LegL", Some(8), [1., 4., 0.]), ("KneeL", Some(11), [1., 2., 0.]), ("FootL", Some(12), [1., 0., 0.]),
     ].map(|(n, a, at)| bone(n, a, at)).into();
     assert_eq!(named(&b), [0, 0, 1, 1, 1, 3, 4, 5, 0, 12, 13, 9, 10, 11].map(Some));
+}
+
+/// Falco has an extra elbow bone that nothing hangs from. His arms are still named the Smash Bros. way.
+#[test]
+fn an_extra_elbow_doesnt_hide_the_upper_arm() {
+    let b: Vec<Bone> = [
+        ("Bust", None, [0., 8., 0.]), ("ClavicleL", Some(0), [1., 9., 0.]), ("ShoulderL", Some(1), [2., 9., 0.]), ("ArmL", Some(2), [4., 9., 0.]),
+        ("HandL", Some(3), [6., 9., 0.]), ("H_ElbowL", Some(3), [4., 9., 0.]),
+    ].map(|(n, a, at)| bone(n, a, at)).into();
+    assert_eq!(named(&b), [1, 1, 3, 4, 5, 4].map(Some));
+}
+
+/// Yoshi in Super Mario Odyssey: the side comes right after the word, with a number behind it.
+#[test]
+fn a_side_right_after_the_word_counts() {
+    let b = [bone("root", None, [0.; 3]), bone("ArmR1", Some(0), [2., 0., 0.]), bone("HandR", Some(1), [3., 0., 0.]), bone("LegL1", Some(0), [-1., 0., 0.]), bone("Armor", Some(0), [1., 0., 0.])];
+    assert_eq!(named(&b), [0, 6, 8, 9, 3].map(Some));
+}
+
+/// Fox has bones for his faces on the floor, before the rest of him, and nothing follows them.
+#[test]
+fn a_joint_comes_from_the_bone_that_moves_the_most() {
+    let b = [bone("Top", None, [0.; 3]), bone("FacePattern", Some(0), [0.; 3]), bone("BlinkM", Some(1), [0.; 3]), bone("FaceM", Some(1), [0.; 3]), bone("Hip", Some(0), [0., 5., 0.]), bone("Neck", Some(4), [0., 9., 0.]), bone("Head", Some(5), [0., 10., 0.]), bone("LArm", Some(4), [2., 8., 0.])];
+    assert_eq!(bones::joints(&b, &named(&b), &[0., 0., 0., 0., 5., 0., 3., 1.])[2], Some(vec3(0., 9., 0.)));
+}
+
+/// Yoshi's shell says that every bone is in the middle, which would undo what the rest of him says.
+#[test]
+fn a_skin_that_puts_all_bones_in_the_middle_says_nothing_about_them() {
+    let s = arm();
+    let from = s.find("<controller").unwrap();
+    let to = s.find("</controller>").unwrap() + "</controller>".len();
+    let mut shell = s[from..to].to_string();
+    for id in ["k", "n", "q", "w"] { shell = shell.replace(&format!("id=\"{id}\""), &format!("id=\"{id}2\"")).replace(&format!("\"#{id}\""), &format!("\"#{id}2\"")); }
+    let at = shell.find("<float_array count=\"48\">").unwrap() + 24;
+    let end = at + shell[at..].find('<').unwrap();
+    shell.replace_range(at..end, &"1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 ".repeat(3));
+    let s = s.replace("</controller>", &format!("</controller>{shell}")).replace("<node id=\"b0\"", "<node id=\"s\"><instance_controller url=\"#k2\"/></node><node id=\"b0\"");
+    let c = Canvas::new(open("shell", &s).unwrap());
+    assert!(near(c.joints()[4], vec3(6., 14., 0.), 0.01), "{}", c.joints()[4]);
 }
 
 #[test]
@@ -170,6 +210,17 @@ fn joints_taken_from_bones_are_taken_again_when_opened() {
 fn dae_only_reads_pictures_next_to_it() {
     let m = open("dae-away", &arm().replace("<init_from>i<", "<init_from>j<")).unwrap();
     assert!(m.materials[m.material[0] as usize].picture.is_none());
+}
+
+/// Wario-Man: each point has its place in the picture, so the triangles don't mention it.
+#[test]
+fn picture_places_can_belong_to_the_points() {
+    let places = "0.25 0.75 ".repeat(20);
+    let s = arm().replace("<float_array count=\"2\">0.25 0.25</float_array>", &format!("<float_array count=\"40\">{places}</float_array>"))
+        .replace("<input offset=\"1\" semantic=\"TEXCOORD\" source=\"#u\" set=\"0\"/>", "<input offset=\"1\" semantic=\"OTHER\" source=\"#u\"/>")
+        .replace("<input semantic=\"POSITION\" source=\"#p\"/>", "<input semantic=\"POSITION\" source=\"#p\"/><input semantic=\"TEXCOORD\" source=\"#u\"/>");
+    let m = open("points", &s).unwrap();
+    assert_eq!(m.uv[m.triangles[0][0] as usize].to_array(), [0.25, 0.25]);
 }
 
 /// Files of Smash Bros. models say Z is up, when it's Y.
