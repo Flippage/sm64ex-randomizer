@@ -8,7 +8,8 @@ pub struct Bone { pub name: String, pub above: Option<usize>, pub at: Vec3 }
 enum Kind { Hips, Chest, Head, Shoulder, Arm, Forearm, Hand, Leg, Shin, Foot }
 
 /// Longer words come first: a forearm is also an arm.
-const WORDS: [(&str, Kind); 52] = [
+const WORDS: [(&str, Kind); 53] = [
+    ("necktie", Kind::Chest),
     ("forearm", Kind::Forearm), ("lowerarm", Kind::Forearm), ("lower_arm", Kind::Forearm), ("elbow", Kind::Forearm),
     ("shoulder", Kind::Shoulder), ("clavicle", Kind::Shoulder), ("collar", Kind::Shoulder),
     ("hand", Kind::Hand), ("wrist", Kind::Hand), ("finger", Kind::Hand), ("thumb", Kind::Hand), ("index", Kind::Hand), ("pinky", Kind::Hand),
@@ -67,7 +68,8 @@ pub fn parts(bones: &[Bone]) -> Vec<Option<usize>> {
     if !(0..bones.len()).any(|i| hands[i] && kinds[i].is_some_and(|k| k.0 == Kind::Forearm)) {
         let upper: Vec<usize> = (0..bones.len()).filter(|i| {
             let shoulder = |i: usize| kinds[i].is_some_and(|k| k.0 == Kind::Shoulder);
-            shoulder(*i) && bones[*i].above.is_some_and(|a| a < bones.len() && shoulder(a)) && below(*i, Kind::Arm, &kinds) == 1
+            let forearms = (0..bones.len()).filter(|b| hands[*b] && bones[*b].above == Some(*i) && kinds[*b].is_some_and(|k| k.0 == Kind::Arm)).count();
+            shoulder(*i) && bones[*i].above.is_some_and(|a| a < bones.len() && shoulder(a)) && forearms == 1
         }).collect();
         for i in upper { if let Some(k) = &mut kinds[i] { k.0 = Kind::Arm; } }
     }

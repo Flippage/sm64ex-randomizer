@@ -70,6 +70,23 @@ fn an_extra_elbow_doesnt_hide_the_upper_arm() {
     assert_eq!(named(&b), [1, 1, 3, 4, 5, 4].map(Some));
 }
 
+/// Mr. Game & Watch has one beside his forearm, called an arm as well.
+#[test]
+fn an_extra_arm_doesnt_hide_the_upper_arm() {
+    let b: Vec<Bone> = [
+        ("Bust", None, [0., 8., 0.]), ("ClavicleL", Some(0), [1., 9., 0.]), ("ShoulderL", Some(1), [2., 9., 0.]), ("ArmL", Some(2), [4., 9., 0.]),
+        ("HandL", Some(3), [6., 9., 0.]), ("H_ArmL", Some(2), [4., 9., 0.]), ("LegL", Some(0), [1., 4., 0.]), ("KneeL", Some(6), [1., 2., 0.]), ("FootL", Some(7), [1., 0., 0.]),
+    ].map(|(n, a, at)| bone(n, a, at)).into();
+    assert_eq!(named(&b)[..5], [1, 1, 3, 4, 5].map(Some));
+}
+
+#[test]
+fn a_tie_isnt_part_of_the_neck() {
+    let b: Vec<Bone> = [("Hip", None, [0., 5., 0.]), ("Bust", Some(0), [0., 8., 0.]), ("Neck", Some(1), [0., 9., 0.]), ("Necktie", Some(1), [0., 9., 1.]), ("S_Necktie2", Some(3), [0., 7., 1.]), ("ArmL", Some(1), [2., 9., 0.])]
+        .map(|(n, a, at)| bone(n, a, at)).into();
+    assert_eq!(named(&b), [0, 1, 2, 1, 1, 3].map(Some));
+}
+
 /// Yoshi in Super Mario Odyssey: the side comes right after the word, with a number behind it.
 #[test]
 fn a_side_right_after_the_word_counts() {
