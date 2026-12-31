@@ -209,3 +209,37 @@ fn a_corner_between_parts_follows_both() {
         assert_eq!(f[i], want, "{p}");
     }
 }
+
+/// How far apart the ankles are when the game stands someone like Mario.
+fn standing(s: &Skeleton) -> f32 {
+    let f = s.frames();
+    let ankle = |top: usize, side: f32| {
+        let mut at = s.joints[top].x;
+        for (i, out) in model_tool::skeleton::STANDING.into_iter().enumerate() {
+            let x = Vec3::new(side * out, -(1. - out * out).sqrt(), 0.);
+            let y = -Vec3::Z;
+            let now = glam::Mat3::from_cols(x, y, x.cross(y));
+            at += (now * f[top + i].0.transpose() * (s.joints[top + i + 1] - s.joints[top + i])).x;
+        }
+        at
+    };
+    ankle(9, 1.) - ankle(12, -1.)
+}
+
+#[test]
+fn big_shoes_get_room() {
+    let legs = |hip: f32, thigh: f32, shin: f32| {
+        let mut j = [Vec3::ZERO; 15];
+        for (top, side) in [(9, 1.), (12, -1.)] { for (i, y) in [0., -thigh, -thigh - shin].into_iter().enumerate() { j[top + i] = Vec3::new(side * hip, y, 0.); } }
+        Skeleton::new(j)
+    };
+    // narrow hips and shoes 90 wide
+    let mut luigi = legs(30., 66., 60.);
+    assert!(standing(&luigi) < 100.);
+    luigi.make_room(90.);
+    assert!((standing(&luigi) - 126.).abs() < 4., "{}", standing(&luigi));
+    // Mario's own legs are fine as they are
+    let mut mario = legs(42., 89., 67.);
+    mario.make_room(80.);
+    assert_eq!(mario.spread, [0.; 2]);
+}

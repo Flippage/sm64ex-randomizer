@@ -116,7 +116,12 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     let (low, high) = m.bounds();
     let scale = height / (high.y - low.y);
     if !scale.is_finite() || !(50. ..=3000.).contains(&height) { return Err("This model has no height. Turn it so that it stands up.".into()); }
-    let skeleton = Skeleton::new(c.joints());
+    let mut skeleton = Skeleton::new(c.joints());
+    let feet = [11, 14].map(|foot| {
+        let x = || (0..c.paint.len()).filter(|t| c.paint[*t] == foot).flat_map(|t| m.corners(t)).map(|p| p.x);
+        x().reduce(f32::max).zip(x().reduce(f32::min)).map_or(0., |(a, b)| a - b)
+    });
+    skeleton.make_room((feet[0] + feet[1]) / 2.);
     let frames = skeleton.frames();
     let see_through: Vec<bool> = m.materials.iter().map(|m| m.picture.as_ref().is_some_and(|p| p.pixels().any(|p| p[3] < 200))).collect();
 
