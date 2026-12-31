@@ -8,7 +8,7 @@ pub struct Bone { pub name: String, pub above: Option<usize>, pub at: Vec3 }
 enum Kind { Hips, Chest, Head, Shoulder, Arm, Forearm, Hand, Leg, Shin, Foot }
 
 /// Longer words come first: a forearm is also an arm.
-const WORDS: [(&str, Kind); 51] = [
+const WORDS: [(&str, Kind); 52] = [
     ("forearm", Kind::Forearm), ("lowerarm", Kind::Forearm), ("lower_arm", Kind::Forearm), ("elbow", Kind::Forearm),
     ("shoulder", Kind::Shoulder), ("clavicle", Kind::Shoulder), ("collar", Kind::Shoulder),
     ("hand", Kind::Hand), ("wrist", Kind::Hand), ("finger", Kind::Hand), ("thumb", Kind::Hand), ("index", Kind::Hand), ("pinky", Kind::Hand),
@@ -17,7 +17,7 @@ const WORDS: [(&str, Kind); 51] = [
     ("thigh", Kind::Leg), ("leg", Kind::Leg), ("arm", Kind::Arm),
     ("head", Kind::Head), ("neck", Kind::Head), ("hair", Kind::Head), ("eye", Kind::Head), ("jaw", Kind::Head), ("chin", Kind::Head), ("mouth", Kind::Head),
     ("nose", Kind::Head), ("face", Kind::Head), ("brow", Kind::Head), ("cheek", Kind::Head), ("tongue", Kind::Head), ("lip", Kind::Head), ("ear", Kind::Head), ("hat", Kind::Head),
-    ("chest", Kind::Chest), ("spine", Kind::Chest), ("stomach", Kind::Chest), ("torso", Kind::Chest), ("breast", Kind::Chest), ("belly", Kind::Chest),
+    ("chest", Kind::Chest), ("spine", Kind::Chest), ("stomach", Kind::Chest), ("torso", Kind::Chest), ("bust", Kind::Chest), ("breast", Kind::Chest), ("belly", Kind::Chest),
     ("hips", Kind::Hips), ("pelvis", Kind::Hips), ("waist", Kind::Hips), ("hip", Kind::Hips), ("cog", Kind::Hips),
 ];
 
@@ -59,6 +59,18 @@ pub fn parts(bones: &[Bone]) -> Vec<Option<usize>> {
     if !kinds.iter().flatten().any(|k| k.0 == Kind::Chest) {
         for i in 0..bones.len() { if let (None, Some(at), true, false) = (kinds[i], names[i].find("body"), arms[i], legs[i]) { kinds[i] = Some((Kind::Chest, at)); } }
     }
+    let below = |i: usize, kind: Kind, kinds: &[Option<(Kind, usize)>]| (0..bones.len()).filter(|b| bones[*b].above == Some(i) && kinds[*b].is_some_and(|k| k.0 == kind)).count();
+    // Smash Bros. calls the upper arm a shoulder and the forearm an arm
+    if !kinds.iter().flatten().any(|k| k.0 == Kind::Forearm) {
+        let upper: Vec<usize> = (0..bones.len()).filter(|i| {
+            let shoulder = |i: usize| kinds[i].is_some_and(|k| k.0 == Kind::Shoulder);
+            shoulder(*i) && bones[*i].above.is_some_and(|a| a < bones.len() && shoulder(a)) && below(*i, Kind::Arm, &kinds) == 1
+        }).collect();
+        for i in upper { if let Some(k) = &mut kinds[i] { k.0 = Kind::Arm; } }
+    }
+    // a bone that both legs hang from isn't one of them
+    let both: Vec<usize> = (0..bones.len()).filter(|i| kinds[*i].is_some_and(|k| k.0 == Kind::Leg) && below(*i, Kind::Leg, &kinds) > 1).collect();
+    for i in both { if let Some(k) = &mut kinds[i] { k.0 = Kind::Hips; } }
     let ends = leads(&[Kind::Hand, Kind::Foot], &kinds);
     let mut out: Vec<Option<usize>> = vec![None; bones.len()];
     let mut done = vec![false; bones.len()];

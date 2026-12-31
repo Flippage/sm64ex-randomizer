@@ -49,6 +49,17 @@ fn doubled_bones_and_legs_called_feet_are_understood() {
     assert_eq!([j[4], j[13], j[14]], [Some(vec3(34., 127., 0.)), Some(vec3(-4., 53., 0.)), Some(vec3(-4., 12., 0.))]);
 }
 
+/// Smash Bros. calls the upper arm a shoulder and the forearm an arm, and has one bone for both legs together.
+#[test]
+fn arms_called_shoulders_and_a_bone_for_both_legs_are_understood() {
+    let b: Vec<Bone> = [
+        ("Hip", None, [0., 5., 0.]), ("Waist", Some(0), [0., 6., 0.]), ("Bust", Some(1), [0., 8., 0.]), ("ClavicleC", Some(2), [0., 9., 0.]),
+        ("ClavicleL", Some(3), [1., 9., 0.]), ("ShoulderL", Some(4), [2., 9., 0.]), ("ArmL", Some(5), [4., 9., 0.]), ("HandL", Some(6), [6., 9., 0.]),
+        ("LegC", Some(0), [0., 5., 0.]), ("LegR", Some(8), [-1., 4., 0.]), ("KneeR", Some(9), [-1., 2., 0.]), ("LegL", Some(8), [1., 4., 0.]), ("KneeL", Some(11), [1., 2., 0.]), ("FootL", Some(12), [1., 0., 0.]),
+    ].map(|(n, a, at)| bone(n, a, at)).into();
+    assert_eq!(named(&b), [0, 0, 1, 1, 1, 3, 4, 5, 0, 12, 13, 9, 10, 11].map(Some));
+}
+
 #[test]
 fn a_skeleton_that_says_nothing_is_left_alone() {
     assert_eq!(named(&[bone("a", None, [0.; 3]), bone("b", Some(0), [0.; 3])]), [None, None]);
@@ -159,6 +170,41 @@ fn joints_taken_from_bones_are_taken_again_when_opened() {
 fn dae_only_reads_pictures_next_to_it() {
     let m = open("dae-away", &arm().replace("<init_from>i<", "<init_from>j<")).unwrap();
     assert!(m.materials[m.material[0] as usize].picture.is_none());
+}
+
+/// Files of Smash Bros. models say Z is up, when it's Y.
+#[test]
+fn a_file_that_is_wrong_about_up_stands_like_its_skeleton() {
+    let more = r#"<node name="head" type="JOINT"><translate>0 20 0</translate></node><node name="Lfoot" type="JOINT"/><node name="Rfoot" type="JOINT"/><node id="b0""#;
+    for said in ["Y_UP", "Z_UP"] {
+        let m = open(said, &arm().replace("Y_UP", said).replace("<node id=\"b0\"", more)).unwrap();
+        let (low, high) = m.bounds();
+        assert!(near(low, vec3(3., 13., -1.), 0.01) && near(high, vec3(9., 15., 1.), 0.01), "{said}: {low} {high}");
+    }
+}
+
+/// Sonic's eyes: the picture has holes, but the model says that the surface is solid.
+#[test]
+fn a_solid_surface_has_no_holes() {
+    let d = std::env::temp_dir().join(format!("model-tool-{}-solid", std::process::id()));
+    fs::create_dir_all(&d).unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 0])).save(d.join("eye.png")).unwrap();
+    for (clear, alpha) in [("", 0), ("<transparent opaque=\"A_ONE\"><color>1 1 1 1</color></transparent>", 255), ("<transparent opaque=\"A_ONE\"><texture texture=\"t\" texcoord=\"U\"/></transparent>", 0)] {
+        let m = open("solid", &arm().replace("<init_from>p.png<", "<init_from>eye.png<").replace("</diffuse>", &format!("</diffuse>{clear}"))).unwrap();
+        assert_eq!(m.materials[m.material[0] as usize].picture.as_ref().unwrap().get_pixel(0, 0)[3], alpha, "{clear}");
+    }
+}
+
+#[test]
+fn pictures_may_be_in_a_folder_next_to_the_model() {
+    open("folder", &arm()).unwrap();
+    let d = std::env::temp_dir().join(format!("model-tool-{}-folder", std::process::id()));
+    fs::create_dir_all(d.join("images")).unwrap();
+    fs::copy(d.join("p.png"), d.join("images/q.png")).unwrap();
+    for (place, there) in [("./images/q.png", true), ("images\\q.png", true), ("images/../../q.png", false), ("/images/q.png", false)] {
+        let m = open("folder", &arm().replace("<init_from>i<", "<init_from>place<").replace("<image id=\"i\">", &format!("<image id=\"place\"><init_from>{place}</init_from></image><image id=\"i\">"))).unwrap();
+        assert_eq!(m.materials[m.material[0] as usize].picture.is_some(), there, "{place}");
+    }
 }
 
 #[test]

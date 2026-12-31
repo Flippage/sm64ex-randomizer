@@ -202,6 +202,14 @@ fn read(path: &Path) -> Result<Model, String> {
     }
 }
 
+/// A file that a model names, if it's in the model's folder or one inside it.
+pub(crate) fn beside(model: &Path, name: &str) -> Option<std::path::PathBuf> {
+    use std::path::Component::*;
+    let name = name.replace('\\', "/");
+    let inside = Path::new(&name).components().all(|c| matches!(c, Normal(_) | CurDir)) && !name.contains(':');
+    (inside && Path::new(&name).file_name().is_some()).then(|| model.with_file_name(name))
+}
+
 fn open_glb(path: &Path) -> Result<Model, String> {
     const BAD: &str = "This .glb file can't be read. Try exporting it again.";
     let bytes = std::fs::read(path).map_err(|e| format!("This file can't be opened: {e}"))?;
@@ -263,11 +271,7 @@ fn to_picture(d: gltf::image::Data) -> Option<image::RgbaImage> {
 
 fn open_obj(path: &Path) -> Result<Model, String> {
     const BAD: &str = "This .obj file can't be read. Try exporting it again.";
-    // only files that sit next to the model
-    let beside = |name: &str| {
-        let name = Path::new(name);
-        (name.components().count() == 1 && name.file_name().is_some()).then(|| path.with_file_name(name))
-    };
+    let beside = |name: &str| beside(path, name);
     let how = tobj::LoadOptions { triangulate: true, single_index: true, ..Default::default() };
     let mut text = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("This file can't be opened: {e}"))?);
     let (pieces, looks) = tobj::load_obj_buf(&mut text, &how, |name| {
@@ -276,10 +280,11 @@ fn open_obj(path: &Path) -> Result<Model, String> {
             None => Err(tobj::LoadError::OpenFileFailed),
         }
     }).map_err(|_| BAD.to_string())?;
-    let mut materials: Vec<Material> = looks.unwrap_or_default().iter().map(|m| Material {
-        color: m.diffuse.unwrap_or([0.8; 3]).map(|c| (c.clamp(0., 1.) * 255.).round() as u8),
-        picture: m.diffuse_texture.as_deref().and_then(beside).and_then(|p| image::open(p).ok()).map(|p| p.to_rgba8()),
-        double_sided: false,
+    let mut materials: Vec<Material> = looks.unwrap_or_default().iter().map(|m| {
+        let picture = m.diffuse_texture.as_deref().and_then(beside).and_then(|p| image::open(p).ok()).map(|p| p.to_rgba8());
+        // 3ds Max can write black for whatever has a picture
+        let color = m.diffuse.filter(|c| picture.is_none() || *c != [0.; 3]).unwrap_or(if picture.is_some() { [1.; 3] } else { [0.8; 3] });
+        Material { color: color.map(|c| (c.clamp(0., 1.) * 255.).round() as u8), picture, double_sided: false }
     }).collect();
     materials.push(Material::plain([200; 3]));
     let mut raw = Raw::default();

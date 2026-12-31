@@ -1,5 +1,5 @@
 //! Opens COLLADA (.dae) files, with their skeleton. Like the other kinds, it only reads pictures next to the file.
-use crate::{bones::{self, Bone}, model::{Material, Model, Raw, MOST_NODES, MOST_TRIANGLES}, parts::COUNT, UNPAINTED};
+use crate::{bones::{self, Bone}, model::{beside, Material, Model, Raw, MOST_NODES, MOST_TRIANGLES}, parts::{COUNT, HEAD}, UNPAINTED};
 use glam::{Mat4, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, path::Path};
 use xml::reader::{EventReader, XmlEvent};
@@ -163,9 +163,11 @@ fn look(material: &Node, ids: &Ids, path: &Path) -> Option<Material> {
     }
     let from = ids.get(name)?.find("init_from")?;
     let file = from.find("ref").unwrap_or(from).text.trim().trim_start_matches("./").replace("%20", " ");
-    let beside = Path::new(&file);
-    let picture = (beside.components().count() == 1 && beside.file_name().is_some() && !file.contains(':'))
-        .then(|| image::open(path.with_file_name(beside)).ok()).flatten().map(|p| p.to_rgba8());
+    let picture = beside(path, &file).and_then(|p| image::open(p).ok()).map(|p| p.to_rgba8()).map(|mut p| {
+        let solid = shine.find("transparent").is_some_and(|t| t.tag("opaque") == "A_ONE" && t.get("color").and_then(|c| c.numbers::<f32>()).is_some_and(|c| c.get(3) == Some(&1.)));
+        if solid { p.pixels_mut().for_each(|p| p[3] = 255); }
+        p
+    });
     let color = if picture.is_some() { [255; 3] } else { [200; 3] };
     Some(Material { color, picture, double_sided })
 }
@@ -235,6 +237,16 @@ pub fn open(path: &Path) -> Result<Model, String> {
         Some("Z_UP") => Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
         Some("X_UP") => Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2),
         _ => Mat4::IDENTITY,
+    };
+    // Some files say the wrong thing: the head isn't level with the feet.
+    let known = bones::joints(&scene.bones, &parts);
+    let up = match (known[HEAD], known[11], known[14]) {
+        (Some(head), Some(l), Some(r)) => {
+            let body = head - (l + r) / 2.;
+            let stands = |up: &Mat4| up.transform_vector3(body).y > body.length() * 0.7;
+            [up, Mat4::IDENTITY, Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2)].into_iter().find(stands).unwrap_or(up)
+        }
+        _ => up,
     };
 
     let (mut raw, mut materials, mut numbers) = (Raw::default(), vec![Material::plain([200; 3])], HashMap::new());

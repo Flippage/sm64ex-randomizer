@@ -20,6 +20,17 @@ fn obj_with_a_color_and_a_picture() {
     assert_eq!(m.uv[m.triangles[0][0] as usize].y, 1., "pictures start at the top");
 }
 
+/// 3ds Max can write black for whatever has a picture.
+#[test]
+fn a_picture_isnt_painted_black() {
+    let d = folder("black");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([7, 8, 9, 255])).save(d.join("p.png")).unwrap();
+    fs::write(d.join("m.mtl"), "newmtl a\nKd 0 0 0\nmap_Kd p.png\n").unwrap();
+    fs::write(d.join("m.obj"), format!("mtllib m.mtl\n{FACE}")).unwrap();
+    let m = model::open(&d.join("m.obj")).unwrap();
+    assert_eq!(m.materials[m.material[0] as usize].color, [255; 3]);
+}
+
 #[test]
 fn an_obj_only_reads_pictures_next_to_it() {
     let d = folder("away");
