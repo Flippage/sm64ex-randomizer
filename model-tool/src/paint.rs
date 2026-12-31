@@ -294,9 +294,9 @@ impl Canvas {
     pub fn turn(&mut self, tip: bool) {
         // what was moved turns along
         self.model.turn(tip);
-        for v in &mut self.shifts { *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) }; }
-        self.moved = self.model.joints;
-        (self.done, self.undone) = (vec![], vec![]);
+        let go = |v: &mut Vec3| *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) };
+        self.shifts.iter_mut().chain(self.moved.iter_mut().flatten()).for_each(go);
+        for s in self.done.iter_mut().chain(&mut self.undone) { s.shifts.iter_mut().chain(s.moved.iter_mut().flatten()).for_each(go); }
     }
 }
 

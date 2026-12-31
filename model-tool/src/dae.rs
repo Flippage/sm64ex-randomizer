@@ -1,5 +1,5 @@
 //! Opens COLLADA (.dae) files, with their skeleton. Like the other kinds, it only reads pictures next to the file.
-use crate::{bones::{self, Bone}, model::{Material, Model, Raw}, parts::COUNT, UNPAINTED};
+use crate::{bones::{self, Bone}, model::{Material, Model, Raw, MOST_NODES, MOST_TRIANGLES}, parts::COUNT, UNPAINTED};
 use glam::{Mat4, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, path::Path};
 use xml::reader::{EventReader, XmlEvent};
@@ -61,11 +61,12 @@ fn place(n: &Node) -> Mat4 {
 
 /// Shapes and bones where they are in the scene.
 #[derive(Default)]
-struct Scene<'a> { shapes: Vec<(&'a Node, Mat4)>, bones: Vec<Bone>, known: HashMap<&'a str, usize> }
+struct Scene<'a> { shapes: Vec<(&'a Node, Mat4)>, bones: Vec<Bone>, known: HashMap<&'a str, usize>, nodes: usize }
 
 impl<'a> Scene<'a> {
     fn add(&mut self, n: &'a Node, above: Mat4, bone: Option<usize>, ids: &Ids<'a>, depth: usize) {
-        if depth > 500 || self.shapes.len() + self.bones.len() > 10_000 { return; }
+        self.nodes += 1; // a node can be in many places, and each of them holds others
+        if depth > 500 || self.nodes > MOST_NODES || self.shapes.len() + self.bones.len() > 10_000 { return; }
         let here = above * place(n);
         let mut bone = bone;
         if n.tag("type") == "JOINT" {
@@ -189,7 +190,7 @@ fn triangles(shape: &Node, ids: &Ids) -> Option<Vec<[Corner; 3]>> {
     let order: Vec<usize> = shape.all("p").filter_map(|p| p.numbers::<usize>()).flatten().collect();
     let corner = |c: usize| -> Option<Corner> {
         let c = order.get(c.checked_mul(step)?..)?.get(..step)?;
-                let point = c[point_at];
+        let point = *c.get(point_at)?;
         let three = |v: &[f32]| (v.len() >= 3).then(|| Vec3::new(v[0], v[1], v[2]));
         Some(Corner {
             point,
@@ -226,6 +227,7 @@ pub fn open(path: &Path) -> Result<Model, String> {
     let mut scene = Scene::default();
     let shown = root.get("scene").and_then(|s| follow(&ids, s.get("instance_visual_scene")?.tag("url"))).or_else(|| root.find("visual_scene")).ok_or(BAD)?;
     for n in shown.all("node") { scene.add(n, Mat4::IDENTITY, None, &ids, 0); }
+    if scene.nodes > MOST_NODES { return Err(BAD.into()); }
     let shapes = std::mem::take(&mut scene.shapes);
     for s in shapes.iter().filter_map(|(i, _)| follow(&ids, i.tag("url"))?.get("skin")) { rest(s, &ids, &mut scene); }
     let parts = bones::parts(&scene.bones);
@@ -236,7 +238,7 @@ pub fn open(path: &Path) -> Result<Model, String> {
     };
 
     let (mut raw, mut materials, mut numbers) = (Raw::default(), vec![Material::plain([200; 3])], HashMap::new());
-    let mut seen = HashSet::new();
+    let (mut seen, mut looked_at) = (HashSet::new(), 0);
     let shapes: Vec<_> = shapes.into_iter().filter_map(|(instance, here)| {
         let target = follow(&ids, instance.tag("url"))?;
         let skin_node = target.get("skin");
@@ -260,6 +262,8 @@ pub fn open(path: &Path) -> Result<Model, String> {
             let points: Vec<Vec3> = points_of(shape, &ids).ok_or(BAD)?.into_iter().map(|p| put.transform_point3(p)).collect();
             let mut triangles = triangles(shape, &ids).ok_or(BAD)?;
             triangles.retain(|t| t.iter().all(|c| c.point < points.len()));
+            looked_at += triangles.len();
+            if looked_at > 20 * MOST_TRIANGLES { return Err(BAD.into()); }
             if put.determinant() < 0. { for t in &mut triangles { t.swap(1, 2); } }
             let name = targets.get(shape.tag("material")).copied().unwrap_or("");
             let material = *numbers.entry(name).or_insert_with(|| match follow(&ids, name).and_then(|m| look(m, &ids, path)) {

@@ -2,13 +2,16 @@
 //! The window: open a model, paint its parts, place its joints, save it as a character.
 use eframe::egui::{self, Color32, Key, PointerButton, RichText, Sense, Stroke};
 use glam::{vec2, Vec2, Vec3};
-use model_tool::{apart::Apart, model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, REMOVED, UNPAINTED};
+use model_tool::{apart::Apart, model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, work, REMOVED, UNPAINTED};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tool { Brush, Fill, Erase, Pieces, Joints, Move }
 
-struct Work { canvas: Canvas, camera: Camera, path: PathBuf, turns: Vec<bool>, height: f32, joints: [Vec3; COUNT], saved: bool }
+struct Work { kept: work::Work, camera: Camera, joints: [Vec3; COUNT], saved: bool }
+
+impl std::ops::Deref for Work { type Target = work::Work; fn deref(&self) -> &work::Work { &self.kept } }
+impl std::ops::DerefMut for Work { fn deref_mut(&mut self) -> &mut work::Work { &mut self.kept } }
 
 struct App {
     work: Option<Work>,
@@ -67,10 +70,13 @@ impl App {
     }
 
     fn open(&mut self, path: &Path, gl: &eframe::glow::Context) {
-        match self.load(path) {
-            Ok(work) => {
+        match work::open(path) {
+            Ok(kept) => {
+                let work = Work { camera: Camera::around(&kept.canvas.model), joints: kept.canvas.joints(), saved: true, kept };
                 self.painter.lock().expect("one thread").set_pictures(gl, &work.canvas.model);
                 self.message = match work.canvas.triangles() { 0..=6000 => String::new(), n => format!("This model has {n} triangles. That's a lot for this game, but it should work.") };
+                if work.painted && work.path == path { self.message = format!("Your saved paint is back. To start over, move {} somewhere else and open the model again.", work::paint_file(path).file_name().unwrap_or_default().to_string_lossy()); }
+                if !work.painted && work.path == path && work::paint_file(path).exists() { self.message = "The paint saved for this model doesn't fit it any more. Saving new paint keeps the old file, with \"old\" in its name.".into(); }
                 self.work = Some(work);
                 (self.bend, self.walking) = ([0.; COUNT], false);
                 (self.piece, self.apart, self.shown) = (None, None, 0);
@@ -79,28 +85,10 @@ impl App {
         }
     }
 
-    fn load(&self, path: &Path) -> Result<Work, String> {
-        let saved = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) {
-            Some(std::fs::read_to_string(path).map_err(|e| format!("This file can't be opened: {e}"))?)
-        } else { None };
-        // saved paint knows the model by its name, and expects it next to itself
-        let model_path = match &saved {
-            Some(text) => path.with_file_name(Path::new(&paint::model_name(text)?).file_name().ok_or("This paint file is damaged.")?),
-            None => path.to_path_buf(),
-        };
-        if saved.is_some() && !model_path.is_file() { return Err(format!("This paint needs its model next to it: {}", model_path.display())); }
-        let mut canvas = Canvas::new(model::open(&model_path)?);
-        let (turns, height) = match &saved { Some(text) => canvas.restore(text)?, None => (vec![], pack::HEIGHT) };
-        let (camera, joints) = (Camera::around(&canvas.model), canvas.joints());
-        Ok(Work { canvas, camera, path: model_path, turns, height, joints, saved: true })
-    }
-
     fn save_paint(&mut self) {
         let Some(w) = &mut self.work else { return };
-        let name = w.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let to = w.path.with_file_name(format!("{name}.paint.json"));
-        self.message = match std::fs::write(&to, w.canvas.save_with(&name, &w.turns, w.height)) {
-            Ok(()) => { w.saved = true; format!("Paint saved: {}", to.display()) }
+        self.message = match w.save() {
+            Ok(to) => { w.saved = true; format!("Paint saved: {}", to.display()) }
             Err(e) => format!("The paint can't be saved: {e}"),
         };
     }
@@ -388,7 +376,8 @@ impl App {
                 changed = true;
             }
             if let (true, Some(p)) = (down && at != self.last, self.held) {
-                w.canvas.move_joint(p, w.camera.drag(w.joints[p], at), self.mirror);
+                let to = w.camera.drag(w.joints[p], at);
+                w.canvas.move_joint(p, to, self.mirror);
                 changed = true;
             }
             // dragging beside the model turns it as well
@@ -399,7 +388,7 @@ impl App {
         if !ui.input(|i| i.pointer.primary_down()) { w.canvas.end(); (self.held, self.painting) = (None, false); }
         if got.hovered() {
             let roll = ui.input(|i| i.smooth_scroll_delta.y);
-            if roll != 0. { w.camera.zoom((-roll * 0.002).exp(), w.canvas.model.size()); }
+            if roll != 0. { let size = w.canvas.model.size(); w.camera.zoom((-roll * 0.002).exp(), size); }
         }
         if changed { w.joints = w.canvas.joints(); w.saved = false; }
 

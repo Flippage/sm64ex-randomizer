@@ -141,6 +141,20 @@ fn removed_places_are_out_of_the_way() {
 }
 
 #[test]
+fn turning_keeps_joints_placed_by_hand_and_what_can_be_undone() {
+    let mut c = blank();
+    c.begin(); c.move_joint(4, glam::vec3(7., 14., 1.), false); c.end();
+    c.begin(); c.stroke(&[0], 1, false); c.end();
+    c.turn(false);
+    assert_eq!(c.joints()[4], glam::vec3(1., 14., -7.));
+    c.undo();
+    assert_eq!((c.paint[0], c.joints()[4]), (UNPAINTED, glam::vec3(1., 14., -7.)));
+    c.turn(true);
+    c.redo();
+    assert_eq!((c.paint[0], c.joints()[4]), (1, glam::vec3(1., -7., -14.)));
+}
+
+#[test]
 fn a_piece_moves_alone_and_can_be_undone() {
     let mut c = blank();
     c.begin(); c.move_piece(2 * 12, glam::vec3(0., 5., 0.)); c.move_piece(2 * 12, glam::vec3(0., 1., 0.)); c.end();

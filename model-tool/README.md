@@ -20,4 +20,7 @@ Models often come with extra bits. In **Pieces**, **Spread apart** shows them be
 or put one back on. Without it, **Pieces** moves or removes a loose piece, and painting with **Remove** takes away exact
 triangles. **Paint the rest** finishes places that can't be seen.
 
+Paint is kept next to the model, in `<model>.paint.json`, and comes back when the model is opened again. To start over, move
+that file somewhere else.
+
 Limits so far: one face, one hand shape, no special looks for the wing, metal or vanish cap, and triangles can't be cut in two.

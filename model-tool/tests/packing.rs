@@ -123,3 +123,26 @@ fn the_body_leans_from_its_waist() {
     let moved = lean - 5;
     assert_eq!((geo[moved] & 0xFF, high(geo[moved])), (0x11, waist), "{:?}", &geo[moved..bone + 2]);
 }
+
+#[test]
+fn a_model_with_thousands_of_colors_still_fits_the_game() {
+    let (m, p) = figure();
+    let (mut points, mut triangles, mut paint) = (vec![], vec![], vec![]);
+    for n in 0..20 { // the figure, many times over
+        for (t, part) in p.iter().enumerate() {
+            triangles.push([0, 1, 2].map(|i| (points.len() + i) as u32));
+            points.extend(m.corners(t).map(|c| c + Vec3::Z * n as f32 * 0.01));
+            paint.push(*part);
+        }
+    }
+    let count = triangles.len();
+    let materials = (0..count).map(|i| Material::plain([i as u8, (i >> 8) as u8 * 16, (i % 7) as u8 * 30])).collect();
+    let mut c = Canvas::new(model_tool::model::Model::new(points, triangles, (0..count as u32).collect(), materials));
+    c.paint = paint;
+    for (stretchy, colors) in [(false, 10), (true, 500)] { // each stiff part needs its own of every color
+        c.stretchy = stretchy;
+        let items = pack::read(&pack::write(&c, 600.).unwrap()).unwrap();
+        assert!(items.len() <= 4096, "{} parts", items.len());
+        assert!(items.iter().filter(|i| i.kind == 1).count() > colors, "only {} colors", items.iter().filter(|i| i.kind == 1).count());
+    }
+}

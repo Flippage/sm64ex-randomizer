@@ -3,7 +3,9 @@ use crate::{parts::COUNT, UNPAINTED};
 use glam::{Mat4, Vec2, Vec3};
 use std::{collections::HashMap, path::Path};
 
-const MOST_TRIANGLES: usize = 60_000;
+pub(crate) const MOST_TRIANGLES: usize = 60_000;
+/// Parts of parts can hold each other, so a small file can ask for endlessly many.
+pub(crate) const MOST_NODES: usize = 100_000;
 
 #[derive(Clone)]
 pub struct Material { pub color: [u8; 3], pub picture: Option<image::RgbaImage>, pub double_sided: bool }
@@ -186,6 +188,11 @@ fn away(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f32 {
 }
 
 pub fn open(path: &Path) -> Result<Model, String> {
+    // the libraries that read models can panic over broken ones
+    std::panic::catch_unwind(|| read(path)).unwrap_or_else(|_| Err("This model is damaged. Try exporting it again.".into()))
+}
+
+fn read(path: &Path) -> Result<Model, String> {
     let kind = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     match kind.as_str() {
         "glb" => open_glb(path),
@@ -213,8 +220,11 @@ fn open_glb(path: &Path) -> Result<Model, String> {
     let mut raw = Raw::default();
     let scene = document.default_scene().or_else(|| document.scenes().next()).ok_or(BAD)?;
     let mut todo: Vec<(gltf::Node, Mat4, u32)> = scene.nodes().map(|n| (n, Mat4::IDENTITY, 0)).collect();
+    let mut nodes = 0;
     while let Some((node, above, depth)) = todo.pop() {
-        if depth > 200 { return Err(BAD.into()); }
+        nodes += 1;
+        if raw.triangles.len() > MOST_TRIANGLES { break; }
+        if depth > 200 || nodes > MOST_NODES { return Err(BAD.into()); }
         let here = above * Mat4::from_cols_array_2d(&node.transform().matrix());
         // a mesh with bones of its own is stored in its resting pose, and ignores where its node is
         let place = if node.skin().is_some() { Mat4::IDENTITY } else { here };

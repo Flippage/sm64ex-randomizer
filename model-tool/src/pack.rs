@@ -1,7 +1,7 @@
 //! Writes a painted model as a DynOS actor file, the kind the game loads as a character.
 use crate::{fill::{self, Corner}, model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, REMOVED, UNPAINTED};
 use glam::Vec3;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How tall Mario is, cap included, in the units his model is drawn in.
 pub const HEIGHT: f32 = 600.;
@@ -14,6 +14,7 @@ const SHADOW: i16 = 99;
 /// The game keeps a bone's place under a number, and uses it again for the skin.
 const BONE_KEEP: u32 = 0x424F4E00;
 const BONE_USE: u32 = 0x424F4F00;
+const MOST_KINDS: usize = 900;
 /// Triangles drawn at once: the game has room for 64 corners.
 const SKIN_BATCH: usize = 21;
 
@@ -41,12 +42,12 @@ enum Value { Number(u32), Function(u32), Pointer(String, u32) }
 use Value::*;
 
 #[derive(Default)]
-struct File(Vec<u8>);
+struct File { bytes: Vec<u8>, items: usize, commands: usize, pixels: usize }
 
 impl File {
-    fn number(&mut self, n: u32) { self.0.extend(n.to_le_bytes()); }
-    fn name(&mut self, s: &str) { self.0.push(s.len() as u8); self.0.extend(s.bytes()); }
-    fn start(&mut self, kind: u8, name: &str) { self.0.push(kind); self.name(name); }
+    fn number(&mut self, n: u32) { self.bytes.extend(n.to_le_bytes()); }
+    fn name(&mut self, s: &str) { self.bytes.push(s.len() as u8); self.bytes.extend(s.bytes()); }
+    fn start(&mut self, kind: u8, name: &str) { self.items += 1; self.bytes.push(kind); self.name(name); }
     fn value(&mut self, v: &Value) {
         match v {
             Number(n) => self.number(*n),
@@ -58,14 +59,14 @@ impl File {
     fn corner(&mut self, c: &Corner, whole: glam::Vec2, turn: glam::Mat3, joint: Vec3, scale: f32, mix: u16) -> Result<(), String> {
         let p = turn.transpose() * (c.at - joint) * scale;
         if p.abs().max_element() > 32000. { return Err("A joint is too far from its part.".into()); }
-        for v in p.to_array() { self.0.extend((v.round() as i16).to_le_bytes()); }
-        self.0.extend(mix.to_le_bytes());
+        for v in p.to_array() { self.bytes.extend((v.round() as i16).to_le_bytes()); }
+        self.bytes.extend(mix.to_le_bytes());
         // the game counts pictures as 64 by 32, and adds half a dot of its own
         let uv = (c.uv - whole) * glam::vec2(64., 32.) * 32. - 16.;
-        for v in uv.to_array() { self.0.extend((v.round().clamp(-32768., 32767.) as i16).to_le_bytes()); }
+        for v in uv.to_array() { self.bytes.extend((v.round().clamp(-32768., 32767.) as i16).to_le_bytes()); }
         let n = (turn.transpose() * c.normal).normalize_or(Vec3::X) * 127.;
-        self.0.extend(n.to_array().map(|v| v.round() as i8 as u8));
-        self.0.push(255);
+        self.bytes.extend(n.to_array().map(|v| v.round() as i8 as u8));
+        self.bytes.push(255);
         Ok(())
     }
 
@@ -75,13 +76,15 @@ impl File {
         self.number(geo.len() as u32);
         for v in geo { self.value(v); }
         let mut out = b"DYNOSBIN".to_vec();
-        out.extend((self.0.len() as u64).to_le_bytes());
-        out.extend(miniz_oxide::deflate::compress_to_vec_zlib(&self.0, 8));
-        if out.len() >= 16 << 20 || self.0.len() > 64 << 20 { return Err("This model is too big for the game. Use smaller pictures or fewer triangles.".into()); }
+        out.extend((self.bytes.len() as u64).to_le_bytes());
+        out.extend(miniz_oxide::deflate::compress_to_vec_zlib(&self.bytes, 8));
+        // the limits of rando_character.c
+        if out.len() >= 16 << 20 || self.bytes.len() > 64 << 20 || self.items > 4096 || self.commands > 500_000 || self.pixels > 64 << 20 { return Err("This model is too big for the game. Use smaller pictures or fewer triangles.".into()); }
         Ok(out)
     }
 
     fn list(&mut self, name: &str, commands: &[(u32, Value)]) {
+        self.commands += commands.len();
         self.start(LIST, name);
         self.number(commands.len() as u32);
         for (first, second) in commands { self.number(*first); self.value(second); }
@@ -92,14 +95,16 @@ impl File {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Look { see_through: bool, double_sided: bool, picture: Option<usize>, color: [u8; 3] }
 
-fn look(m: &Model, t: usize, see_through: &[bool]) -> Look {
+/// Colors are rounded to steps of `step`, and tinted ones to steps of 8 at least.
+fn look(m: &Model, t: usize, see_through: &[bool], step: f32) -> Look {
     let index = m.material[t] as usize;
     let material = &m.materials[index];
     let tint = m.triangles[t].iter().map(|c| m.tint[*c as usize]).sum::<Vec3>() / 3.;
-    // steps of 8, so slightly different tints share a list
+    // so slightly different ones share a list
+    let step = if tint == Vec3::ONE { step } else { step.max(8.) };
     let color = std::array::from_fn(|i| {
         let c = (material.color[i] as f32 * tint[i]).clamp(0., 255.);
-        if tint == Vec3::ONE { c as u8 } else { ((c / 8.).round() * 8.).min(255.) as u8 }
+        ((c / step).round() * step).min(255.) as u8
     });
     Look { see_through: see_through[index], picture: material.picture.is_some().then_some(index), color, double_sided: material.double_sided || see_through[index] } // the mirror only flips solid ones
 }
@@ -125,13 +130,18 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     let frames = skeleton.frames();
     let see_through: Vec<bool> = m.materials.iter().map(|m| m.picture.as_ref().is_some_and(|p| p.pixels().any(|p| p[3] < 200))).collect();
 
+    // Each kind of surface takes a few of the file's parts, and the game only takes so many.
+    let kinds = |step: f32| (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED).map(|t| (if c.stretchy { 0 } else { c.paint[t] }, look(m, t, &see_through, step))).collect::<BTreeSet<_>>().len();
+    let step = [1., 8., 12., 16., 24., 32., 48., 64.].into_iter().find(|s| kinds(*s) <= MOST_KINDS).unwrap_or(128.);
+    let look = |t: usize| look(m, t, &see_through, step);
+
     let mut groups: BTreeMap<(usize, Look), Vec<[Corner; 3]>> = BTreeMap::new();
     for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) {
         let corners = m.triangles[t].map(|c| c as usize).map(|c| Corner { at: m.points[c], normal: m.normals[c], uv: m.uv[c], point: c });
-        groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners);
+        groups.entry((c.paint[t] as usize, look(t))).or_default().push(corners);
     }
     if c.fill_gaps && !c.stretchy {
-        for (t, corners) in fill::ends(c, &skeleton) { groups.entry((c.paint[t] as usize, look(m, t, &see_through))).or_default().push(corners); }
+        for (t, corners) in fill::ends(c, &skeleton) { groups.entry((c.paint[t] as usize, look(t))).or_default().push(corners); }
     }
 
     let mut f = File::default();
@@ -141,7 +151,7 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     for (i, [r, g, b]) in colors.iter().enumerate() {
         f.start(LIGHTS, &format!("color_{i}"));
         let shade = [r / 2, g / 2, b / 2, 0];
-        for four in [shade, shade, [*r, *g, *b, 0], [*r, *g, *b, 0], [0x28, 0x28, 0x28, 0], [0; 4]] { f.0.extend(four); }
+        for four in [shade, shade, [*r, *g, *b, 0], [*r, *g, *b, 0], [0x28, 0x28, 0x28, 0], [0; 4]] { f.bytes.extend(four); }
     }
     let mut pictures: Vec<usize> = groups.keys().filter_map(|k| k.1.picture).collect();
     pictures.sort();
@@ -152,10 +162,11 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
         let side = |n: u32| n.clamp(1, LARGEST_PICTURE);
         let small = image::imageops::resize(picture, side(w), side(h), image::imageops::FilterType::Triangle);
         let mut png = std::io::Cursor::new(vec![]);
+        f.pixels += (small.width() * small.height()) as usize;
         small.write_to(&mut png, image::ImageFormat::Png).map_err(|e| format!("A picture can't be saved: {e}"))?;
         f.start(TEXTURE, &format!("picture_{i}"));
         f.number(png.get_ref().len() as u32);
-        f.0.extend(png.into_inner());
+        f.bytes.extend(png.into_inner());
     }
 
     if c.stretchy { return stretchy(f, c, &skeleton, scale, low.y, groups, &colors); }
@@ -229,7 +240,7 @@ fn stretchy(mut f: File, c: &Canvas, skeleton: &Skeleton, scale: f32, low: f32, 
         }
         f.start(VERTICES, &corners);
         f.number(count);
-        f.0.extend(bytes.0);
+        f.bytes.extend(bytes.bytes);
         f.list(&list, &commands(look, colors.binary_search(&look.color).expect("listed"), drawing));
         skins[look.see_through as usize].push(list);
     }
