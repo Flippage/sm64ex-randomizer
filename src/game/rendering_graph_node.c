@@ -13,6 +13,9 @@
 #include "rendering_graph_node.h"
 #include "mario_misc.h"
 #include "rando/rando_spent.h"
+#include "rando/rando_character.h"
+#include "rando/rando_arms.h"
+#include "model_ids.h"
 #include "shadow.h"
 #include "sm64.h"
 
@@ -270,6 +273,8 @@ static void geo_append_display_list2(void *displayList, void *displayListInterpo
 }
 
 static void geo_append_display_list(void *displayList, s16 layer) {
+    if (gCurGraphNodeObject != NULL && gCurGraphNodeObject->sharedChild == gLoadedGraphNodes[MODEL_MARIO])
+        displayList = rando_character_list(displayList, &layer);
     geo_append_display_list2(displayList, displayList, layer);
 }
 
@@ -792,6 +797,8 @@ static void anim_process(Vec3f translation, Vec3s rotation, u8 *animType, s16 an
  * Render an animated part. The current animation state is not part of the node
  * but set in global variables. If an animated part is skipped, everything afterwards desyncs.
  */
+static s32 sCharacterPart = -1; // which of Mario's parts comes next, while he's someone else
+
 static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
     Mat4 matrix;
     Vec3s rotation;
@@ -802,6 +809,7 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
     Mtx *mtxInterpolated = alloc_display_list(sizeof(*mtxInterpolated));
     u16 *animAttribute = gCurrAnimAttribute;
     u8 animType = gCurAnimType;
+    s32 part = sCharacterPart >= 0 && gCurGraphNodeHeldObject == NULL ? sCharacterPart++ : -1;
 
     vec3s_copy(rotation, gVec3sZero);
     vec3f_set(translation, node->translation[0], node->translation[1], node->translation[2]);
@@ -814,8 +822,10 @@ static void geo_process_animated_part(struct GraphNodeAnimatedPart *node) {
     interpolate_angles(rotationInterpolated, rotationInterpolated, rotation);
 
     mtxf_rotate_xyz_and_translate(matrix, translation, rotation);
+    if (part >= 0) rando_arms_place(part, FALSE, matrix);
     mtxf_mul(gMatStack[gMatStackIndex + 1], matrix, gMatStack[gMatStackIndex]);
     mtxf_rotate_xyz_and_translate(matrix, translationInterpolated, rotationInterpolated);
+    if (part >= 0) rando_arms_place(part, TRUE, matrix);
     mtxf_mul(gMatStackInterpolated[gMatStackIndex + 1], matrix, gMatStackInterpolated[gMatStackIndex]);
     gMatStackIndex++;
     mtxf_to_mtx(matrixPtr, gMatStack[gMatStackIndex]);
@@ -1197,7 +1207,12 @@ static void geo_process_object(struct Object *node) {
                 }
                 gCurGraphNodeObject = (struct GraphNodeObject *) node;
                 node->header.gfx.sharedChild->parent = &node->header.gfx.node;
+                if (rando_character_on() && node->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_MARIO]) {
+                    rando_arms_start(node->header.gfx.unk38.animID, gGlobalTimer);
+                    sCharacterPart = 0;
+                }
                 geo_process_node_and_siblings(node->header.gfx.sharedChild);
+                sCharacterPart = -1;
                 node->header.gfx.sharedChild->parent = NULL;
                 gCurGraphNodeObject = NULL;
             }

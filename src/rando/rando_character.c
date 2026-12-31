@@ -2,6 +2,7 @@
  * other by name. Files come from strangers, so everything is checked before the game gets to see it. */
 #include "rando_character.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,12 @@
 #include "geo_commands.h"
 #include "game/mario_misc.h"
 #include "engine/graph_node.h"
+#include "engine/math_util.h"
+#include "game/camera.h"
+#include "game/game_init.h"
+#include "game/memory.h"
+#include "actors/group0.h"
+#include "rando_arms.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -46,6 +53,7 @@ struct Item {
     int lists;    /* and how many lists deep it goes, itself included */
     bool counting;
     int width, height;
+    Gfx *metal, *faded; /* a display list as it's drawn under the metal cap, and when he can be seen through */
 };
 
 static struct Item *sItems;
@@ -55,6 +63,8 @@ static struct { u32 w0, w1; } sMixes[MAX_MIXES];
 static int sMixCount;
 static const GeoLayout *sGeo;
 static Lights1 sPartLights[PARTS];
+static bool sHasCaps, sHasWings; /* a model with looks of its own for the caps */
+static struct { f32 up, ahead, side, size; } sWings;
 static u8 sNoPalette[65536]; /* as much as a texture can load */
 
 /* Reading. Going past the end sets `bad` and gives zeros. */
@@ -116,13 +126,50 @@ static Gfx *lean(s32 context, struct GraphNode *node, Mat4 *mtx, f32 share) {
 static Gfx *lean_hips(s32 context, struct GraphNode *node, Mat4 *mtx) { return lean(context, node, mtx, 0.4f); }
 static Gfx *lean_chest(s32 context, struct GraphNode *node, Mat4 *mtx) { return lean(context, node, mtx, 0.6f); }
 
+/* The wings of the wing cap, for a model without any. They go on after the head turns, so they turn as it does. */
+static Gfx *turn_head(s32 context, struct GraphNode *node, Mat4 *mtx) {
+    geo_mario_head_rotation(context, node, mtx);
+    if (context != GEO_CONTEXT_RENDER || sHasWings || sWings.size == 0.0f || !(gBodyStates[0].capState & 2)) return NULL;
+    s32 metal = gBodyStates[0].modelState & 0x200, see_through = gBodyStates[0].modelState & 0x100;
+    Gfx *list = alloc_display_list(12 * sizeof(Gfx)), *g = list;
+    Mtx *places = alloc_display_list(2 * sizeof(Mtx));
+    if (list == NULL || places == NULL) return NULL;
+    f32 flap = (coss(gBodyStates[0].wingFlutter ? (gAreaUpdateCounter & 7) << 13 : (gAreaUpdateCounter & 0xF) << 12) + 1.0f)
+               * (gBodyStates[0].wingFlutter ? 6144.0f : 4096.0f);
+    if (see_through) {
+        gDPSetEnvColor(g++, 255, 255, 255, gBodyStates[0].modelState & 0xFF);
+        gDPSetAlphaCompare(g++, G_AC_DITHER);
+    }
+    for (s32 i = 0; i < 2; i++) {
+        s32 side = i == 0 ? -1 : 1, j;
+        Vec3f at = { sWings.up, sWings.ahead, sWings.side * side }, none = { 0, 0, 0 };
+        Vec3s set = { -side * 22 * 0x10000 / 360, side * 40 * 0x10000 / 360, -135 * 0x10000 / 360 }, beat = { side * flap, 0, 0 };
+        Mat4 place, turned, head;
+        mtxf_rotate_zxy_and_translate(turned, none, beat);
+        mtxf_rotate_zxy_and_translate(place, at, set);
+        mtxf_mul(place, turned, place);
+        mtxf_rotate_zxy_and_translate(head, none, ((struct GraphNodeRotation *) node->next)->rotation);
+        for (j = 0; j < 3; j++) vec3f_mul(place[j], sWings.size);
+        mtxf_mul(place, place, head);
+        mtxf_to_mtx(&places[i], place);
+        gSPMatrix(g++, &places[i], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+        gSPDisplayList(g++, see_through ? (metal ? mario_metal_cap_wings_transparent : mario_cap_wings_transparent)
+                                        : (metal ? mario_metal_cap_wings : mario_cap_wings));
+        gSPPopMatrix(g++, G_MTX_MODELVIEW);
+    }
+    if (see_through) gDPSetAlphaCompare(g++, G_AC_NONE);
+    gSPEndDisplayList(g);
+    node->flags = (node->flags & 0xFF) | (see_through ? LAYER_TRANSPARENT : LAYER_ALPHA) << 8;
+    return list;
+}
+
 static uintptr_t function(s32 number) {
     switch (number) {
         case 0: return (uintptr_t) geo_mirror_mario_set_alpha;
         case 1: return (uintptr_t) geo_switch_mario_stand_run;
         case 2: return (uintptr_t) geo_switch_mario_eyes;
         case 3: return (uintptr_t) geo_mario_tilt_torso;
-        case 4: return (uintptr_t) geo_mario_head_rotation;
+        case 4: return (uintptr_t) turn_head;
         case 5: return (uintptr_t) geo_switch_mario_hand;
         case 6: return (uintptr_t) geo_mario_hand_foot_scaler;
         case 7: return (uintptr_t) geo_switch_mario_cap_effect;
@@ -363,6 +410,8 @@ static u32 count_list(struct Item *item, int depth) {
 static struct {
     int depth, nodes, commands;
     u32 drawn;
+    int bones;
+    f32 arm, shoulder;
     bool has[MAX_DEPTH + 2]; /* a part at this depth, that others can go in */
     u8 needs[MAX_DEPTH + 2]; /* the command that has to come next at this depth */
 } sWalk;
@@ -385,7 +434,16 @@ static bool walk_command(struct Item *item, u32 *at, int calls) {
         size = fields == 0 ? 4 : fields == 3 ? 1 : 2;
         if (params & 0x80) list = size++;
     }
-    if (op == 0x13) list = 2;
+    if (op == 0x13) {
+        list = 2;
+        /* Mario's forearm starts where his upper arm ends, and his hand where the forearm does */
+        if (sWalk.bones == 6 || sWalk.bones == 7) {
+            f32 x = number, y = (s16) w[1], z = (s16) (w[1] >> 16);
+            sWalk.arm += sqrtf(x * x + y * y + z * z);
+        }
+        if (sWalk.bones == 4) sWalk.shoulder = fabsf((f32) (s16) (w[1] >> 16));
+        sWalk.bones++;
+    }
     if (op == 0x15) list = 1;
     if (*at + size > item->count) return fail("Part of it has no end", item->name);
     *at += size;
@@ -439,6 +497,8 @@ static bool walk_command(struct Item *item, u32 *at, int calls) {
     /* each of the game's functions counts on being in the right place, with a number it knows */
     int most = 1;
     bool right;
+    if (what[function] == IS_FUNCTION + 7) sHasCaps = true;
+    if (what[function] == IS_FUNCTION + 9) sHasWings = true;
     switch (what[function] - IS_FUNCTION) {
         case 1: case 2: case 7: case 8: right = op == 0x0E; break;
         case 5: right = op == 0x0E; most = 0x7FFF; break;
@@ -498,6 +558,116 @@ static void set_part_colors(const char *colors) {
     }
 }
 
+/* Where the wings go: at the sides of the head, as far out as it is wide there, and a little back. */
+static void measure_head(void) {
+    f32 top = 0, back = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < sItemCount; i++) {
+            uintptr_t bone = -1;
+            if (sItems[i].kind != KIND_LIST) continue;
+            for (u32 j = 0; j < sItems[i].count; j++) {
+                const Gfx *g = (const Gfx *) sItems[i].data + j;
+                if (g->words.w0 == 0 && (g->words.w1 & ~(uintptr_t) 0xFF) == RANDO_BONE_USE) bone = g->words.w1 & 0xFF;
+                if (g->words.w0 >> 24 != 0x01 || bone != 2) continue;
+                const Vtx *v = (const Vtx *) g->words.w1;
+                for (u32 n = g->words.w0 >> 12 & 0xFF; n > 0; n--, v++) {
+                    f32 up = v->v.ob[0], ahead = v->v.ob[1], side = fabsf(v->v.ob[2]);
+                    if (pass == 0 && up > top) top = up;
+                    if (pass == 0 && ahead < back) back = ahead;
+                    if (pass == 1 && up > 0.55f * top && up < 0.85f * top && ahead > 0.6f * back && side > sWings.side) sWings.side = side;
+                }
+            }
+        }
+    }
+    if (top == 0.0f) return;
+    sWings.up = 0.62f * top;
+    sWings.ahead = 0.3f * back;
+    sWings.size = sWings.side / 110.0f; /* Mario's head is that wide to each side */
+    if (sWings.size < 0.7f) sWings.size = 0.7f;
+    if (sWings.size > 1.2f) sWings.size = 1.2f;
+}
+
+/* The same corners and triangles, with other looks. */
+static void make_looks(void) {
+    for (int i = 0; i < sItemCount; i++) {
+        if (sItems[i].kind != KIND_LIST) continue;
+        sItems[i].metal = calloc(sItems[i].count, sizeof(Gfx));
+        sItems[i].faded = calloc(sItems[i].count, sizeof(Gfx));
+    }
+    for (int i = 0; i < sItemCount; i++) {
+        if (sItems[i].kind != KIND_LIST) continue;
+        for (u32 j = 0; j < sItems[i].count; j++) {
+            const Gfx *g = (const Gfx *) sItems[i].data + j;
+            Gfx *metal = sItems[i].metal + j, *faded = sItems[i].faded + j;
+            u32 w0 = g->words.w0, w1 = g->words.w1;
+            *metal = *faded = *g;
+            switch (w0 >> 24) {
+                case 0x00: case 0x01: case 0x05: case 0x06: case 0xDF: break;
+                case 0xD9: /* it always shines */
+                    metal->words.w0 = w0 | G_TEXTURE_GEN | G_LIGHTING;
+                    break;
+                case 0xDE: {
+                    struct Item *inner = find_data(g->words.w1);
+                    metal->words.w1 = (uintptr_t) inner->metal;
+                    faded->words.w1 = (uintptr_t) inner->faded;
+                    break;
+                }
+                case 0xFC: { /* the same colors, but how solid is up to the game, times the picture's own holes */
+                    bool holes = (w0 >> 12 & 7) == 1 || (w1 >> 9 & 7) == 1 || (w0 >> 9 & 7) == 1;
+                    memset(metal, 0, sizeof(*metal));
+                    w0 = (w0 & ~(7u << 12 | 7u << 9)) | (holes ? 1u : 7u) << 12 | (holes ? 5u : 7u) << 9;
+                    w1 = (w1 & ~(7u << 12 | 7u << 9)) | 7u << 12 | (holes ? 7u : 5u) << 9;
+                    faded->words.w0 = w0;
+                    faded->words.w1 = w1;
+                    break;
+                }
+                default: memset(metal, 0, sizeof(*metal));
+            }
+        }
+    }
+    measure_head();
+}
+
+void *rando_character_list(void *list, s16 *layer) {
+    s32 state = gBodyStates[0].modelState;
+    if (sGeo == NULL || sHasCaps || !(state & 0x300)) return list;
+    struct Item *item = find_data((uintptr_t) list);
+    if (item == NULL || item->kind != KIND_LIST) return list;
+    static Lights1 white = gdSPDefLights1(0x7F, 0x7F, 0x7F, 0xFF, 0xFF, 0xFF, 0x28, 0x28, 0x28);
+    Gfx *whole = alloc_display_list(32 * sizeof(Gfx)), *g = whole;
+    if (whole == NULL) return list;
+    bool metal = state & 0x200, see_through = state & 0x100;
+    gDPPipeSync(g++);
+    gDPSetEnvColor(g++, 255, 255, 255, see_through ? state & 0xFF : 255);
+    if (see_through) { /* what's nearest hides the rest of him */
+        gDPSetAlphaCompare(g++, G_AC_DITHER);
+        gDPSetRenderMode(g++, G_RM_AA_ZB_XLU_SURF | Z_UPD, G_RM_AA_ZB_XLU_SURF2);
+    }
+    if (metal) {
+        /* up to the lights, this is how Mario's own metal starts */
+        for (const Gfx *from = mario_metal_butt; from->words.w0 >> 24 != 0xDC && g < whole + 15; from++) *g++ = *from;
+        gSPLight(g++, &white.l[0], 1);
+        gSPLight(g++, &white.a, 2);
+    } else {
+        gDPSetCombineLERP(g++, 0, 0, 0, SHADE, 0, 0, 0, ENVIRONMENT, 0, 0, 0, SHADE, 0, 0, 0, ENVIRONMENT);
+    }
+    gSPDisplayList(g++, metal ? item->metal : item->faded);
+    if (metal) {
+        gSPClearGeometryMode(g++, G_TEXTURE_GEN);
+        gSPTexture(g++, 0x0F80, 0x07C0, 0, G_TX_RENDERTILE, G_OFF);
+    }
+    gDPPipeSync(g++);
+    gDPSetCombineMode(g++, G_CC_SHADE, G_CC_SHADE);
+    gDPSetEnvColor(g++, 255, 255, 255, 255);
+    if (see_through) {
+        gDPSetRenderMode(g++, G_RM_AA_ZB_XLU_SURF, G_RM_AA_ZB_XLU_SURF2);
+        gDPSetAlphaCompare(g++, G_AC_NONE);
+    }
+    gSPEndDisplayList(g);
+    if (see_through) *layer = LAYER_TRANSPARENT;
+    return whole;
+}
+
 static u8 *read_file(const char *path, size_t *size) {
     FILE *f = fopen(path, "rb");
     if (f == NULL) return NULL;
@@ -535,6 +705,8 @@ bool rando_character_load(const char *path, const char *colors, char problem[200
     free((void *) sFile);
     sFile = NULL;
     if (sBad) return false;
+    make_looks();
+    rando_arms_measure(sWalk.arm, sWalk.shoulder);
     sGeo = last->data;
     return true;
 }
@@ -542,6 +714,8 @@ bool rando_character_load(const char *path, const char *colors, char problem[200
 const GeoLayout *rando_character_geo(const GeoLayout *mario) {
     return sGeo != NULL ? sGeo : mario;
 }
+
+bool rando_character_on(void) { return sGeo != NULL; }
 
 bool rando_character_texture(const void *address, int *width, int *height) {
     if (sGeo == NULL) return false;

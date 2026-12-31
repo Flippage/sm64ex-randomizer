@@ -19,4 +19,10 @@ const GeoLayout *rando_character_geo(const GeoLayout *mario);
 /* A character's textures are ready to draw, unlike the game's. */
 bool rando_character_texture(const void *address, int *width, int *height);
 
+/* Whether Mario is someone else. */
+bool rando_character_on(void);
+
+/* What to draw in place of one of the character's display lists, and where, while he's metal or can be seen through. */
+void *rando_character_list(void *list, s16 *layer);
+
 #endif
