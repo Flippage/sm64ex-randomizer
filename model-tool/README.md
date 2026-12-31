@@ -12,7 +12,8 @@ Wick, a made-up figure to try it with. Building with `--features script` lets te
 
 A `.dae` model with a skeleton is painted by itself, from the names of its bones, and its joints are used. The paint can still be
 changed. **Stretchy joints** lets the skin bend over the joints, following the model's own
-skeleton or, without one, the edges between painted parts. Turned off, every part is stiff, and **Fill gaps at the joints**
+skeleton or, without one, the edges between painted parts. **Skirt swings with the legs** is for long skirts and robes: paint
+them as hips, and the legs stay hidden under them. Turned off, every part is stiff, and **Fill gaps at the joints**
 rounds the ends inside them.
 
 Models often come with extra bits. In **Pieces**, **Spread apart** shows them beside the model, so you can remove them all

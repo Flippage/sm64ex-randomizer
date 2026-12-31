@@ -227,6 +227,7 @@ impl App {
         ui.checkbox(&mut self.missing, "Show what's not painted");
         if let Some(w) = &mut self.work {
             if ui.checkbox(&mut w.canvas.stretchy, "Stretchy joints").on_hover_text("The skin bends over the joints. Without this every part is stiff, which suits robots and toys.").changed() { w.saved = false; }
+            if w.canvas.stretchy && ui.checkbox(&mut w.canvas.skirt, "Skirt swings with the legs").on_hover_text("For long skirts and robes. Paint them as hips, and the legs stay hidden under them.").changed() { w.saved = false; }
             if !w.canvas.stretchy && ui.checkbox(&mut w.canvas.fill_gaps, "Fill gaps at the joints").on_hover_text("Rounds the ends inside the joints of the saved character. Try it doesn't show this.").changed() { w.saved = false; }
         }
         ui.checkbox(&mut self.lines, "Show triangles");

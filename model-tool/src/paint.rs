@@ -17,6 +17,8 @@ pub struct Canvas {
     pub fill_gaps: bool,
     /// Whether the skin stretches over the joints. If not, every part is stiff.
     pub stretchy: bool,
+    /// Whether hips that hang below the legs' joints swing with the legs, like a long skirt.
+    pub skirt: bool,
     /// Which piece each corner is on. A piece is everything that's joined together.
     piece: Vec<u32>,
     /// How far each piece was moved.
@@ -27,7 +29,7 @@ pub struct Canvas {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3>, #[serde(default = "yes")] fill_gaps: bool, #[serde(default = "yes")] stretchy: bool }
+struct Saved { model: String, turns: Vec<bool>, height: f32, paint: Vec<u8>, moved: [Option<Vec3>; COUNT], #[serde(default)] shifts: Vec<Vec3>, #[serde(default = "yes")] fill_gaps: bool, #[serde(default = "yes")] stretchy: bool, #[serde(default)] skirt: Option<bool> }
 
 fn yes() -> bool { true }
 
@@ -35,7 +37,19 @@ impl Canvas {
     pub fn new(model: Model) -> Self {
         let piece = find_pieces(&model);
         let shifts = vec![Vec3::ZERO; piece.iter().max().map_or(0, |p| *p as usize + 1)];
-        Self { piece, shifts, paint: model.hints.clone(), moved: model.joints, fill_gaps: true, stretchy: true, model, done: vec![], undone: vec![], before: None }
+        let mut c = Self { piece, shifts, paint: model.hints.clone(), moved: model.joints, fill_gaps: true, stretchy: true, skirt: false, model, done: vec![], undone: vec![], before: None };
+        c.skirt = c.long_skirt();
+        c
+    }
+
+    /// Whether the hips reach below the knees.
+    fn long_skirt(&self) -> bool { let j = self.joints(); self.hips_reach().0 < (j[10].y + j[13].y) / 2. }
+
+    /// The lowest place of the hips, and how far they go to the sides.
+    fn hips_reach(&self) -> (f32, f32) {
+        let middle = self.joints()[HIPS].x;
+        (0..self.paint.len()).filter(|t| self.paint[*t] == HIPS as u8).flat_map(|t| self.model.corners(t))
+            .fold((f32::MAX, 0.), |(low, wide), p| (low.min(p.y), wide.max((p.x - middle).abs())))
     }
 
     pub fn triangles(&self) -> usize { self.paint.len() }
@@ -81,10 +95,12 @@ impl Canvas {
                 at.1 &= m.hints[t] == *p;
             }
         }
+        let skirt = self.skirt.then(|| Skirt::new(self));
         (0..m.points.len()).map(|c| {
             let (parts, agrees) = touching.get(&m.weld[c]).copied().unwrap_or(([0.; COUNT], false));
             let own = m.follows[c];
-            let from = if agrees && own.iter().sum::<f32>() > 0.01 { own } else { parts };
+            let mut from = if agrees && own.iter().sum::<f32>() > 0.01 { own } else { parts };
+            if let Some(s) = &skirt { s.share(m.points[c], &mut from); }
             let mut all: Vec<(usize, f32)> = from.into_iter().enumerate().filter(|f| f.1 > 0.02).collect();
             all.sort_by(|a, b| b.1.total_cmp(&a.1));
             all.truncate(4);
@@ -250,7 +266,7 @@ impl Canvas {
 
     /// `turns` are the quarter turns made since the model was opened.
     pub fn save_with(&self, model: &str, turns: &[bool], height: f32) -> String {
-        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone(), fill_gaps: self.fill_gaps, stretchy: self.stretchy }).expect("plain values")
+        serde_json::to_string(&Saved { model: model.into(), turns: turns.into(), height, paint: self.paint.clone(), moved: self.moved, shifts: self.shifts.clone(), fill_gaps: self.fill_gaps, stretchy: self.stretchy, skirt: Some(self.skirt) }).expect("plain values")
     }
 
     /// Gives back the turns and the height, so the caller can show them. The model is turned here.
@@ -269,6 +285,7 @@ impl Canvas {
         let near = self.model.size() * 1e-4;
         let on_bone = |at: Vec3| self.model.bones.iter().any(|b| b.distance(at) < near);
         self.moved = std::array::from_fn(|p| s.moved[p].filter(|at| !on_bone(*at)).or(self.model.joints[p]));
+        self.skirt = s.skirt.unwrap_or_else(|| self.long_skirt());
         if !s.shifts.is_empty() { self.shift_to(s.shifts); }
         self.mark_gone();
         Ok((s.turns, s.height))
@@ -280,6 +297,31 @@ impl Canvas {
         for v in &mut self.shifts { *v = if tip { Vec3::new(v.x, v.z, -v.y) } else { Vec3::new(v.z, v.y, -v.x) }; }
         self.moved = self.model.joints;
         (self.done, self.undone) = (vec![], vec![]);
+    }
+}
+
+/// A skirt swings with the thighs, but only partly, or it would lift too much. The legs in it swing just as much less.
+struct Skirt { top: f32, low: f32, middle: f32, wide: f32 }
+
+const SWING: f32 = 0.35;
+
+impl Skirt {
+    fn new(c: &Canvas) -> Self {
+        let (j, (low, wide)) = (c.joints(), c.hips_reach());
+        Self { top: (j[9].y + j[12].y) / 2., low, middle: j[HIPS].x, wide }
+    }
+
+    /// Shares out one corner anew.
+    fn share(&self, at: Vec3, from: &mut [f32; COUNT]) {
+        let smooth = |t: f32| { let t = t.clamp(0., 1.); t * t * (3. - 2. * t) };
+        let mut hips = from[HIPS];
+        for f in &mut from[9..] { hips += *f * (1. - SWING); *f *= SWING; }
+        // all of the swing is there soon below the legs' joints
+        let swing = from[HIPS] * SWING * smooth((self.top - at.y) / (self.top - self.low).max(1e-6) / 0.3);
+        let left = smooth((at.x - self.middle) / self.wide.max(1e-6) + 0.5);
+        from[HIPS] = hips - swing;
+        from[9] += swing * left;
+        from[12] += swing * (1. - left);
     }
 }
 
