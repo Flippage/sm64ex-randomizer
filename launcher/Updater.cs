@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -7,6 +9,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 /* Its message is for the player. */
@@ -188,7 +191,7 @@ public sealed class Updater {
             foreach (var place in places) {
                 string path = place.Path;
                 if (File.Exists(path)) {
-                    File.Delete(path + Old);
+                    Delete(path + Old);
                     File.Move(path, path + Old);
                     undo.Push(() => File.Move(path + Old, path));
                 }
@@ -196,7 +199,6 @@ public sealed class Updater {
                 undo.Push(() => File.Delete(path));
             }
         } catch (Exception e) {
-            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
             bool restored = true;
             foreach (Action back in undo) {
                 try {
@@ -208,10 +210,26 @@ public sealed class Updater {
                 }
             }
             if (!restored) throw new UpdateException("Some files couldn't be put back. Download the game again, and unzip it over this folder.");
+            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
             throw new UpdateException(e is UnauthorizedAccessException
                 ? "Windows doesn't let the launcher change this folder. Move the whole folder somewhere else, such as Documents, and try again."
                 : "A file couldn't be replaced. " + e.Message);
         }
+    }
+
+    /* Starts the launcher that's there now. A virus scanner can keep it busy at first, or take it away: then the old one comes back. */
+    public bool Reopen(string arguments, int tries) {
+        for (int i = 0; i < tries; i++) {
+            if (i > 0) Thread.Sleep(500);
+            try {
+                if (!File.Exists(launcher) && File.Exists(launcher + Old)) File.Move(launcher + Old, launcher);
+                using (Process.Start(new ProcessStartInfo(launcher, arguments) { UseShellExecute = false })) { }
+                return true;
+            } catch (Win32Exception) {
+            } catch (IOException) {
+            } catch (UnauthorizedAccessException) { }
+        }
+        return false;
     }
 
     /* What the last update left. */
@@ -222,9 +240,15 @@ public sealed class Updater {
         } catch (UnauthorizedAccessException) { }
     }
 
+    static void Delete(string path) {
+        if (!File.Exists(path)) return;
+        File.SetAttributes(path, FileAttributes.Normal); // read-only files can be renamed, but not deleted
+        File.Delete(path);
+    }
+
     static void Forget(string path) {
         try {
-            File.Delete(path);
+            Delete(path);
         } catch (IOException) {
         } catch (UnauthorizedAccessException) { }
     }

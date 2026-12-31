@@ -185,16 +185,19 @@ function Test-Update {
   Copy-Item "$app\game.dat" "$web\new"; [IO.File]::WriteAllText("$web\new\README.txt", 'the new readme')
   Compress-Archive "$web\new\*" "$web\SM64-Randomizer-PC.zip"
   $port = Get-Random -Minimum 20000 -Maximum 60000; $home9 = "http://127.0.0.1:$port/"
-  function Tell-Latest($digest) { $file = Get-Item "$web\SM64-Randomizer-PC.zip"
-    @{ tag_name = 'v9.8.7'; body = "**What's new in 9.8.7**`r`n`r`n- The launcher **updates itself**.`r`n- Play as other characters: put them in the ``characters`` folder, and pick one under Looks.`r`n`r`n**Updating:** no"
+  $long = "`r`n" + ((1..9 | ForEach-Object { '- ' + 'A long line about something new. ' * 6 }) -join "`r`n")
+  function Tell-Latest($digest, $number = '9.8.7', $more = '') { $file = Get-Item "$web\SM64-Randomizer-PC.zip"
+    @{ tag_name = "v$number"; body = "**What's new in 9.8.7**`r`n`r`n- The launcher **updates itself**.`r`n- Play as other characters: put them in the ``characters`` folder, and pick one under Looks.$more`r`n`r`n**Updating:** no"
        assets = @(@{ name = $file.Name; size = $file.Length; digest = "sha256:$digest"; browser_download_url = $home9 + $file.Name }) } | ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText("$web\latest", $_) } }
   $right = (Get-FileHash "$web\SM64-Randomizer-PC.zip").Hash
   $server = Start-Process python -ArgumentList '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
   try {
+    $mineNow = (Get-Content (Join-Path $root 'launcher\version.txt') -Raw).Trim()
+    $env:RANDO_UPDATES = $home9 + 'latest'; Tell-Latest $right $mineNow
     Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }; Start-Sleep 2
     Is "$([bool](By-Id 'AskText'))" 'False' 'nothing is asked when there is no newer version'
     $was = Get-Text 'Version'; Shot 'update-0-version'; Close-Launcher
-    $env:RANDO_UPDATES = $home9 + 'latest'; Tell-Latest ('0' * 64)
+    Tell-Latest ('0' * 64)
     $mine = { (Get-ChildItem $app -Recurse -File | Where-Object Name -notlike 'SM64 Randomizer Game.exe' | Sort-Object FullName | ForEach-Object { $_.Name + (Get-FileHash $_.FullName).Hash }) -join ' ' }; $before = & $mine
     Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
     Is (Get-Text 'AskTitle') 'Version 9.8.7 is out' 'a newer version is offered on opening'
@@ -208,7 +211,26 @@ function Test-Update {
     Is ((Get-Text 'AskText') -like "The download didn't arrive whole.*") 'True' 'a damaged download is explained'
     Shot 'update-3-failed'; Push-Button 'Keep playing'
     Is "$((& $mine) -ceq $before) $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'True True' 'changes nothing, and you can keep playing'
-    Close-Launcher; Tell-Latest $right
+    Close-Launcher
+    # The most news there can be, in a small window
+    Tell-Latest ('0' * 64) '9.8.7' $long; Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
+    $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize(960, 540); Start-Sleep -Milliseconds 500; Shot 'update-5-small'
+    $r = New-Object Win+R; [void][Win]::GetWindowRect($h, [ref]$r)
+    Is ((By-Id 'AskYes').Current.BoundingRectangle.Bottom -lt $r.B - 20 -and (By-Id 'AskTitle').Current.BoundingRectangle.Top -gt $r.T + 30) 'True' 'the buttons stay in view with a lot of news'
+    Close-Launcher
+    # A release whose game can't be made has to be able to get the next one
+    $data = Join-Path $app 'game.dat'; $whole = [IO.File]::ReadAllBytes($data); $kept = [IO.File]::ReadAllBytes($game); $time = (Get-Item $game).LastWriteTime
+    [IO.File]::WriteAllText($data, 'broken'); Remove-Item $game
+    Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
+    Is "$(Get-Text 'AskTitle') $(Asking)" 'Version 9.8.7 is out False' 'an update is offered when the game is damaged'
+    Switch-Away; Is "$([bool](By-Id 'AskYes')) $(Asking)" 'True False' 'and stays after using another window'
+    Push-Button 'Later'
+    Is "$(Asking) $((Get-Text 'RomProblem') -like 'game.dat is damaged.*')" 'True True' 'Later brings the reason back'
+    Close-Launcher; Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }; Press-Id 'AskYes'
+    Wait-For 'the reason' { (Get-Text 'AskTitle') -eq "The update didn't work" }; Push-Button 'Keep playing'
+    Is "$(Asking) $((Get-Text 'RomProblem') -like 'game.dat is damaged.*')" 'True True' 'and so does an update that fails'
+    Close-Launcher; [IO.File]::WriteAllBytes($data, $whole); [IO.File]::WriteAllBytes($game, $kept); (Get-Item $game).LastWriteTime = $time
+    Tell-Latest $right
     $made = (Get-Item $game).LastWriteTime; Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
     Press-Id 'AskYes'; if (-not $p.WaitForExit(20000)) { throw 'The old launcher stayed.' }
     $script:p = $null

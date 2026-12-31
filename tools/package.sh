@@ -26,3 +26,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1 -Out 
 powershell.exe -NoProfile -Command "Compress-Archive -LiteralPath 'dist/SM64 Randomizer/SM64 Randomizer.exe', 'dist/SM64 Randomizer/game.dat', 'dist/SM64 Randomizer/README.txt' -DestinationPath '$zip'"
 echo "Ready to play: $(cygpath -w "$PWD/$out")"
 echo "Ready to share: $(cygpath -w "$PWD/$zip")"
+# Launchers find the zip by its name and the release's tag, and refuse one with folders in it. See launcher/Updater.cs.
+echo "Its release's tag has to be v$(tr -d '[:space:]' < launcher/version.txt)"

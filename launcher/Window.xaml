@@ -223,14 +223,16 @@
     <Grid x:Name="Ask" Visibility="Collapsed" Background="#A0000000" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
       <Border Background="{DynamicResource Page}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="36,30,36,32"
               MaxWidth="520" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <StackPanel>
-          <TextBlock x:Name="AskTitle" FontSize="26" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
-          <TextBlock x:Name="AskText" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Soft}" Margin="0,12,0,28"/>
-          <StackPanel Orientation="Horizontal">
+        <DockPanel>
+          <TextBlock x:Name="AskTitle" DockPanel.Dock="Top" FontSize="26" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,28,0,0">
             <Button x:Name="AskNo" Style="{StaticResource Go}" Content="Cancel" IsDefault="True" IsCancel="True"/>
             <Button x:Name="AskYes" Style="{StaticResource Go}" Content="Erase and start" Tag="main" Margin="0"/>
           </StackPanel>
-        </StackPanel>
+          <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <TextBlock x:Name="AskText" FontSize="15" TextWrapping="Wrap" Foreground="{DynamicResource Soft}"/>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Grid>
     <Grid x:Name="RomAsk" Visibility="Collapsed" Background="#A0000000" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">

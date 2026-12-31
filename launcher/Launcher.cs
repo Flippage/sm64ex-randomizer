@@ -156,7 +156,7 @@ sealed class Launcher {
             if (gameRunning || making || updating) return;
             ReadFiles();
             bool refused = Find<UIElement>("RomAsk").IsVisible && Find<TextBlock>("RomProblem").Text != ""; // the reason stays
-            if (game.IsRelease && !File.Exists(game.GamePath) && !refused) PrepareGame(); // something removed it
+            if (game.IsRelease && !File.Exists(game.GamePath) && !refused && !asking) PrepareGame(); // something removed it
         };
 
         draft.Seed = random.Next(RunPlan.SeedMax + 1);
@@ -670,16 +670,25 @@ sealed class Launcher {
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    /* Waits while the game runs or something else is asked. */
+    /* Waits while the game runs or something else is asked. When the game can't be made it doesn't wait, as an update may be what helps. */
     void OfferUpdate() {
-        if (newer == null || gameRunning || making || updating || asking || Find<UIElement>("RomAsk").IsVisible) return;
+        bool choosing = Find<UIElement>("RomAsk").IsVisible;
+        string title = Find<TextBlock>("RomTitle").Text, text = Find<TextBlock>("RomText").Text, wrong = Find<TextBlock>("RomProblem").Text;
+        bool canCancel = Find<UIElement>("RomCancel").Visibility == Visibility.Visible;
+        if (newer == null || gameRunning || making || updating || asking || choosing && wrong == "") return;
         Release release = newer;
         newer = null;
+        Action back = null;
+        if (choosing) {
+            back = () => AskRom(title, text, wrong, canCancel);
+            CloseRom();
+        }
         Ask("Version " + release.Version + " is out", "You have " + version.ToString(3) + ". Your saves, characters and ROM stay as they are."
-            + (release.News == "" ? "" : "\n\nWhat's new:\n" + release.News), "Later", null, "Update now", () => Update(release));
+            + (release.News == "" ? "" : "\n\nWhat's new:\n" + release.News), "Later", back, "Update now", () => Update(release, back));
     }
 
-    void Update(Release release) {
+    /* Back is what to go on with if it fails, or null. */
+    void Update(Release release, Action back) {
         updating = true;
         string title = "Updating to version " + release.Version;
         ShowBusy(title, "Downloading\u2026");
@@ -688,15 +697,15 @@ sealed class Launcher {
         Task.Factory.StartNew(() => updater.Download(release, percent =>
             window.Dispatcher.BeginInvoke(new Action(() => { if (!making) text.Text = "Downloading\u2026 " + percent + "%"; })))).ContinueWith(download => {
             if (download.Exception != null) {
-                UpdateFailed(download.Exception);
+                UpdateFailed(download.Exception, back);
                 return;
             }
             making = true; // from here it can't be closed
             text.Text = "The launcher opens again in a moment.";
-            Task.Factory.StartNew(() => updater.Install(download.Result)).ContinueWith(install => {
+            Task.Run(() => updater.Install(download.Result)).ContinueWith(install => {
                 making = false;
                 if (install.Exception != null) {
-                    UpdateFailed(install.Exception);
+                    UpdateFailed(install.Exception, back);
                     return;
                 }
                 restart = true;
@@ -705,10 +714,11 @@ sealed class Launcher {
         }, here);
     }
 
-    void UpdateFailed(AggregateException why) {
+    void UpdateFailed(AggregateException why, Action back) {
         updating = false;
         CloseRom();
-        Ask("The update didn't work", why.GetBaseException().Message + "\n\nYou can keep playing, or get the new version from its page.", "Keep playing", null, "Open the page", () => {
+        Ask("The update didn't work", why.GetBaseException().Message + "\n\nYou can keep playing, or get the new version from its page.", "Keep playing", back, "Open the page", () => {
+            if (back != null) back();
             try {
                 using (Process.Start(new ProcessStartInfo(Updater.Page) { UseShellExecute = true })) { }
             } catch (Win32Exception e) {
@@ -961,6 +971,7 @@ sealed class Launcher {
         }
         if (!restart) return; // only now, or the new one would bring this one forward
         string again = string.Join(" ", args.Select(a => "\"" + a.TrimEnd('\\') + "\""));
-        using (Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, again) { UseShellExecute = false })) { }
+        if (!new Updater(AppDomain.CurrentDomain.BaseDirectory, Assembly.GetExecutingAssembly().Location, "off").Reopen(again, 20)) // there's no window left to say it in
+            MessageBox.Show("The update is in, but the launcher couldn't be opened again. Please open it yourself.", "SM64 Randomizer PC");
     }
 }

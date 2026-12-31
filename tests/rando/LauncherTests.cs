@@ -707,6 +707,23 @@ static class LauncherTests {
         Eq(Wrong(() => updater.Install(good)), null, "an update");
         updater.CleanUp();
         Eq(FilesIn(folder), "Extra.txt=2 My launcher.exe=2 README.txt=2 SM64 Randomizer Game.exe=1 characters\\Peach_geo.bin=1 game.dat=2 my.z64=1", "changes the download's files and no others");
+        File.SetAttributes(Path.Combine(folder, "README.txt"), FileAttributes.ReadOnly);
+        for (int i = 1; i <= 2; i++) {
+            Eq(Wrong(() => updater.Install(good)), null, "update " + i + " over a read-only file");
+            updater.CleanUp();
+            Eq(Directory.GetFiles(folder, "*-version").Length, 0, "and it leaves nothing over");
+        }
+
+        // The new launcher can be busy or gone right after it came, because of a virus scanner
+        Eq(updater.Reopen("", 1), false, "a launcher that can't start says so");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), exe, true); // does nothing without arguments
+        var held = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.None);
+        System.Threading.Tasks.Task.Delay(700).ContinueWith(t => held.Dispose());
+        Eq(updater.Reopen("", 10), true, "a busy launcher starts a moment later");
+        System.Threading.Thread.Sleep(500);
+        File.Move(exe, exe + ".old-version");
+        Eq(updater.Reopen("", 3) && File.Exists(exe), true, "and a removed one is replaced by the one from before");
+        System.Threading.Thread.Sleep(500);
         Directory.Delete(folder, true);
     }
 
