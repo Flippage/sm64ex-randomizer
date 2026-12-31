@@ -29,6 +29,8 @@ pub struct Model {
     /// The part of each triangle and the joints, when the model's own skeleton tells.
     pub hints: Vec<u8>,
     pub joints: [Option<Vec3>; COUNT],
+    /// Where all bones of that skeleton are.
+    pub bones: Vec<Vec3>,
     /// How much each corner follows each part, when the model's own skeleton tells.
     pub follows: Vec<[f32; COUNT]>,
     /// Which object of the file each triangle comes from.
@@ -88,7 +90,7 @@ impl Raw {
         if materials.is_empty() { materials.push(Material::plain([200; 3])); }
         if self.follows.len() != self.points.len() { self.follows = vec![[0.; COUNT]; self.points.len()]; }
         let gone = vec![false; self.triangles.len()];
-        let mut m = Model { object: self.object, follows: self.follows, gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
+        let mut m = Model { bones: vec![], object: self.object, follows: self.follows, gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
         m.join_corners();
         Ok(m)
     }
@@ -145,6 +147,7 @@ impl Model {
         self.points.iter_mut().for_each(go);
         self.normals.iter_mut().for_each(go);
         self.joints.iter_mut().flatten().for_each(go);
+        self.bones.iter_mut().for_each(go);
     }
 
     /// The first triangle along a line, and how far away it is.

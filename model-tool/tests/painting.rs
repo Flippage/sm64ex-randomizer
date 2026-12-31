@@ -92,6 +92,19 @@ fn work_can_be_saved_and_opened_again() {
     assert!(Canvas::new(small).restore(&text).unwrap_err().contains("different model"));
 }
 
+/// How many loose pieces there are can change a little when a model is opened in a better way.
+#[test]
+fn paint_opens_with_another_number_of_unmoved_pieces() {
+    let mut c = blank();
+    c.stroke(&[0], 3, false);
+    let text = c.save("figure.glb").replacen("\"shifts\":[", "\"shifts\":[[0.0,0.0,0.0],", 1);
+    let mut again = blank();
+    again.restore(&text).unwrap();
+    assert_eq!(again.paint, c.paint);
+    let moved = text.replacen("[0.0,0.0,0.0]", "[1.0,0.0,0.0]", 1);
+    assert!(blank().restore(&moved).is_err(), "nobody knows which piece that was");
+}
+
 #[test]
 fn the_rest_is_painted_like_what_it_lies_next_to() {
     let (m, paint) = figure();

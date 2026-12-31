@@ -18,7 +18,7 @@ fn bones_are_understood_by_name() {
         ["pelvis", "spine.001", "head", "clavicle.L", "upper_arm.L", "forearm.L", "hand.L", "hip.L", "thigh.L", "shin.L", "foot.L", "toe.L"],
     ] {
         let above = [None, Some(0), Some(1), Some(1), Some(3), Some(4), Some(5), Some(0), Some(7), Some(8), Some(9), Some(10)];
-        let b: Vec<Bone> = names.iter().zip(above).map(|(n, a)| bone(n, a, [1., 0., 0.])).collect();
+        let b: Vec<Bone> = names.iter().zip(above).enumerate().map(|(i, (n, a))| bone(n, a, [1., i as f32, 0.])).collect();
         let want = [0, 1, 2, 1, 3, 4, 5, 0, 9, 10, 11, 11].map(Some);
         assert_eq!(named(&b), want, "{names:?}");
     }
@@ -28,6 +28,25 @@ fn bones_are_understood_by_name() {
 fn the_right_side_is_told_from_the_left() {
     let b = [bone("root", None, [0.; 3]), bone("RarmA_jnt", Some(0), [0.; 3]), bone("arm_r", Some(0), [0.; 3]), bone("RightUpLeg", Some(0), [0.; 3]), bone("arm", Some(0), [-3., 0., 0.])];
     assert_eq!(named(&b), [Some(0), Some(6), Some(6), Some(12), Some(6)]);
+}
+
+/// Peach in Mario Party 8: every bone comes twice, legs are feet and feet are shoes.
+#[test]
+fn doubled_bones_and_legs_called_feet_are_understood() {
+    let b: Vec<Bone> = [
+        ("root", None, [0., 0., 0.]), ("root_body", Some(0), [0., 106., 0.]), ("ske_body", Some(1), [0., 106., 0.]),
+        ("root_L_arm1", Some(2), [15., 127., 0.]), ("ske_L_arm1", Some(3), [15., 127., 0.]), ("eff_L_arm1", Some(4), [34., 127., 0.]),
+        ("root_L_arm2", Some(4), [34., 127., 0.]), ("ske_L_arm2", Some(6), [34., 127., 0.]), ("root_L_hand", Some(7), [53., 127., 0.]),
+        ("ske_l_arm_child2", Some(7), [51., 127., 0.]), ("ske_l_arm_child1", Some(4), [31., 127., 0.]),
+        ("root_neck", Some(2), [0., 133., 0.]),
+        ("root_R_foot", Some(0), [-4., 84., 0.]), ("ske_R_foot1", Some(12), [-4., 84., 0.]), ("ske_R_foot2", Some(13), [-4., 53., 0.]),
+        ("eff_R_foot", Some(14), [-4., 0., 0.]), ("root_R_shoe", Some(14), [-4., 12., 0.]), ("ske_R_shoe2", Some(16), [-4., 2., 6.]),
+    ].map(|(n, a, at)| bone(n, a, at)).into();
+    let want = [0, 1, 1, 3, 3, 3, 4, 4, 5, 4, 3, 2, 12, 12, 13, 13, 14, 14].map(Some);
+    let parts = named(&b);
+    assert_eq!(parts, want);
+    let j = bones::joints(&b, &parts);
+    assert_eq!([j[4], j[13], j[14]], [Some(vec3(34., 127., 0.)), Some(vec3(-4., 53., 0.)), Some(vec3(-4., 12., 0.))]);
 }
 
 #[test]
@@ -87,6 +106,53 @@ fn dae_opens_with_its_picture_paint_and_joints() {
     let c = Canvas::new(m);
     for t in 0..32 { assert_eq!(c.paint[t], if c.model.middle(t).x < 5.5 { 3 } else { 4 }, "{t}"); }
     assert!(near(c.joints()[3], vec3(3., 14., 0.), 0.01) && near(c.joints()[4], vec3(6., 14., 0.), 0.01));
+}
+
+/// The same arm, but the node above it all tips it over, and only the bones know about that.
+fn tipped() -> String {
+    let tip = "<matrix>1 0 0 0 0 0 -1 0 0 1 0 0 0 0 0 1</matrix>";
+    // where the bones are after tipping: (x, 0, 14), so back again is (x, z, -y)
+    let back = |x: f32, y: f32| format!("1 0 0 {} 0 0 1 {} 0 -1 0 0 0 0 0 1 ", -x, -y);
+    let old = |x: f32| format!("1 0 0 {} 0 1 0 -14 0 0 1 0 0 0 0 1 ", -x);
+    let mut s = arm().replace("Y_UP", "Z_UP").replace(r##"<node id="a">"##, &format!(r##"<node id="a">{tip}"##));
+    for x in [0., 3., 6.] { s = s.replacen(&old(x), &back(x, 14.), 1); }
+    s
+}
+
+#[test]
+fn a_body_lying_beside_its_own_bones_is_stood_up() {
+    let c = Canvas::new(open("tipped", &tipped()).unwrap());
+    let (low, high) = c.model.bounds();
+    assert!(near(low, vec3(3., 13., -1.), 0.01) && near(high, vec3(9., 15., 1.), 0.01), "{low} {high}");
+    assert!(near(c.joints()[3], vec3(3., 14., 0.), 0.01) && near(c.joints()[4], vec3(6., 14., 0.), 0.01));
+}
+
+/// Eyes often hang from a bone at the very bottom, which fits just as well lying down.
+#[test]
+fn every_shape_stands_up_together() {
+    let mut s = tipped();
+    let cut = |s: &str, from: &str, to: &str| { let i = s.find(from).unwrap(); s[i..i + s[i..].find(to).unwrap() + to.len()].to_string() };
+    let skin = cut(&s, "<controller id=\"k\"", "</controller>");
+    let eye = skin.replace("id=\"k\"", "id=\"k2\"").replace("b0 b1 b2", "low low low").replace("INV_BIND_MATRIX", "NONE").replace("id=\"n\"", "id=\"n2\"").replace("#n\"", "#n2\"");
+    s = s.replace(&skin, &format!("{skin}{eye}"));
+    let node = cut(&s, "<node id=\"a\">", "</node>");
+    s = s.replace(&node, &format!("{node}{}<node id=\"low\" name=\"eye\" sid=\"low\" type=\"JOINT\"/>", node.replace("id=\"a\"", "id=\"a2\"").replace("#k", "#k2").replace("symbol=\"M\"", "symbol=\"N\"")));
+    let c = open("together", &s).unwrap();
+    let (low, high) = c.bounds();
+    assert!(c.triangles.len() > 32, "both are there");
+    assert!(near(low, vec3(3., 13., -1.), 0.01) && near(high, vec3(9., 15., 1.), 0.01), "{low} {high}");
+}
+
+/// Joints that came from the skeleton aren't the user's choice, so paint saved with a wrong guess gets the better one.
+#[test]
+fn joints_taken_from_bones_are_taken_again_when_opened() {
+    let mut old = Canvas::new(open("again", &arm()).unwrap());
+    old.move_joint(4, vec3(3., 14., 0.), false); // the other bone
+    old.move_joint(3, vec3(3.5, 14., 0.), false); // by hand
+    let mut new = Canvas::new(open("again", &arm()).unwrap());
+    new.restore(&old.save("m.dae")).unwrap();
+    assert!(near(new.joints()[4], vec3(6., 14., 0.), 0.01), "{}", new.joints()[4]);
+    assert!(near(new.joints()[3], vec3(3.5, 14., 0.), 0.01));
 }
 
 #[test]

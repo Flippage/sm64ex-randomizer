@@ -255,7 +255,8 @@ impl Canvas {
 
     /// Gives back the turns and the height, so the caller can show them. The model is turned here.
     pub fn restore(&mut self, text: &str) -> Result<(Vec<bool>, f32), String> {
-        let s: Saved = serde_json::from_str(text).map_err(|_| "This file isn't saved paint.".to_string())?;
+        let mut s: Saved = serde_json::from_str(text).map_err(|_| "This file isn't saved paint.".to_string())?;
+        if s.shifts.iter().all(|m| *m == Vec3::ZERO) { s.shifts.clear(); }
         if s.paint.len() != self.paint.len() { return Err("This paint belongs to a different model.".into()); }
         if s.paint.iter().any(|p| *p < REMOVED && *p as usize >= COUNT) || s.moved.iter().flatten().any(|m| !m.is_finite()) || s.turns.len() > 1000
             || !(s.shifts.is_empty() || s.shifts.len() == self.shifts.len()) || s.shifts.iter().any(|m| !m.is_finite()) {
@@ -263,7 +264,11 @@ impl Canvas {
         }
         for tip in &s.turns { self.model.turn(*tip); }
         self.paint = s.paint;
-        (self.moved, self.fill_gaps, self.stretchy) = (s.moved, s.fill_gaps, s.stretchy);
+        (self.fill_gaps, self.stretchy) = (s.fill_gaps, s.stretchy);
+        // a joint exactly on a bone was put there by the painter, which may know better by now
+        let near = self.model.size() * 1e-4;
+        let on_bone = |at: Vec3| self.model.bones.iter().any(|b| b.distance(at) < near);
+        self.moved = std::array::from_fn(|p| s.moved[p].filter(|at| !on_bone(*at)).or(self.model.joints[p]));
         if !s.shifts.is_empty() { self.shift_to(s.shifts); }
         self.mark_gone();
         Ok((s.turns, s.height))
