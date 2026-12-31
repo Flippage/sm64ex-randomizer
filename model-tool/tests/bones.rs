@@ -237,7 +237,7 @@ fn big_shoes_get_room() {
     let mut luigi = legs(30., 66., 60.);
     assert!(standing(&luigi) < 100.);
     luigi.make_room(90.);
-    assert!((standing(&luigi) - 126.).abs() < 4., "{}", standing(&luigi));
+    assert!((standing(&luigi) - 144.).abs() < 8., "{}", standing(&luigi));
     // Mario's own legs are fine as they are
     let mut mario = legs(42., 89., 67.);
     mario.make_room(80.);

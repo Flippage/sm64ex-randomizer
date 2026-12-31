@@ -17,10 +17,10 @@ impl Skeleton {
         let long = |a: usize| self.joints[a].distance(self.joints[a + 1]);
         let (thigh, shin) = ((long(9) + long(12)) / 2., (long(10) + long(13)) / 2.);
         let hips = (self.joints[9].x - self.joints[12].x).abs() / 2.;
-        let missing = feet * 0.7 - (hips + thigh * STANDING[0] + shin * STANDING[1]);
+        let missing = feet * 0.8 - (hips + thigh * STANDING[0] + shin * STANDING[1]);
         // mostly the shins, which straightens the legs
-        let more = (missing / (thigh * 0.4 + shin).max(1e-6)).clamp(0., 0.22);
-        self.spread = [more * 0.4, more];
+        let more = (missing / (thigh * 0.2 + shin).max(1e-6)).clamp(0., 0.35);
+        self.spread = [more * 0.2, more];
     }
 
     /// Each bone's own directions, and its joint. The animations turn bones around these.
