@@ -23,6 +23,10 @@
 #define MAX_ITEMS 4096
 #define MAX_NODES 4000
 #define MAX_DEPTH 28 /* the game has room for 32 */
+#define MAX_HOLD_DEPTH 22 /* what he holds has parts of its own */
+#define MAX_LISTS 16 /* lists in lists */
+#define MAX_PIXELS (64 << 20) /* in all pictures together */
+#define MAX_MIXES 32 /* ways to mix colors: the renderer has room for 128 with the game's own */
 #define MAX_DRAWN 500000
 #define PARTS 8 /* pants, shirt, gloves, shoes, hair, skin, cap, emblem */
 
@@ -39,12 +43,16 @@ struct Item {
     void *data;
     u8 *what;     /* for a layout: what each of its words is */
     u32 cost;     /* for a display list: how much there is to draw with it, or 0 before it's counted */
+    int lists;    /* and how many lists deep it goes, itself included */
     bool counting;
     int width, height;
 };
 
 static struct Item *sItems;
 static int sItemCount;
+static size_t sPixels;
+static struct { u32 w0, w1; } sMixes[MAX_MIXES];
+static int sMixCount;
 static const GeoLayout *sGeo;
 static Lights1 sPartLights[PARTS];
 static u8 sNoPalette[65536]; /* as much as a texture can load */
@@ -214,8 +222,13 @@ static void fill_texture(struct Item *item) {
         const u8 *png = take(length);
         int channels;
         if (sBad || !stbi_info_from_memory(png, length, &item->width, &item->height, &channels)
-            || item->width > 4096 || item->height > 4096
-            || (item->data = stbi_load_from_memory(png, length, &item->width, &item->height, &channels, 4)) == NULL)
+            || item->width > 4096 || item->height > 4096) {
+            fail("A texture can't be read", item->name);
+            return;
+        }
+        sPixels += (size_t) item->width * item->height;
+        if (sPixels > MAX_PIXELS) { fail("Its textures are too big", ""); return; }
+        if ((item->data = stbi_load_from_memory(png, length, &item->width, &item->height, &channels, 4)) == NULL)
             fail("A texture can't be read", item->name);
     }
 }
@@ -231,7 +244,17 @@ static void fill_vertices(struct Item *item) {
     }
 }
 
+static bool add_mix(u32 w0, u32 w1) {
+    for (int i = 0; i < sMixCount; i++)
+        if (sMixes[i].w0 == w0 && sMixes[i].w1 == w1) return true;
+    if (sMixCount == MAX_MIXES) return false;
+    sMixes[sMixCount].w0 = w0;
+    sMixes[sMixCount++].w1 = w1;
+    return true;
+}
+
 static void fill_list(struct Item *item) {
+    bool image = false; /* until it names a texture, the game's own is still there */
     for (u32 i = 0; i < item->count && !sBad; i++) {
         Gfx *g = (Gfx *) item->data + i;
         struct Item *to;
@@ -254,6 +277,7 @@ static void fill_list(struct Item *item) {
             case 0xDC: want = KIND_LIGHTS; if ((w0 & 0xFF) != 0x0A) fail("It has parts this game can't use", item->name); break;
             case 0xDE: want = KIND_LIST; break;
             case 0xFD: /* models end by letting go of their texture */
+                image = true;
                 if (to == NULL && w1 == 0) w1 = (uintptr_t) sNoPalette;
                 else want = KIND_TEXTURE;
                 break;
@@ -268,15 +292,25 @@ static void fill_list(struct Item *item) {
                 if (w1 != 0 && ((w1 & ~(uintptr_t) 0x1FF) != RANDO_BONE_KEEP || (w1 & 0xFF) >= RANDO_BONES))
                     fail("It has parts this game can't use", item->name);
                 break;
-            case 0xD7: case 0xD9: case 0xDB: case 0xDF: case 0xE2: case 0xE3: case 0xE6: case 0xE7: case 0xE8:
+            case 0xDB: /* the renderer has room for two lights */
+                if ((w0 >> 16 & 0xFF) == G_MW_NUMLIGHT && w1 > 2 * 24) fail("It has parts this game can't use", item->name);
+                break;
+            case 0xE2: case 0xE3:
+                if ((w0 >> 8 & 0xFF) + (w0 & 0xFF) > 31) fail("It has parts this game can't use", item->name);
+                break;
+            case 0xFC:
+                if (!add_mix(w0, w1)) fail("It has too many kinds of surfaces", "");
+                break;
+            case 0xD7: case 0xD9: case 0xDF: case 0xE6: case 0xE7: case 0xE8:
                 break;
             case 0xF0: case 0xF3: case 0xF4: case 0xF5: /* loading textures: slots 5 and 6 are as good as 7, the only one the renderer takes */
+                if (w0 >> 24 != 0xF5 && !image) fail("It has a texture this game can't use", item->name);
                 if ((w1 >> 24 & 7) == 5 || (w1 >> 24 & 7) == 6) w1 |= 7 << 24;
                 if (w0 >> 24 == 0xF5 ? (w1 >> 24 & 7) == 0 && (w1 >> 20 & 0xF) != 0
                                      : (w1 >> 24 & 7) != 7 || (w0 >> 24 != 0xF0 && (w0 & 0xFFFFFF) != 0))
                     fail("It has a texture this game can't use", item->name);
                 break;
-            case 0xF2: case 0xF8: case 0xF9: case 0xFA: case 0xFB: case 0xFC:
+            case 0xF2: case 0xF8: case 0xF9: case 0xFA: case 0xFB:
                 break;
             default: fail("It has parts this game can't use", item->name);
         }
@@ -308,14 +342,19 @@ static struct Item *find_data(uintptr_t data) {
 /* A list that draws itself never ends, and lists of lists of lists can be endless too. */
 static u32 count_list(struct Item *item, int depth) {
     if (sBad || item->cost != 0) return item->cost;
-    if (item->counting || depth > 16) { fail("It draws itself", item->name); return 0; }
+    if (item->counting || depth > MAX_LISTS) { fail("It draws itself", item->name); return 0; }
     item->counting = true;
     u32 cost = item->count;
     for (u32 i = 0; i < item->count && !sBad; i++) {
         Gfx *g = (Gfx *) item->data + i;
-        if (g->words.w0 >> 24 == 0xDE) cost += count_list(find_data(g->words.w1), depth + 1);
+        if (g->words.w0 >> 24 == 0xDE) {
+            struct Item *inner = find_data(g->words.w1);
+            cost += count_list(inner, depth + 1);
+            if (inner->lists > item->lists) item->lists = inner->lists;
+        }
         if (cost > MAX_DRAWN) { fail("It's too big", item->name); break; }
     }
+    if (++item->lists > MAX_LISTS) fail("It's too big", item->name);
     item->counting = false;
     return item->cost = cost;
 }
@@ -328,7 +367,8 @@ static struct {
     u8 needs[MAX_DEPTH + 2]; /* the command that has to come next at this depth */
 } sWalk;
 
-static bool walk(struct Item *item, int calls);
+/* `end` is how it has to end: 0x01 goes back to a 0x00 or is the end of it all, and 0x03 goes back to a 0x02. */
+static bool walk(struct Item *item, int calls, u32 end);
 
 static bool walk_command(struct Item *item, u32 *at, int calls) {
     static const u8 sizes[0x21] = { 2, 1, 2, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 2, 2, 0, 4, 2, 2, 3, 2, 2, 2, 0, 2, 0, 2, 0, 3, 2, 2, 4, 1 };
@@ -367,7 +407,7 @@ static bool walk_command(struct Item *item, u32 *at, int calls) {
     switch (op) {
         case 0x00: case 0x02: {
             if (op == 0x02 && params != 1) return fail("It has parts this game can't use", item->name);
-            bool ok = walk(find_data(w[1]), calls + 1);
+            bool ok = walk(find_data(w[1]), calls + 1, op == 0x02 ? 0x03 : 0x01);
             return ok && ((op == 0x02 || sWalk.depth == d) || fail("Its parts don't fit together", item->name));
         }
         case 0x04:
@@ -394,6 +434,7 @@ static bool walk_command(struct Item *item, u32 *at, int calls) {
     if (op == 0x16) {
         if (!((number >= 0 && number <= 2) || (number >= 10 && number <= 12) || number == 99)) return fail("It has parts this game can't use", item->name);
     }
+    if (op == 0x1C && d > MAX_HOLD_DEPTH) return fail("Its parts don't fit together", item->name);
     if (function < 0 || w[function] == 0) return true;
     /* each of the game's functions counts on being in the right place, with a number it knows */
     int most = 1;
@@ -412,11 +453,11 @@ static bool walk_command(struct Item *item, u32 *at, int calls) {
     return (right && number >= 0 && number <= most) || fail("It points at the wrong thing", item->name);
 }
 
-static bool walk(struct Item *item, int calls) {
+static bool walk(struct Item *item, int calls, u32 end) {
     if (calls > 6) return fail("It's made of itself", item->name);
     for (u32 at = 0; at < item->count;) {
         u32 op = ((GeoLayout *) item->data)[at] & 0xFF;
-        if (item->what[at] == IS_NUMBER && (op == 0x01 || op == 0x03)) return true;
+        if (item->what[at] == IS_NUMBER && (op == 0x01 || op == 0x03)) return op == end || fail("Its parts don't fit together", item->name);
         if (++sWalk.commands > MAX_NODES * 4) return fail("It's too big", "");
         if (!walk_command(item, &at, calls)) return false;
     }
@@ -425,13 +466,15 @@ static bool walk(struct Item *item, int calls) {
 
 static bool walk_all(struct Item *whole) {
     memset(&sWalk, 0, sizeof(sWalk));
-    if (!walk(whole, 0)) return false;
+    if (!walk(whole, 0, 0x01)) return false;
     return (sWalk.nodes > 0 && sWalk.needs[0] == 0 && sWalk.depth == 0) || fail("Its parts don't fit together", "");
 }
 
 static void fill_items(void) {
-    for (int i = 0; i < sItemCount && !sBad; i++) {
-        struct Item *item = &sItems[i];
+    /* textures first, since only then it's known where they are */
+    for (int i = 0; i < 2 * sItemCount && !sBad; i++) {
+        struct Item *item = &sItems[i % sItemCount];
+        if ((item->kind == KIND_TEXTURE) != (i < sItemCount)) continue;
         sAt = item->at;
         if (item->kind > KIND_TEXTURE) take(4);
         switch (item->kind) {

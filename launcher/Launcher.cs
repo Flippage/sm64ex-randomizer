@@ -55,6 +55,7 @@ sealed class Launcher {
     string problem;                // shown until the next change
     bool asking;                   // Ask is open
     Action askedNo, askedYes;      // what its buttons do, or null
+    bool askedWhy;                 // it's why the game stopped, which can be heard just before the game is gone
     FileStream told;               // where the game says what's wrong
     string romPath;                // the ROM the game was made with
     bool filling, gameRunning, making;
@@ -313,19 +314,22 @@ sealed class Launcher {
         if (wanted == shown) return;
         shown = wanted;
         if (character == null || plan.IsSecret) {
-            ShowView(null, character == null ? "" : "?");
+            ShowView(null, null, character == null ? "" : "?");
             return;
         }
-        Task.Factory.StartNew(() => CharacterModel.Read(File.ReadAllBytes(character.Path), character.Colors)).ContinueWith(done => {
-            CharacterModel read = done.Exception == null ? done.Result : null; // the game explains what's wrong with it
-            if (shown == wanted) ShowView(read, character.Name);
+        Task.Factory.StartNew(() => {
+            CharacterModel read = CharacterModel.Read(File.ReadAllBytes(character.Path), character.Colors);
+            return Tuple.Create(read, new Paints(read));
+        }).ContinueWith(done => {
+            bool failed = done.Exception != null; // the game explains what's wrong with it
+            if (shown == wanted) ShowView(failed ? null : done.Result.Item1, failed ? null : done.Result.Item2, character.Name);
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     string shown = ""; // which model that is
 
-    void ShowView(CharacterModel character, string name) {
-        bool seen = preview.Play(character) && (character != null || name == "");
+    void ShowView(CharacterModel character, Paints paints, string name) {
+        bool seen = preview.Play(character, paints) && (character != null || name == "");
         var view = Find<FrameworkElement>("MarioView");
         AutomationProperties.SetName(view, name == "" ? "Mario in this seed's colors" : name);
         view.Visibility = seen ? Visibility.Visible : Visibility.Hidden;
@@ -434,6 +438,9 @@ sealed class Launcher {
             files[i].Content = text;
             AutomationProperties.SetName(files[i], "File " + (i + 1) + (s.Beaten ? ", Beaten, " : ", ") + first + (second == "" ? "" : ", " + second) + (third == "" ? "" : ", " + third));
         }
+        // Once the game has shown who a friend picked, it's no secret any more.
+        draft.LookFor(characters);
+        if (slots.Any(s => s.State == SlotState.Run && s.Plan.Rules == draft.Rules && s.Plan.Character == draft.Character)) draft.Reveal();
         string config = Path.Combine(saveFolder, "sm64config.txt"); // the game remembers these two
         try {
             if (!configRead) {
@@ -569,6 +576,7 @@ sealed class Launcher {
         Find<TextBlock>("AskTitle").Text = title;
         Find<TextBlock>("AskText").Text = text;
         asking = true;
+        askedWhy = false;
         askedNo = no;
         askedYes = yes;
         Find<UIElement>("Main").IsEnabled = false;
@@ -581,7 +589,7 @@ sealed class Launcher {
 
     void CloseAsk() {
         if (!asking) return;
-        asking = false;
+        asking = askedWhy = false;
         Find<UIElement>("Ask").Visibility = Visibility.Collapsed;
         Find<UIElement>("Main").IsEnabled = true;
         newRun.Focus();
@@ -617,7 +625,11 @@ sealed class Launcher {
         window.Activate();
         if (said[0] == "ask") Ask("Your progress isn't saved yet", said[1] + " If you close the game now, they are lost.",
             "Try again", () => Reply("retry"), "Close anyway", () => Reply("close"));
-        else Ask("The game couldn't go on", said[1], "OK", null, null, null);
+        else {
+            Ask("The game couldn't go on", plan.IsSecret && said[1].StartsWith("This character can't be used.", StringComparison.Ordinal)
+            ? "The character your friend picked can't be used here. Pick someone else, or play as Mario." : said[1], "OK", null, null, null);
+            askedWhy = true;
+        }
     }
 
     void Reply(string answer) {
@@ -758,8 +770,6 @@ sealed class Launcher {
             ShowProblem("The game couldn't be started. " + e.Message);
             return;
         }
-        draft.LookFor(characters);
-        if (arguments.Contains(" --new ")) draft.Reveal(); // the game does too
         gameRunning = true;
         RunPreview();
         Refresh();
@@ -779,7 +789,7 @@ sealed class Launcher {
         if (running == gameRunning) return;
         gameRunning = running;
         RunPreview();
-        CloseAsk(); // the files may have changed
+        if (!askedWhy) CloseAsk(); // the files may have changed
         configRead = running;
         ReadFiles();
         if (running) return;

@@ -55,7 +55,7 @@ public sealed class Drawing {
 /* A character's model, read from its _geo.bin and drawn by the same steps as in the game: see rando_character.c and
  * gfx_pc.c. Files come from strangers. Whatever is wrong with one, it's an InvalidDataException. */
 public sealed class CharacterModel {
-    const int PackedMax = 16 << 20, UnpackedMax = 64 << 20, PictureMax = 4096, PictureKept = 512, TrianglesMax = 200000, CornersMax = 3 * TrianglesMax;
+    const int PackedMax = 16 << 20, UnpackedMax = 64 << 20, PictureMax = 4096, PictureKept = 512, TrianglesMax = 200000, CornersMax = 1000000, SurfacesMax = 1500, ItemsMax = 4096, PixelsMax = 64 << 20;
     const uint Function = 0x434E5546, Pointer = 0x52544E50, SamePicture = 0x52584554;
     const string UsualColors = "0000FFFF0000FFFFFF721C0E730600FEC179FF0000FF0000";
 
@@ -74,7 +74,8 @@ public sealed class CharacterModel {
     readonly int[] partColors;
     readonly Dictionary<string, Item> items = new Dictionary<string, Item>();
     readonly List<Bone> bones = new List<Bone>();
-    int at, nodes, steps;
+    int at, nodes, steps, found;
+    long decoded;
 
     public static CharacterModel Read(byte[] file, string colors) {
         try {
@@ -103,7 +104,7 @@ public sealed class CharacterModel {
         if (last == null || last.Kind != 5) throw new InvalidDataException("There's no model in it.");
         foreach (Item item in items.Values.Where(i => i.Kind >= 4)) ReadValues(item);
         var top = new Node();
-        Grow(last, new List<Node> { top }, 0);
+        Grow(last, new List<Node> { top }, 0, 0x01);
         bones.Add(new Bone { Parent = -1, Animated = -1, Own = Matrix3D.Identity });
         bool blinks = false;
         var tasks = new List<Task>[3];
@@ -127,6 +128,7 @@ public sealed class CharacterModel {
 
     /* First only where everything is, since anything can point at anything. */
     Item ReadItem() {
+        if (++found > ItemsMax) throw new InvalidDataException("It's too big.");
         var item = new Item { Kind = data[at++], Name = ReadName(), At = at };
         if (item.Kind == 1) {
             Skip(24);
@@ -136,7 +138,7 @@ public sealed class CharacterModel {
             else Skip(length);
         } else if (item.Kind >= 3 && item.Kind <= 5) {
             uint count = ReadNumber();
-            if (count > data.Length) throw new InvalidDataException("This character is cut short.");
+            if (count == 0 || count > data.Length) throw new InvalidDataException("This character is cut short.");
             item.Count = (int)count;
             item.At = at;
             if (item.Kind == 3) Skip(count * 16L);
@@ -170,8 +172,9 @@ public sealed class CharacterModel {
     static short Low(uint v) { return (short)v; }
     static short High(uint v) { return (short)(v >> 16); }
 
-    /* The tree is a list of commands: rando_character.c has their sizes. `open` ends with the part that new ones go in. */
-    void Grow(Item item, List<Node> open, int calls) {
+    /* The tree is a list of commands: rando_character.c has their sizes. `open` ends with the part that new ones go in,
+       and `end` is the command that a piece has to end with. */
+    void Grow(Item item, List<Node> open, int calls, int end) {
         if (item.Kind != 5 || calls > 6) throw new InvalidDataException("Its parts don't fit together.");
         for (int i = 0; ;) {
             uint w = item.Values[i].Number;
@@ -179,10 +182,12 @@ public sealed class CharacterModel {
             Func<int, uint> number = n => item.Values[i + n].Number;
             if (++steps > 20000) throw new InvalidDataException("It's too big.");
             switch (command) {
-                case 0x01: case 0x03: return;
+                case 0x01: case 0x03:
+                    if (command != end) throw new InvalidDataException("Its parts don't fit together.");
+                    return;
                 case 0x00: case 0x02:
                     if (item.Values[i + 1].To == null) throw new InvalidDataException("It points at the wrong thing.");
-                    Grow(item.Values[i + 1].To, open, calls + 1);
+                    Grow(item.Values[i + 1].To, open, calls + 1, command == 0x02 ? 0x03 : 0x01);
                     if (open.Count > kept) open.RemoveRange(kept, open.Count - kept);
                     i += 2;
                     continue;
@@ -377,8 +382,10 @@ public sealed class CharacterModel {
         int color = lit ? s.Color : s.Out.Corners[corners[0]].Color, mirror = use == Use.None ? 0 : s.Mirror, clamp = use == Use.None ? 0 : s.Clamp;
         string key = use + " " + color + " " + twoSided + " " + Math.Min(s.Layer, 5) + (use == Use.None ? "" : " " + mirror + " " + clamp + " " + s.Pictures[0].Name);
         Surface to;
-        if (!s.Surfaces.TryGetValue(key, out to))
+        if (!s.Surfaces.TryGetValue(key, out to)) {
+            if (s.Surfaces.Count == SurfacesMax) throw new InvalidDataException("It's too big.");
             s.Surfaces[key] = to = new Surface { Color = color, Use = use, Picture = picture, Mirror = mirror, Clamp = clamp, TwoSided = twoSided, SeeThrough = s.Layer >= 4, Cut = s.Layer == 4 };
+        }
         to.Corners.AddRange(corners);
         foreach (int c in corners) { // half a dot more, as the game does for smooth pictures
             Drawing.Corner corner = s.Out.Corners[c];
@@ -408,6 +415,7 @@ public sealed class CharacterModel {
         var from = new PngBitmapDecoder(new MemoryStream(data, item.At + 4, (int)length), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
         BitmapSource picture = from.Frames[0];
         if (picture.PixelWidth > PictureMax || picture.PixelHeight > PictureMax) throw new InvalidDataException("A picture is too big.");
+        if ((decoded += (long)picture.PixelWidth * picture.PixelHeight) > PixelsMax) throw new InvalidDataException("Its pictures are too big.");
         if (picture.PixelWidth > PictureKept || picture.PixelHeight > PictureKept)
             picture = new TransformedBitmap(picture, new ScaleTransform(Math.Min(1.0, (double)PictureKept / picture.PixelWidth), Math.Min(1.0, (double)PictureKept / picture.PixelHeight)));
         picture = new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0);

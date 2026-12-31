@@ -288,6 +288,9 @@ static struct ColorCombiner *gfx_lookup_or_create_color_combiner(uint32_t cc_id)
             return prev_combiner = &color_combiner_pool[i];
         }
     }
+    if (color_combiner_pool_size == sizeof(color_combiner_pool) / sizeof(color_combiner_pool[0])) {
+        return &color_combiner_pool[0]; // wrong colors, but no more room
+    }
     gfx_flush();
     struct ColorCombiner *comb = &color_combiner_pool[color_combiner_pool_size++];
     gfx_generate_cc(comb, cc_id);
@@ -604,6 +607,23 @@ static bool preload_texture(void *user, const char *path) {
 
 #endif // EXTERNAL_DATA
 
+/* Characters come from strangers, so a texture may make no sense: bigger than the N64 had room for, or of a kind that
+ * isn't there. */
+static bool can_import(int tile) {
+    const uint32_t fmt = rdp.texture_tile.fmt, siz = rdp.texture_tile.siz, size = rdp.loaded_texture[tile].size_bytes;
+    int width, height;
+    switch (fmt) {
+        case G_IM_FMT_RGBA: if (siz < G_IM_SIZ_16b) return false; break;
+        case G_IM_FMT_CI:
+            if (siz > G_IM_SIZ_8b || rdp.palette == NULL || rando_character_texture(rdp.palette, &width, &height)) return false;
+            break;
+        case G_IM_FMT_IA: if (siz > G_IM_SIZ_16b) return false; break;
+        case G_IM_FMT_I: if (siz > G_IM_SIZ_8b) return false; break;
+        default: return false;
+    }
+    return rdp.texture_tile.line_size_bytes != 0 && size <= (siz == G_IM_SIZ_32b ? 65536 : 4096);
+}
+
 static void import_texture(int tile) {
     uint8_t fmt = rdp.texture_tile.fmt;
     uint8_t siz = rdp.texture_tile.siz;
@@ -611,6 +631,9 @@ static void import_texture(int tile) {
     if (!rdp.loaded_texture[tile].addr) {
         fprintf(stderr, "NULL texture: tile %d, format %d/%d, size %d\n",
                 tile, (int)fmt, (int)siz, (int)rdp.loaded_texture[tile].size_bytes);
+        if (!gfx_texture_cache_lookup(tile, &rendering_state.textures[tile], missing_texture, fmt, siz)) {
+            gfx_rapi->upload_texture(missing_texture, MISSING_W, MISSING_H);
+        }
         return;
     }
 
@@ -629,6 +652,10 @@ static void import_texture(int tile) {
     int width, height;
     if (rando_character_texture(rdp.loaded_texture[tile].addr, &width, &height)) {
         gfx_rapi->upload_texture(rdp.loaded_texture[tile].addr, width, height);
+        return;
+    }
+    if (!can_import(tile)) {
+        gfx_rapi->upload_texture(missing_texture, MISSING_W, MISSING_H);
         return;
     }
     int t0 = get_time();
@@ -1013,7 +1040,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     
     for (int i = 0; i < 2; i++) {
         if (used_textures[i]) {
-            if (rdp.textures_changed[i]) {
+            if (rdp.textures_changed[i] || rendering_state.textures[i] == NULL) {
                 gfx_flush();
                 import_texture(i);
                 rdp.textures_changed[i] = false;
@@ -1178,7 +1205,7 @@ static void gfx_sp_moveword(uint8_t index, uint16_t offset, uint32_t data) {
     switch (index) {
         case G_MW_NUMLIGHT:
 #ifdef F3DEX_GBI_2
-            rsp.current_num_lights = data / 24 + 1; // add ambient light
+            rsp.current_num_lights = MIN(data / 24, MAX_LIGHTS) + 1; // add ambient light
 #else
             // Ambient light is included
             // The 31th bit is a flag that lights should be recalculated
@@ -1248,7 +1275,7 @@ static void gfx_dp_set_tile_size(uint8_t tile, uint16_t uls, uint16_t ult, uint1
 
 static void gfx_dp_load_tlut(uint8_t tile, uint32_t high_index) {
     SUPPORT_CHECK(tile == G_TX_LOADTILE);
-    SUPPORT_CHECK(rdp.texture_to_load.siz == G_IM_SIZ_16b);
+    if (rdp.texture_to_load.siz != G_IM_SIZ_16b) return;
     rdp.palette = rdp.texture_to_load.addr;
 }
 

@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 
 if ($Test) {
     $exe = Join-Path $Out 'launcher_tests.exe'
-    & "$net\csc.exe" /nologo /warn:4 /out:$exe /lib:"$net\WPF" /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll "$PSScriptRoot\SeedColors.cs" "$PSScriptRoot\RomModel.cs" "$PSScriptRoot\Characters.cs" "$PSScriptRoot\CharacterModel.cs" "$PSScriptRoot\RunPlan.cs" "$PSScriptRoot\SaveSlot.cs" "$PSScriptRoot\GameData.cs" "$PSScriptRoot\GameFiles.cs" "$root\tests\rando\LauncherTests.cs"
+    & "$net\csc.exe" /nologo /warn:4 /out:$exe /lib:"$net\WPF" /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsBase.dll /r:System.Xaml.dll "$PSScriptRoot\Preview.cs" "$PSScriptRoot\SeedColors.cs" "$PSScriptRoot\RomModel.cs" "$PSScriptRoot\Characters.cs" "$PSScriptRoot\CharacterModel.cs" "$PSScriptRoot\RunPlan.cs" "$PSScriptRoot\SaveSlot.cs" "$PSScriptRoot\GameData.cs" "$PSScriptRoot\GameFiles.cs" "$root\tests\rando\LauncherTests.cs"
     if ($LASTEXITCODE) { exit 1 }
     & $exe "$root\src\rando\rando_settings.c" "$root\baserom.us.z64"
     exit $LASTEXITCODE

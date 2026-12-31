@@ -210,6 +210,12 @@ function Test-Trouble {
     Push-Button $answer; Start-Sleep -Milliseconds 1500  # it looks for messages every second
     Is (Read-Told) @{ 'Try again' = 'retry'; 'Close anyway' = 'close' }[$answer] "and the game gets the answer $answer"
     [Win]::Close([Win]::Game($g.Id)); [void](Wait-Game $false); Start-Sleep 2 }
+  # The launcher can hear why the game stops just before it's gone
+  Push-Button 'Continue'; $g = Wait-Game $true; Start-Sleep 5
+  Write-Told "stop`nIt's broken."; Wait-For 'the reason' { (Get-Text 'AskText') -eq "It's broken." }
+  [Win]::Close([Win]::Game($g.Id)); [void](Wait-Game $false); Start-Sleep 3
+  Is (Get-Text 'AskText') "It's broken." 'why the game stopped stays there until it is read'
+  if (By-Id 'AskText') { Push-Button 'OK' }
   Remove-Item "$save\sm64_save_file.*"; Pick-File 1
   # As a virus scanner would, while the launcher is open
   Remove-Item $game; Push-Button 'Start new run'
@@ -256,7 +262,11 @@ function Test-Characters {
   Remove-Item "$cast\peach_geo.bin"; Switch-Away
   Is "$(Get-Text 'WhoHelp') $([bool](By-Id 'SomeoneName'))" "You don't have the character your friend picked, so you'll play as Mario. False" 'without that character you are Mario'
   Shot 'who-3-missing'
-  [IO.File]::WriteAllBytes("$cast\Peach.bin", $shape); Switch-Away; Pick-File 3
+  [IO.File]::WriteAllText("$cast\Peach.bin", 'hello'); Switch-Away; Pick-File 3
+  Push-Button 'Start new run'; Wait-For 'what the game says' { (Get-Text 'AskText') -like '*can''t be used here*' }
+  Is ([bool](Get-Code | Where-Object { $_ -match 'peach' })) 'False' 'a broken secret character is still a secret'; Push-Button 'OK'
+  Is "$(List-Value 'Character') $(Get-Text 'SomeoneName')" 'Surprise ?' 'after that too'
+  [IO.File]::WriteAllBytes("$cast\Peach.bin", $shape); Switch-Away
   Push-Button 'Start new run'; $g = Wait-Game $true; Start-Sleep 3
   Is "$((Game-Line) -like '*--play-as "Peach" --character*Peach.bin"*') $((Read-Run 3) -like '*;character=Peach')" 'True True' 'the game plays as the secret character'
   Close-Game; Is "$(List-Value 'Character') $(Get-Text 'Code')" "Peach $hers" 'and then it is no secret any more'

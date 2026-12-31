@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +8,63 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
+
+/* What a character's surfaces are painted with. It can be made on any thread. */
+sealed class Paints {
+    const long PixelsMax = 32 << 20;
+    public readonly Dictionary<Surface, Material> Of = new Dictionary<Surface, Material>();
+    readonly Dictionary<string, ImageBrush> brushes = new Dictionary<string, ImageBrush>();
+    readonly List<BitmapSource> pictures = new List<BitmapSource>();
+    long pixels;
+
+    public Paints(CharacterModel character) {
+        foreach (Surface s in character.Eyes.SelectMany(e => e.Surfaces)) {
+            Material m = Paint(s);
+            m.Freeze();
+            Of[s] = m;
+        }
+    }
+
+    Material Paint(Surface s) {
+        Color color = Color.FromRgb((byte)(s.Color >> 16), (byte)(s.Color >> 8), (byte)s.Color);
+        var plain = new DiffuseMaterial(new SolidColorBrush(color));
+        if (s.Use == Use.None) return plain;
+        if (s.Use == Use.Over) return new MaterialGroup { Children = { plain, new DiffuseMaterial(Brush(s, "black", i => 0, a => a)), new EmissiveMaterial(Brush(s, "lit", c => c, a => a)) } };
+        ImageBrush brush = !s.SeeThrough ? Brush(s, "solid", c => c, a => 255) : s.Cut ? Brush(s, "cut", c => c, a => a > 76 ? 255 : 0) : Brush(s, "clear", c => c, a => a);
+        return new DiffuseMaterial(brush) { Color = color };
+    }
+
+    /* A picture that repeats, or goes on with its outermost dots. */
+    ImageBrush Brush(Surface s, string how, Func<int, int> shade, Func<int, int> cover) {
+        const double over = 0.02; // less than this past an edge isn't seen
+        bool across = (s.Clamp & 1) != 0 && s.Places.Any(p => p.X < -over || p.X > 1 + over), down = (s.Clamp & 2) != 0 && s.Places.Any(p => p.Y < -over || p.Y > 1 + over);
+        bool flipX = (s.Mirror & 1) != 0 && !across, flipY = (s.Mirror & 2) != 0 && !down;
+        if (!pictures.Contains(s.Picture)) pictures.Add(s.Picture);
+        string key = pictures.IndexOf(s.Picture) + " " + how + " " + across + down + flipX + flipY;
+        ImageBrush brush;
+        if (brushes.TryGetValue(key, out brush)) return brush;
+        int wide = s.Picture.PixelWidth, high = s.Picture.PixelHeight;
+        if ((pixels += (long)wide * high * (across ? 3 : 1) * (down ? 3 : 1)) > PixelsMax) throw new InvalidDataException("Its pictures are too big.");
+        var dots = new byte[wide * high * 4];
+        s.Picture.CopyPixels(dots, wide * 4, 0);
+        for (int i = 0; i < dots.Length; i++) dots[i] = (byte)(i % 4 == 3 ? cover(dots[i]) : shade(dots[i]));
+        brush = Stretched(dots, wide, high, across, down);
+        brush.TileMode = flipX ? flipY ? TileMode.FlipXY : TileMode.FlipX : flipY ? TileMode.FlipY : TileMode.Tile;
+        brush.Freeze();
+        return brushes[key] = brush;
+    }
+
+    /* Past its edges a picture goes on with its outermost dots, as on the N64. */
+    public static ImageBrush Stretched(byte[] picture, int width, int height, bool across, bool down) {
+        int wide = across ? 3 * width : width, high = down ? 3 * height : height, left = across ? width : 0, top = down ? height : 0;
+        var all = new byte[wide * high * 4];
+        for (int i = 0; i < wide * high; i++) {
+            int x = Math.Max(0, Math.Min(width - 1, i % wide - left)), y = Math.Max(0, Math.Min(height - 1, i / wide - top));
+            Buffer.BlockCopy(picture, (y * width + x) * 4, all, i * 4, 4);
+        }
+        return new ImageBrush(Preview.Bitmap(all, wide, high)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(across ? -1 : 0, down ? -1 : 0, across ? 3 : 1, down ? 3 : 1) };
+    }
+}
 
 /* Mario and the coins as the run on screen will color them, or another character. Drawn with the player's ROM. */
 sealed class Preview {
@@ -22,6 +80,7 @@ sealed class Preview {
     Camera marioCamera;
     Vector3D back; // from him to whoever looks
     CharacterModel character; // instead of Mario, or null
+    Paints paints;
     MeshGeometry3D[][] skin;  // its surfaces, for each kind of eyes
     Model3DGroup[] skins;
     readonly BitmapSource[][] coins = new BitmapSource[2][];
@@ -65,14 +124,15 @@ sealed class Preview {
         size.Union(eyes[0].Bounds);
         var middle = new Point3D(size.X + size.SizeX / 2, size.Y + size.SizeY / 2, 0);
         marioCamera = Camera(middle, size.SizeY * 3.22);
-        Play(character);
+        Play(character, paints);
     }
 
     Camera Camera(Point3D middle, double away) { return new PerspectiveCamera(middle + back * away, -back, new Vector3D(0, 1, 0), 15) { NearPlaneDistance = away / 100 }; }
 
     /* Shows this character, or Mario for null. False if there's nothing to see of it. */
-    public bool Play(CharacterModel who) {
+    public bool Play(CharacterModel who, Paints with) {
         character = who;
+        paints = with;
         if (model == null) return true; // Load comes back to it
         Camera camera = marioCamera;
         if (who != null) {
@@ -80,7 +140,7 @@ sealed class Preview {
                 TextureCoordinates = new PointCollection(s.Places), TriangleIndices = Sides(s),
                 Positions = new Point3DCollection(s.Corners.Select(c => new Point3D())), Normals = new Vector3DCollection(s.Corners.Select(c => new Vector3D()))
             }).ToArray()).ToArray();
-            skins = who.Eyes.Select((e, i) => new Model3DGroup { Children = new Model3DCollection(e.Surfaces.Select((s, n) => new GeometryModel3D(skin[i][n], Painted(s)))) }).ToArray();
+            skins = who.Eyes.Select((e, i) => new Model3DGroup { Children = new Model3DCollection(e.Surfaces.Select((s, n) => new GeometryModel3D(skin[i][n], paints.Of[s]))) }).ToArray();
             // Room for all he does, seen from where he's looked at.
             Vector3D up = new Vector3D(0, 1, 0), right = Vector3D.CrossProduct(up, back);
             right.Normalize();
@@ -113,29 +173,6 @@ sealed class Preview {
         return new Int32Collection(all);
     }
 
-    static Material Painted(Surface s) {
-        Color color = Color.FromRgb((byte)(s.Color >> 16), (byte)(s.Color >> 8), (byte)s.Color);
-        var plain = new DiffuseMaterial(new SolidColorBrush(color));
-        if (s.Use == Use.None) return plain;
-        int wide = s.Picture.PixelWidth, high = s.Picture.PixelHeight;
-        var pixels = new byte[wide * high * 4];
-        s.Picture.CopyPixels(pixels, wide * 4, 0);
-        if (s.Use == Use.Over) return new MaterialGroup { Children = { plain, Lit(pixels, b => Tiled(b, wide, high, s)) } };
-        for (int i = 3; i < pixels.Length; i += 4) if (!s.SeeThrough || s.Cut) pixels[i] = (byte)(!s.SeeThrough || pixels[i] > 76 ? 255 : 0);
-        return new DiffuseMaterial(Tiled(pixels, wide, high, s)) { Color = color };
-    }
-
-    /* A picture that repeats, or goes on with its outermost dots. */
-    static ImageBrush Tiled(byte[] picture, int wide, int high, Surface s) {
-        const double over = 0.02; // less than this past an edge isn't seen
-        bool across = (s.Clamp & 1) != 0 && s.Places.Any(p => p.X < -over || p.X > 1 + over), down = (s.Clamp & 2) != 0 && s.Places.Any(p => p.Y < -over || p.Y > 1 + over);
-        ImageBrush brush = Stretched(picture, wide, high, across, down);
-        bool flipX = (s.Mirror & 1) != 0 && !across, flipY = (s.Mirror & 2) != 0 && !down;
-        brush.TileMode = flipX ? flipY ? TileMode.FlipXY : TileMode.FlipX : flipY ? TileMode.FlipY : TileMode.Tile;
-        brush.Freeze();
-        return brush;
-    }
-
     Matrix3D[] Bones(int frame) {
         Vector3D move;
         int[][] turns = model.Turns(frame, out move);
@@ -155,26 +192,14 @@ sealed class Preview {
     }
 
     /* The game doesn't light Mario's pictures: black where they go, then the picture as light of its own. */
-    static MaterialGroup Painted(byte[] picture) { return Lit(picture, p => Stretched(p, RomModel.PictureSize, RomModel.PictureSize, true, true)); }
-
-    static MaterialGroup Lit(byte[] picture, Func<byte[], ImageBrush> brush) {
+    static MaterialGroup Painted(byte[] picture) {
+        const int size = RomModel.PictureSize;
         var black = (byte[])picture.Clone();
         for (int i = 0; i < black.Length; i++) if (i % 4 != 3) black[i] = 0;
-        return new MaterialGroup { Children = { new DiffuseMaterial(brush(black)), new EmissiveMaterial(brush(picture)) } };
+        return new MaterialGroup { Children = { new DiffuseMaterial(Paints.Stretched(black, size, size, true, true)), new EmissiveMaterial(Paints.Stretched(picture, size, size, true, true)) } };
     }
 
-    /* Past its edges a picture goes on with its outermost dots, as on the N64. */
-    static ImageBrush Stretched(byte[] picture, int width, int height, bool across, bool down) {
-        int wide = across ? 3 * width : width, high = down ? 3 * height : height, left = across ? width : 0, top = down ? height : 0;
-        var all = new byte[wide * high * 4];
-        for (int i = 0; i < wide * high; i++) {
-            int x = Math.Max(0, Math.Min(width - 1, i % wide - left)), y = Math.Max(0, Math.Min(height - 1, i / wide - top));
-            Buffer.BlockCopy(picture, (y * width + x) * 4, all, i * 4, 4);
-        }
-        return new ImageBrush(Bitmap(all, wide, high)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(across ? -1 : 0, down ? -1 : 0, across ? 3 : 1, down ? 3 : 1) };
-    }
-
-    static BitmapSource Bitmap(byte[] pixels, int width = RomModel.PictureSize, int height = RomModel.PictureSize) {
+    public static BitmapSource Bitmap(byte[] pixels, int width = RomModel.PictureSize, int height = RomModel.PictureSize) {
         BitmapSource b = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
         b.Freeze();
         return b;

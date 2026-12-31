@@ -63,8 +63,8 @@ struct GLTexture {
     bool filter;
 };
 
-static struct ShaderProgram shader_program_pool[128];
-static uint8_t shader_program_pool_size;
+static struct ShaderProgram shader_program_pool[256]; // more than gfx_pc.c asks for
+static uint16_t shader_program_pool_size;
 static GLuint opengl_vbo;
 
 static int tex_cache_size = 0;

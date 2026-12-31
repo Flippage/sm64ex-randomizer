@@ -43,9 +43,8 @@ Four things will still be different for each of you, because the original random
 ## Playing as someone else
 
 Put character files (ending in `_geo.bin`) in the `characters` folder next to the launcher, then pick one under **Looks** to
-see it move in the launcher.
-The file's name is the character's name, and it has to be the same on your friends' PCs for share codes to find it. You can
-change characters during a run.
+see it move in the launcher. The file's name is the character's name, and it has to be the same on your friends' PCs for
+share codes to find it. You can change characters during a run.
 
 No characters come with the game. You can turn your own models into them with Character Painter, in `model-tool`.
 

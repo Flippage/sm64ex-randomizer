@@ -27,7 +27,7 @@ public static class Characters {
             return found;
         }
         var all = files.Select(f => new { File = f, Start = Without(Without(System.IO.Path.GetFileName(f), ".bin"), "_geo") });
-        foreach (var one in all.Where(a => Key(a.Start) != "").OrderBy(a => NameOf(a.Start), StringComparer.OrdinalIgnoreCase).ThenByDescending(a => a.File, StringComparer.OrdinalIgnoreCase)) {
+        foreach (var one in all.Where(a => Key(a.Start) != "" && Key(NameOf(a.Start)) != "").OrderBy(a => NameOf(a.Start), StringComparer.OrdinalIgnoreCase).ThenByDescending(a => a.File, StringComparer.OrdinalIgnoreCase)) {
             string name = NameOf(one.Start), first = name;
             for (int n = 2; Find(found, name) != null; n++) name = first + " " + n;
             found.Add(new Character { Name = name, Path = one.File, Colors = ReadColors(System.IO.Path.Combine(folder, one.Start + "_colors.txt")) });
@@ -77,7 +77,7 @@ public static class Characters {
 
     /* For the game. The name goes into the run; without a file it's played as Mario. */
     public static string Arguments(Character character, string name) {
-        return " --play-as \"" + name.Replace("\"", "") + "\"" + (character == null ? "" : " --character \"" + character.Path + "\""
+        return " --play-as \"" + name.Replace("\"", "").TrimEnd('\\') + "\"" + (character == null ? "" : " --character \"" + character.Path + "\""
             + (character.Colors == "" ? "" : " --character-colors " + character.Colors));
     }
 }

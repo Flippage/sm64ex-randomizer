@@ -200,6 +200,10 @@ static class LauncherTests {
             Eq(Characters.Find(Characters.In(folder), "Yoshi"), null, "or not");
             Eq(Characters.Arguments(Characters.In(folder)[3], "Wario"), " --play-as \"Wario\" --character \"" + Path.Combine(folder, "Wario.BIN") + "\"", "what the game gets");
             Eq(Characters.Arguments(null, "Yoshi"), " --play-as \"Yoshi\"", "a run remembers a character that's gone");
+            Eq(Characters.Arguments(null, "a\\\"b\\\\"), " --play-as \"a\\b\"", "nothing in a name ends it early");
+            string signs = Path.Combine(folder, new string('!', 70) + "Bowser.bin");
+            File.WriteAllText(signs, "");
+            Eq(names().Contains("!"), false, "a name needs letters");
             Eq(Characters.Arguments(null, ""), " --play-as \"\"", "Mario");
         } finally {
             Directory.Delete(folder, true);
@@ -320,6 +324,9 @@ static class LauncherTests {
         var loop = new Actor().List("a", 0xDE000000u, "a", end, 0u).Tree("geo", 0x0Bu, 4u, 0x115u, "a", 5u, 1u).Done();
         var tower = new Actor().Tree("geo", 0x0Bu, 4u, 0u, "geo", 5u, 1u).Done();
         var deep = new Actor().Tree("geo", Enumerable.Range(0, 100000).Select(i => (object)(i % 2 == 0 ? 0x0Bu : 4u)).ToArray()).Done();
+        Func<uint, uint, byte[]> piece = (start, ends) => new Actor().Corners("c", corners).List("dl", three, "c", tri, 0u, end, 0u).Tree("piece", 0x115u, "dl", ends).Tree("geo", 0x0Bu, 4u, start, "piece", 5u, 1u).Done();
+        Eq(Broken(piece(0u, 1u)) + " " + Broken(piece(0x102u, 3u)), "False False", "pieces that end as the game wants");
+        Eq(Broken(piece(0u, 3u)) + " " + Broken(piece(0x102u, 1u)), "True True", "and ones that don't");
         foreach (byte[] bad in new[] { loop, tower, deep, new byte[0], Encoding.ASCII.GetBytes("DYNOSBIN"), plain.Take(40).ToArray() }) Eq(Broken(bad), true, "a broken character");
         var random = new Random(5);
         for (int i = 0; i < 3000; i++) {
@@ -327,6 +334,45 @@ static class LauncherTests {
             for (int n = 0; n < 1 + i % 4; n++) hurt[random.Next(hurt.Length)] = (byte)random.Next(256);
             Broken(Packed(hurt)); // or not, but it has to come back
         }
+    }
+
+    /* Pictures can be made to take far more memory than their file. */
+    static void CharacterPictures() {
+        const uint end = 0xDF000000;
+        Func<string, object[]> show = p => new object[] { 0xFC127E24u, 0xFFFFF9FCu, 0xFD100000u, p, 0xF5100000u, 0x07000000u, 0xF3000000u, 0x077FF080u, 0xF5100000u, 0x00080200u, 0xF2000000u, 0x0007C07Cu,
+                                                      0xD7000002u, 0xFFFFFFFFu, 0x01003006u, "c", 0x05000204u, 0u };
+        int[] far = { 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 9999, 0, 0, 10, 0, 0, 0, 9999 };
+        // many surfaces of different colors with one picture, held at its edges
+        var one = new Actor().Corners("c", far).Picture("p", Png(256, 256));
+        var list = new System.Collections.Generic.List<object>();
+        for (int i = 0; i < 100; i++) { one.Light("l" + i, (byte)i, 0, 0); list.AddRange(new object[] { 0xDC08060Au, "1+l" + i }); list.AddRange(show("p")); }
+        list.AddRange(new object[] { end, 0u });
+        CharacterModel m = CharacterModel.Read(one.List("dl", list.ToArray()).Tree("geo", 0x0Bu, 4u, 0x115u, "dl", 5u, 1u).Done(), "");
+        var paints = new Paints(m);
+        Eq(paints.Of.Count + " " + paints.Of.Values.Select(p => ((System.Windows.Media.Media3D.DiffuseMaterial)p).Brush).Distinct().Count(), "100 1", "surfaces share their picture");
+        Eq(paints.Of.Values.All(p => p.IsFrozen), true, "and are ready for the window");
+
+        var many = new Actor().Corners("c", far);
+        list.Clear();
+        for (int i = 0; i < 40; i++) { many.Picture("p" + i, Png(512, 512)); list.AddRange(show("p" + i)); }
+        list.AddRange(new object[] { end, 0u });
+        m = CharacterModel.Read(many.List("dl", list.ToArray()).Tree("geo", 0x0Bu, 4u, 0x115u, "dl", 5u, 1u).Done(), "");
+        string what = "drawn";
+        try { new Paints(m); } catch (InvalidDataException) { what = "refused"; }
+        Eq(what, "refused", "more than the window has room for");
+
+        var huge = new Actor().Corners("c", far);
+        list.Clear();
+        for (int i = 0; i < 5; i++) { huge.Picture("p" + i, Png(4096, 4096)); list.AddRange(show("p" + i)); }
+        list.AddRange(new object[] { end, 0u });
+        Eq(Broken(huge.List("dl", list.ToArray()).Tree("geo", 0x0Bu, 4u, 0x115u, "dl", 5u, 1u).Done()), true, "more than the game takes");
+
+        // colors alone can't make it endless either
+        var colors = new Actor().Corners("c", far);
+        list.Clear();
+        for (int i = 0; i < 3000; i++) { colors.Light("l" + i, (byte)i, (byte)(i >> 8), 0); list.AddRange(new object[] { 0xDC08060Au, "1+l" + i, 0x01003006u, "c", 0x05000204u, 0u }); }
+        list.AddRange(new object[] { end, 0u });
+        Eq(Broken(colors.List("dl", list.ToArray()).Tree("geo", 0x0Bu, 4u, 0x115u, "dl", 5u, 1u).Done()), true, "too many surfaces");
     }
 
     static bool Broken(byte[] file) {
@@ -598,6 +644,7 @@ static class LauncherTests {
         CharacterCodes();
         CharacterFiles();
         CharacterModels();
+        CharacterPictures();
         Slots();
         Arguments();
         Console.WriteLine("{0} launcher: {1} checks, {2} failed", failed == 0 ? "PASS" : "FAIL", checks, failed);

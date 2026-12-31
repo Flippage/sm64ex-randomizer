@@ -9,7 +9,6 @@
 #include "game/rendering_graph_node.h"
 #include "pc/cliopts.h"
 #include "seq_ids.h"
-#include "rando_launch.h"
 
 extern Lights1 mario_blue_lights_group, mario_red_lights_group, mario_white_lights_group, mario_brown1_lights_group,
     mario_beige_lights_group, mario_brown2_lights_group;

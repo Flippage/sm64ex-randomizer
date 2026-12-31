@@ -145,7 +145,7 @@ void rando_launch_prepare(const char *saveFolder) {
     /* before anything is erased for a new run */
     char problem[200] = "";
     if (gCLIOpts.Character[0] != '\0' && !rando_character_load(gCLIOpts.Character, gCLIOpts.CharacterColors, problem))
-        rando_refuse("This character can't be used.\n%s\n\n%s", problem, gCLIOpts.Character);
+        rando_refuse("This character can't be used.\n%s", problem);
 }
 
 static void start_new_run(void) {
