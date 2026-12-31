@@ -2,7 +2,7 @@
 //! The window: open a model, paint its parts, place its joints, save it as a character.
 use eframe::egui::{self, Color32, Key, PointerButton, RichText, Sense, Stroke};
 use glam::{vec2, Vec2, Vec3};
-use model_tool::{model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, REMOVED, UNPAINTED};
+use model_tool::{apart::Apart, model, pack, paint::{self, Canvas}, parts::{COUNT, PARTS}, skeleton::Skeleton, view::{self, Camera, Painter, SharedPainter}, REMOVED, UNPAINTED};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -18,6 +18,8 @@ struct App {
     part: usize,
     /// A triangle of the piece that was clicked.
     piece: Option<usize>,
+    /// Extras shown beside the model, while the Pieces tool is used.
+    apart: Option<Apart>,
     /// Which unpainted triangle was shown last.
     shown: usize,
     radius: f32,
@@ -54,7 +56,7 @@ impl App {
         });
         let gl = cc.gl.as_ref().ok_or("This PC's graphics can't show 3D models.")?;
         let mut app = Self {
-            work: None, painter: Arc::new(Mutex::new(Painter::new(gl)?)), tool: Tool::Brush, part: 2, piece: None, shown: 0, radius: 24., mirror: true,
+            work: None, painter: Arc::new(Mutex::new(Painter::new(gl)?)), tool: Tool::Brush, part: 2, piece: None, apart: None, shown: 0, radius: 24., mirror: true,
             lines: true, missing: false, strength: 0.7, bend: [0.; COUNT], walking: false, held: None, painting: false, grip: None, last: Vec2::ZERO,
             message: String::new(), asking: None, leaving: false,
             #[cfg(feature = "script")]
@@ -71,7 +73,7 @@ impl App {
                 self.message = match work.canvas.triangles() { 0..=6000 => String::new(), n => format!("This model has {n} triangles. That's a lot for this game, but it should work.") };
                 self.work = Some(work);
                 (self.bend, self.walking) = ([0.; COUNT], false);
-                (self.piece, self.shown) = (None, 0);
+                (self.piece, self.apart, self.shown) = (None, None, 0);
             }
             Err(e) => self.message = e,
         }
@@ -170,6 +172,8 @@ impl App {
                 (Tool::Move, "Try it", "See how it moves"),
             ] { if ui.selectable_label(self.tool == tool, name).on_hover_text(tip).clicked() { self.tool = tool; } }
         });
+        // painting and joints need everything in its place
+        if self.tool != Tool::Pieces && self.apart.is_some() { self.spread(false); }
         if matches!(self.tool, Tool::Brush | Tool::Erase) { ui.add(egui::Slider::new(&mut self.radius, 2. ..=120.).text("Size").fixed_decimals(0)); }
         if self.tool == Tool::Pieces { self.pieces(ui); }
         if !matches!(self.tool, Tool::Move | Tool::Pieces) { ui.checkbox(&mut self.mirror, "Do both sides at once"); }
@@ -233,7 +237,9 @@ impl App {
             ui.horizontal(|ui| {
                 if ui.button("Turn").on_hover_text("A quarter turn. The character should face you when the view is reset.").clicked() { turn = Some(false); }
                 if ui.button("Tip").on_hover_text("For a model that's lying down").clicked() { turn = Some(true); }
-                if ui.button("Reset view").clicked() { w.camera = Camera { size: w.camera.size, yaw: 0., ..Camera::around(&w.canvas.model) }; }
+                if ui.button("Reset view").clicked() { 
+                    w.camera = match &self.apart { Some(a) => Camera::around_apart(a, &w.canvas.model, w.camera.size), None => Camera { size: w.camera.size, yaw: 0., ..Camera::around(&w.canvas.model) } };
+                }
             });
             let mut percent = w.height / pack::HEIGHT * 100.;
             if ui.add(egui::Slider::new(&mut percent, 50. ..=200.).text("Height").suffix("%").fixed_decimals(0)).on_hover_text("100% is as tall as Mario").changed() {
@@ -243,18 +249,58 @@ impl App {
         }
         if let Some(tip) = turn {
             self.change(|c| c.turn(tip));
+            self.apart = None;
             if let Some(w) = &mut self.work { w.turns.push(tip); w.camera = Camera { size: w.camera.size, ..Camera::around(&w.canvas.model) }; }
         }
     }
 
     fn pieces(&mut self, ui: &mut egui::Ui) {
+        if self.work.is_none() { return; }
+        let mut on = self.apart.is_some();
+        if ui.checkbox(&mut on, "Spread apart").on_hover_text("Shows loose things beside the model, so you can pick what to keep. They stay in their place in the character.").changed() { self.spread(on); }
+        if let (Some(a), Some(w)) = (&self.apart, &self.work) {
+            let left = a.count(&w.canvas.model);
+            let some = a.extras(&w.canvas.model);
+            if left == 0 { ui.label("Nothing is left beside the model."); }
+            else if ui.button(if left == 1 { "Remove the extra".into() } else { format!("Remove all {left} extras") }).on_hover_text("Everything beside the model. Undo brings it back.").clicked() {
+                self.piece = None;
+                self.change(|c| { c.begin(); c.stroke(&some, REMOVED, false); c.end(); });
+            }
+            if left > 0 { ui.label(RichText::new("Is a head, hand or eye beside it? Put that on first.").color(Color32::from_rgb(240, 190, 90))); }
+            let Some(t) = self.piece else { ui.label("Click a thing to keep or remove it."); return };
+            let home = self.apart.as_ref().is_some_and(|a| a.is_home(t));
+            if self.apart.as_ref().is_some_and(|a| a.can_swap(t)) && ui.button(if home { "Take it off" } else { "Put it on" }).on_hover_text("Puts it on the model, or beside it. A hand takes the place of the hand that's there.").clicked() {
+                if let Some(a) = &mut self.apart { a.swap(t); }
+            }
+        }
         let (Some(w), Some(t)) = (&self.work, self.piece) else { ui.label("Click a piece. Drag to move it."); return };
+        if self.apart.is_some() {
+            let gone = w.canvas.model.gone[t];
+            if ui.button(if gone { "Put it back" } else { "Remove it" }).on_hover_text("Delete").clicked() { self.remove_or_put_back(); }
+            return;
+        }
         let removed = w.canvas.is_removed(t);
         if ui.button(if removed { "Put this piece back" } else { "Remove this piece" }).on_hover_text("Delete").clicked() { self.remove_or_put_back(); }
     }
 
+    fn spread(&mut self, on: bool) {
+        let Some(w) = &mut self.work else { return };
+        self.piece = None;
+        self.apart = on.then(|| Apart::new(&w.canvas.model, |t| w.canvas.piece_of(t)));
+        w.camera = match &self.apart {
+            Some(a) => Camera::around_apart(a, &w.canvas.model, w.camera.size),
+            None => Camera { size: w.camera.size, ..Camera::around(&w.canvas.model) },
+        };
+    }
+
     fn remove_or_put_back(&mut self) {
         let Some(t) = self.piece else { return };
+        if let (Some(a), Some(w)) = (&self.apart, &self.work) {
+            let (whole, to) = (a.whole(t), if w.canvas.model.gone[t] { UNPAINTED } else { REMOVED });
+            self.change(|c| { c.begin(); c.stroke(&whole, to, false); c.end(); });
+            if self.work.as_ref().is_some_and(|w| !w.canvas.model.there(t)) { self.piece = None; }
+            return;
+        }
         self.change(|c| { c.begin(); if c.is_removed(t) { c.put_back_piece(t) } else { c.remove_piece(t) } c.end(); });
         if self.work.as_ref().is_some_and(|w| !w.canvas.model.there(t)) { self.piece = None; }
     }
@@ -311,6 +357,10 @@ impl App {
                         (changed, self.painting) = (true, true);
                     },
                     Tool::Brush | Tool::Erase => self.painting = !view::under_brush(&w.canvas.model, &w.camera, at, self.radius).is_empty(),
+                    Tool::Pieces if self.apart.is_some() => {
+                        self.piece = self.apart.as_ref().and_then(|a| a.hit(&w.canvas.model, eye, w.camera.ray(at))).map(|h| h.0);
+                        self.grip = None;
+                    }
                     Tool::Pieces => {
                         self.piece = w.canvas.model.hit(eye, w.camera.ray(at)).map(|h| h.0);
                         self.grip = w.canvas.model.hit(eye, w.camera.ray(at)).map(|h| eye + w.camera.ray(at) * h.1);
@@ -357,7 +407,7 @@ impl App {
             Skeleton::new(w.joints).pose(&self.bend)
         });
         let options = view::Options { paint: if pose.is_some() { 0. } else { self.strength }, missing: self.missing, lines: self.lines && pose.is_none(),
-            piece: self.piece.filter(|_| self.tool == Tool::Pieces).map(|t| w.canvas.piece_of(t)) };
+            piece: self.piece.filter(|_| self.tool == Tool::Pieces), apart: self.apart.as_ref() };
         let (scene, painter) = (view::scene(&w.canvas, &w.camera, pose.as_ref(), &options), self.painter.clone());
         ui.painter().add(egui::PaintCallback {
             rect: area,

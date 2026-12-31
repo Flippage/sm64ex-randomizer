@@ -31,10 +31,12 @@ pub struct Model {
     pub joints: [Option<Vec3>; COUNT],
     /// How much each corner follows each part, when the model's own skeleton tells.
     pub follows: Vec<[f32; COUNT]>,
+    /// Which object of the file each triangle comes from.
+    pub object: Vec<u32>,
 }
 
 #[derive(Default)]
-pub(crate) struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32>, hints: Vec<u8>, pub(crate) follows: Vec<[f32; COUNT]> }
+pub(crate) struct Raw { points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: Vec<[u32; 3]>, material: Vec<u32>, hints: Vec<u8>, pub(crate) follows: Vec<[f32; COUNT]>, object: Vec<u32>, objects: u32 }
 
 impl Raw {
     fn add(&mut self, points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: &[[u32; 3]], material: u32) {
@@ -45,6 +47,7 @@ impl Raw {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn add_painted(&mut self, points: Vec<Vec3>, normals: Vec<Vec3>, uv: Vec<Vec2>, tint: Vec<Vec3>, triangles: &[[u32; 3]], material: u32, hints: &[u8]) {
         let at = self.points.len() as u32;
+        self.objects += 1;
         let flat = normals.len() != points.len();
         let uv_at = |i: usize| uv.get(i).copied().unwrap_or(Vec2::ZERO);
         let tint_at = |i: usize| tint.get(i).copied().unwrap_or(Vec3::ONE);
@@ -71,6 +74,7 @@ impl Raw {
                 self.triangles.push(t.map(|c| c + at));
             }
             self.material.push(material);
+            self.object.push(self.objects);
             self.hints.push(hints.get(i).copied().unwrap_or(UNPAINTED));
         }
     }
@@ -84,7 +88,7 @@ impl Raw {
         if materials.is_empty() { materials.push(Material::plain([200; 3])); }
         if self.follows.len() != self.points.len() { self.follows = vec![[0.; COUNT]; self.points.len()]; }
         let gone = vec![false; self.triangles.len()];
-        let mut m = Model { follows: self.follows, gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
+        let mut m = Model { object: self.object, follows: self.follows, gone, show_gone: false, hints: self.hints, joints: [None; COUNT], points: self.points, normals: self.normals, uv: self.uv, tint: self.tint, triangles: self.triangles, material: self.material, materials, weld: vec![] };
         m.join_corners();
         Ok(m)
     }

@@ -15,7 +15,8 @@ changed. **Stretchy joints** lets the skin bend over the joints, following the m
 skeleton or, without one, the edges between painted parts. Turned off, every part is stiff, and **Fill gaps at the joints**
 rounds the ends inside them.
 
-Models often come with extra bits. **Pieces** moves or removes a loose piece, and painting with **Remove** takes away exact
+Models often come with extra bits. In **Pieces**, **Spread apart** shows them beside the model, so you can remove them all
+or put one back on. Without it, **Pieces** moves or removes a loose piece, and painting with **Remove** takes away exact
 triangles. **Paint the rest** finishes places that can't be seen.
 
 Limits so far: one face, one hand shape, no special looks for the wing, metal or vanish cap, and triangles can't be cut in two.

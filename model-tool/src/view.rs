@@ -1,5 +1,5 @@
 //! The camera, finding what's under the brush, and drawing the model.
-use crate::{model::Model, paint::Canvas, parts::{COUNT, PARTS}, REMOVED, UNPAINTED};
+use crate::{apart::Apart, model::Model, paint::Canvas, parts::{COUNT, PARTS}, REMOVED, UNPAINTED};
 use eframe::glow::{self, HasContext};
 use glam::{vec2, Affine3A, Mat4, Vec2, Vec3};
 use std::sync::Arc;
@@ -14,6 +14,13 @@ impl Camera {
     pub fn around(m: &Model) -> Self {
         let (a, b) = m.bounds();
         Self { yaw: 0.35, pitch: 0.12, far: m.size() * 1.9, target: (a + b) / 2., size: vec2(1., 1.) }
+    }
+
+    /// Shows everything from the front while it's spread apart.
+    pub fn around_apart(a: &Apart, m: &Model, size: Vec2) -> Self {
+        let (wide, target) = a.bounds(m);
+        let far = wide.y.max(wide.x * size.y / size.x.max(1.)) / 2. / (LENS / 2.).tan() * 1.12 + m.size() * 0.3;
+        Self { yaw: 0., pitch: 0., far, target, size }
     }
 
     fn back(&self) -> Vec3 {
@@ -100,7 +107,8 @@ const NUMBERS: usize = 15;
 /// What's sent to the graphics card, sorted by material: place, direction, picture place, model color, paint.
 pub struct Scene { numbers: Vec<f32>, runs: Vec<(u32, i32, i32)>, camera: Mat4, light: Vec3, size: f32 }
 
-pub struct Options { pub paint: f32, pub missing: bool, pub lines: bool, pub piece: Option<u32> }
+/// `piece` is a triangle on what's picked.
+pub struct Options<'a> { pub paint: f32, pub missing: bool, pub lines: bool, pub piece: Option<usize>, pub apart: Option<&'a Apart> }
 
 pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &Options) -> Scene {
     let m = &c.model;
@@ -115,20 +123,21 @@ pub fn scene(c: &Canvas, camera: &Camera, pose: Option<&[Affine3A; COUNT]>, o: &
         let part = c.paint[t];
         let color = Vec3::from(m.materials[material as usize].color.map(|c| c as f32 / 255.));
         let (paint, strength) = match part {
-            _ if o.piece == Some(c.piece_of(t)) => (Vec3::new(1., 0.95, 0.4), 0.6),
+            _ if o.piece.is_some_and(|p| o.apart.map_or(c.piece_of(p) == c.piece_of(t), |a| a.thing_of(p) == a.thing_of(t))) => (Vec3::new(1., 0.95, 0.4), 0.6),
             REMOVED => (Vec3::new(0.75, 0.1, 0.1), 0.75),
             UNPAINTED if o.missing => (Vec3::new(1., 0., 0.85), 1.),
             UNPAINTED => (Vec3::ONE, 0.),
             p => (Vec3::from(PARTS[p as usize].color.map(|c| c as f32 / 255.)), if o.missing { 0.25 } else { o.paint }),
         };
         let place = pose.filter(|_| (part as usize) < COUNT).map_or(Affine3A::IDENTITY, |p| p[part as usize]);
+        let beside = o.apart.map_or(Vec3::ZERO, |a| a.offset(t));
         for corner in m.triangles[t].map(|c| c as usize) {
             let (mut at, mut way) = (place.transform_point3(m.points[corner]), place.transform_vector3(m.normals[corner]));
             if let (Some(f), Some(pose)) = (follows.as_ref().map(|f| &f[corner]).filter(|f| !f.is_empty()), pose) {
                 at = f.iter().map(|(p, share)| pose[*p].transform_point3(m.points[corner]) * *share).sum();
                 way = f.iter().map(|(p, share)| pose[*p].transform_vector3(m.normals[corner]) * *share).sum();
             }
-            numbers.extend(at.to_array());
+            numbers.extend((Vec3::from(at) + beside).to_array());
             numbers.extend(way.to_array());
             numbers.extend(m.uv[corner].to_array());
             numbers.extend((color * m.tint[corner]).to_array());
