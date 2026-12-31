@@ -21,10 +21,15 @@
 #define MAX_FILE (16 << 20)
 #define MAX_UNPACKED (64 << 20)
 #define MAX_ITEMS 4096
+#define MAX_NODES 4000
+#define MAX_DEPTH 28 /* the game has room for 32 */
+#define MAX_DRAWN 500000
 #define PARTS 8 /* pants, shirt, gloves, shoes, hair, skin, cap, emblem */
 
 enum Kind { KIND_LIGHTS = 1, KIND_TEXTURE, KIND_VERTICES, KIND_LIST, KIND_GEO };
 enum { CODE_FUNCTION = 0x434E5546, CODE_POINTER = 0x52544E50, CODE_SAME_TEXTURE = 0x52584554 };
+
+enum { IS_NUMBER, IS_LIST, IS_GEO, IS_FUNCTION }; /* IS_FUNCTION + its number */
 
 struct Item {
     enum Kind kind;
@@ -32,6 +37,9 @@ struct Item {
     size_t at;    /* where its contents start in the file */
     u32 count;
     void *data;
+    u8 *what;     /* for a layout: what each of its words is */
+    u32 cost;     /* for a display list: how much there is to draw with it, or 0 before it's counted */
+    bool counting;
     int width, height;
 };
 
@@ -39,7 +47,7 @@ static struct Item *sItems;
 static int sItemCount;
 static const GeoLayout *sGeo;
 static Lights1 sPartLights[PARTS];
-static u8 sNoPalette[8192];
+static u8 sNoPalette[65536]; /* as much as a texture can load */
 
 /* Reading. Going past the end sets `bad` and gives zeros. */
 static const u8 *sFile;
@@ -176,6 +184,7 @@ static void list_items(void) {
             item->count = read_u32();
             if (item->count == 0 || item->count > sSize) { fail("Part of it is empty", item->name); return; }
             item->data = calloc(item->count, each);
+            if (item->kind == KIND_GEO) item->what = calloc(item->count, 1);
             for (u32 i = 0; i < item->count && !sBad; i++) {
                 char name[256];
                 if (item->kind == KIND_VERTICES) { take(16); continue; }
@@ -282,10 +291,142 @@ static void fill_list(struct Item *item) {
 static void fill_geo(struct Item *item) {
     for (u32 i = 0; i < item->count && !sBad; i++) {
         struct Item *to;
-        u32 part;
+        u32 part, start[2] = { 0 };
+        memcpy(start, sFile + sAt, sSize - sAt < 8 ? sSize - sAt : 8);
         ((GeoLayout *) item->data)[i] = read_value(&to, &part);
         if (to != NULL && to->kind != KIND_LIST && to->kind != KIND_GEO) fail("It points at the wrong thing", item->name);
+        item->what[i] = to != NULL ? (to->kind == KIND_LIST ? IS_LIST : IS_GEO) : start[0] == CODE_FUNCTION ? IS_FUNCTION + start[1] : IS_NUMBER;
     }
+}
+
+static struct Item *find_data(uintptr_t data) {
+    for (int i = 0; i < sItemCount; i++)
+        if ((uintptr_t) sItems[i].data == data && sItems[i].kind != KIND_TEXTURE) return &sItems[i];
+    return NULL;
+}
+
+/* A list that draws itself never ends, and lists of lists of lists can be endless too. */
+static u32 count_list(struct Item *item, int depth) {
+    if (sBad || item->cost != 0) return item->cost;
+    if (item->counting || depth > 16) { fail("It draws itself", item->name); return 0; }
+    item->counting = true;
+    u32 cost = item->count;
+    for (u32 i = 0; i < item->count && !sBad; i++) {
+        Gfx *g = (Gfx *) item->data + i;
+        if (g->words.w0 >> 24 == 0xDE) cost += count_list(find_data(g->words.w1), depth + 1);
+        if (cost > MAX_DRAWN) { fail("It's too big", item->name); break; }
+    }
+    item->counting = false;
+    return item->cost = cost;
+}
+
+/* Goes through a layout as the game will, which trusts it completely. */
+static struct {
+    int depth, nodes, commands;
+    u32 drawn;
+    bool has[MAX_DEPTH + 2]; /* a part at this depth, that others can go in */
+    u8 needs[MAX_DEPTH + 2]; /* the command that has to come next at this depth */
+} sWalk;
+
+static bool walk(struct Item *item, int calls);
+
+static bool walk_command(struct Item *item, u32 *at, int calls) {
+    static const u8 sizes[0x21] = { 2, 1, 2, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 2, 2, 0, 4, 2, 2, 3, 2, 2, 2, 0, 2, 0, 2, 0, 3, 2, 2, 4, 1 };
+    const GeoLayout *w = (const GeoLayout *) item->data + *at;
+    const u8 *what = item->what + *at;
+    u32 op = w[0] & 0xFF, params = w[0] >> 8 & 0xFF, size = op <= 0x20 ? sizes[op] : 0;
+    s16 number = (s16) (w[0] >> 16);
+    int list = -1; /* where a display list is */
+    if (what[0] != IS_NUMBER || size == 0) return fail("It has parts this game can't use", item->name);
+    if ((op == 0x11 || op == 0x12 || op == 0x14 || op == 0x1D) && params & 0x80) list = size++;
+    if (op == 0x10) {
+        int fields = params >> 4 & 7;
+        if (fields > 3) return fail("It has parts this game can't use", item->name);
+        size = fields == 0 ? 4 : fields == 3 ? 1 : 2;
+        if (params & 0x80) list = size++;
+    }
+    if (op == 0x13) list = 2;
+    if (op == 0x15) list = 1;
+    if (*at + size > item->count) return fail("Part of it has no end", item->name);
+    *at += size;
+    /* where something other than a number belongs */
+    int function = op == 0x0E || op == 0x18 ? 1 : op == 0x1C ? 2 : -1;
+    for (int i = 1; i < (int) size; i++) {
+        bool right = i == list ? what[i] == IS_LIST || (what[i] == IS_NUMBER && w[i] == 0)
+                   : i == function ? what[i] >= IS_FUNCTION || (what[i] == IS_NUMBER && w[i] == 0)
+                   : op <= 0x02 ? what[i] == IS_GEO : what[i] == IS_NUMBER;
+        if (!right) return fail("It points at the wrong thing", item->name);
+    }
+    if (list >= 0) {
+        if ((op == 0x13 || op == 0x15 ? params : params & 0xF) >= 8) return fail("It has parts this game can't use", item->name);
+        if (w[list] != 0) sWalk.drawn += count_list(find_data(w[list]), 0);
+        if (sWalk.drawn > MAX_DRAWN) return fail("It's too big", "");
+    }
+
+    int d = sWalk.depth;
+    switch (op) {
+        case 0x00: case 0x02: {
+            if (op == 0x02 && params != 1) return fail("It has parts this game can't use", item->name);
+            bool ok = walk(find_data(w[1]), calls + 1);
+            return ok && ((op == 0x02 || sWalk.depth == d) || fail("Its parts don't fit together", item->name));
+        }
+        case 0x04:
+            if (!sWalk.has[d] || d == MAX_DEPTH) return fail("Its parts don't fit together", item->name);
+            sWalk.depth++;
+            sWalk.has[d + 1] = false;
+            sWalk.needs[d + 1] = 0;
+            return true;
+        case 0x05:
+            if (d == 0 || sWalk.needs[d] != 0) return fail("Its parts don't fit together", item->name);
+            sWalk.depth--;
+            return true;
+        case 0x07:
+            if (!sWalk.has[d]) return fail("Its parts don't fit together", item->name);
+            return true;
+        case 0x1A: case 0x1E: case 0x1F: return true;
+    }
+
+    /* the others add a part */
+    if (sWalk.needs[d] != 0 && sWalk.needs[d] != op) return fail("Its parts don't fit together", item->name);
+    sWalk.needs[d] = 0;
+    sWalk.has[d] = true;
+    if (++sWalk.nodes > MAX_NODES) return fail("It's too big", "");
+    if (op == 0x16) {
+        if (!((number >= 0 && number <= 2) || (number >= 10 && number <= 12) || number == 99)) return fail("It has parts this game can't use", item->name);
+    }
+    if (function < 0 || w[function] == 0) return true;
+    /* each of the game's functions counts on being in the right place, with a number it knows */
+    int most = 1;
+    bool right;
+    switch (what[function] - IS_FUNCTION) {
+        case 1: case 2: case 7: case 8: right = op == 0x0E; break;
+        case 5: right = op == 0x0E; most = 0x7FFF; break;
+        case 10: right = op == 0x1C; number = params; most = 0; break;
+        case 3: case 4: case 100: case 101: right = op == 0x18; sWalk.needs[d] = 0x12; break;
+        case 9: right = op == 0x18; most = 3; sWalk.needs[d] = 0x12; break;
+        case 6: right = op == 0x18; most = 2; sWalk.needs[d] = 0x1D; break;
+        case 0: right = op == 0x18; break;
+        default: right = op == 0x18; most = 0x7FFF; break;
+    }
+    if (d == 0 && sWalk.needs[d] != 0) return fail("Its parts don't fit together", item->name); /* nothing comes next to the first */
+    return (right && number >= 0 && number <= most) || fail("It points at the wrong thing", item->name);
+}
+
+static bool walk(struct Item *item, int calls) {
+    if (calls > 6) return fail("It's made of itself", item->name);
+    for (u32 at = 0; at < item->count;) {
+        u32 op = ((GeoLayout *) item->data)[at] & 0xFF;
+        if (item->what[at] == IS_NUMBER && (op == 0x01 || op == 0x03)) return true;
+        if (++sWalk.commands > MAX_NODES * 4) return fail("It's too big", "");
+        if (!walk_command(item, &at, calls)) return false;
+    }
+    return fail("Part of it has no end", item->name);
+}
+
+static bool walk_all(struct Item *whole) {
+    memset(&sWalk, 0, sizeof(sWalk));
+    if (!walk(whole, 0)) return false;
+    return (sWalk.nodes > 0 && sWalk.needs[0] == 0 && sWalk.depth == 0) || fail("Its parts don't fit together", "");
 }
 
 static void fill_items(void) {
@@ -347,6 +488,7 @@ bool rando_character_load(const char *path, const char *colors, char problem[200
     /* the whole model comes last, after the pieces it's made of */
     struct Item *last = sItemCount > 0 ? &sItems[sItemCount - 1] : NULL;
     if (!sBad && (last == NULL || last->kind != KIND_GEO)) fail("It has no model in it", "");
+    if (!sBad) walk_all(last);
     free((void *) sFile);
     sFile = NULL;
     if (sBad) return false;

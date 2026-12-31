@@ -43,6 +43,10 @@ sealed class Launcher {
     readonly TextBlock code, note;
     readonly CheckBox dark;
     readonly Preview preview;
+    readonly string characterFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "characters");
+    List<Character> characters = new List<Character>();
+    ComboBox who; // Mario, the characters, and last the one that isn't here or is a secret
+    TextBlock whoHelp;
     CheckBox fullscreen, freeCamera, drawFar, textureFix; // for this PC, so they aren't in the code and change any run
 
     RunPlan plan = new RunPlan();  // what's on screen
@@ -135,7 +139,7 @@ sealed class Launcher {
         Find<Button>("CopyCode").Click += (s, e) => CopyCode();
         Find<Button>("PasteCode").Click += (s, e) => UseCode(ReadClipboard());
         newRun.Click += (s, e) => StartNew();
-        continueRun.Click += (s, e) => Start("--slot " + (slot + 1) + " --continue");
+        continueRun.Click += (s, e) => Start("--slot " + (slot + 1) + " --continue" + PlayAs(IsChanged ? slots[slot].Plan : plan));
         Find<Button>("AskNo").Click += (s, e) => Answer(askedNo);
         Find<Button>("AskYes").Click += (s, e) => Answer(askedYes);
         Find<Button>("ChangeRom").Click += (s, e) => AskRom("Choose a ROM",
@@ -151,6 +155,11 @@ sealed class Launcher {
         };
 
         draft.Seed = random.Next(RunPlan.SeedMax + 1);
+        try {
+            Directory.CreateDirectory(characterFolder); // so it's there to put them in
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) {
+        }
         Recall();
         gameRunning = IsGameRunning();
         ReadFiles();
@@ -216,6 +225,7 @@ sealed class Launcher {
 
     void AddGroup(Panel panel, string group, params string[] order) {
         panel.Children.Add(new TextBlock { Text = group, FontSize = 18, Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 18, 0, 4) });
+        if (group == "Looks") AddCharacters(panel);
         foreach (Option option in Option.All.Where(o => o.Group == group).OrderBy(o => Array.IndexOf(order, o.Key))) {
             string key = option.Key;
             Control control;
@@ -226,17 +236,91 @@ sealed class Launcher {
                 box.Unchecked += flip;
                 control = box;
             } else {
-                var list = new ComboBox { Style = StyleOf("List"), ItemsSource = option.Choices };
+                ComboBox list = NewList();
+                list.ItemsSource = option.Choices;
                 list.SelectionChanged += (s, e) => { if (!filling) Change(p => p[key] = list.SelectedIndex); };
-                list.PreviewMouseWheel += (s, e) => { // scrolling past a list mustn't change it
-                    if (list.IsDropDownOpen) return;
-                    e.Handled = true;
-                    ((UIElement)list.Parent).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
-                };
                 control = list;
             }
             controls[key] = control;
             rows[key] = AddRow(panel, option.Name, option.Help, group != "Levels", control);
+        }
+    }
+
+    ComboBox NewList() {
+        var list = new ComboBox { Style = StyleOf("List") };
+        list.PreviewMouseWheel += (s, e) => { // scrolling past a list mustn't change it
+            if (list.IsDropDownOpen) return;
+            e.Handled = true;
+            ((UIElement)list.Parent).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        };
+        return list;
+    }
+
+    const string WhoHelp = "Play as anyone in your characters folder. You can change this during a run.";
+
+    void AddCharacters(Panel panel) {
+        who = NewList();
+        who.SelectionChanged += (s, e) => {
+            int n = who.SelectedIndex;
+            if (!filling && n >= 0 && n <= characters.Count) Change(p => p.Character = n == 0 ? "" : characters[n - 1].Name);
+        };
+        Panel row = AddRow(panel, "Character", WhoHelp, true, who);
+        whoHelp = row.Children.OfType<TextBlock>().First();
+        whoHelp.Margin = new Thickness(0, 1, 0, 0);
+        AutomationProperties.SetAutomationId(whoHelp, "WhoHelp");
+        AutomationProperties.SetLiveSetting(whoHelp, AutomationLiveSetting.Polite);
+        var open = new Button { Style = Find<Button>("ChangeRom").Style, Content = "Open characters folder", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5) };
+        open.Click += (s, e) => OpenCharacters();
+        DockPanel.SetDock(open, Dock.Bottom);
+        row.Children.Insert(0, open); // the lowest
+    }
+
+    void OpenCharacters() {
+        try {
+            Directory.CreateDirectory(characterFolder);
+            using (Process.Start(new ProcessStartInfo(characterFolder) { UseShellExecute = true })) { }
+        } catch (Exception e) {
+            if (!(e is IOException || e is UnauthorizedAccessException || e is Win32Exception)) throw;
+            ShowProblem("The characters folder couldn't be opened. " + e.Message);
+        }
+    }
+
+    /* A character from a friend's code stays a secret until the game shows it. */
+    void ShowWho() {
+        plan.LookFor(characters);
+        Character character = Characters.Find(characters, plan.Character);
+        bool missing = character == null && (plan.IsSecret || plan.Character != "");
+        var names = new List<string> { "Mario" };
+        names.AddRange(characters.Select(c => c.Name));
+        if (plan.IsSecret) names.Add("Surprise");
+        else if (missing) names.Add(plan.Character);
+        if (who.ItemsSource == null || !names.SequenceEqual((IEnumerable<string>)who.ItemsSource)) who.ItemsSource = names;
+        who.SelectedIndex = plan.IsSecret || missing ? names.Count - 1 : character == null ? 0 : characters.IndexOf(character) + 1;
+        string help = !missing ? plan.IsSecret ? "Your friend picked someone. You'll see who in the game." : WhoHelp
+                    : "You don't have " + (plan.IsSecret ? "the character your friend picked" : plan.Character) + ", so you'll play as Mario.";
+        whoHelp.SetResourceReference(TextBlock.ForegroundProperty, missing ? "Gold" : "Soft");
+        if (whoHelp.Text != help) {
+            whoHelp.Text = help;
+            AutomationProperties.SetHelpText(who, help);
+            if (help != WhoHelp) Say(whoHelp);
+        }
+        bool mario = character == null;
+        Find<UIElement>("MarioView").Visibility = mario ? Visibility.Visible : Visibility.Hidden;
+        Find<UIElement>("SomeoneView").Visibility = mario ? Visibility.Collapsed : Visibility.Visible;
+        Find<TextBlock>("SomeoneName").Text = mario ? "" : plan.IsSecret ? "?" : character.Name;
+        Find<TextBlock>("SomeoneName").FontSize = plan.IsSecret ? 104 : 30;
+    }
+
+    string PlayAs(RunPlan p) {
+        p.LookFor(characters);
+        return Characters.Arguments(Characters.Find(characters, p.Character), p.Character);
+    }
+
+    /* Whether what's on screen needs a new run. Who you play as doesn't. */
+    bool IsChanged {
+        get {
+            SaveSlot file = slots[slot];
+            return file.State == SlotState.Run && (plan.Rules != file.Plan.Rules || plan.Looks != file.Plan.Looks);
         }
     }
 
@@ -277,7 +361,7 @@ sealed class Launcher {
     void Change(Action<RunPlan> change) {
         RunPlan before = plan.Copy();
         change(plan);
-        if (plan.Code != before.Code) plan.Layout = RunPlan.NewLayout; // only new runs change
+        if (plan.Rules != before.Rules) plan.Layout = RunPlan.NewLayout; // only new runs change
         draft = plan.Copy();
         problem = null;
         Refresh();
@@ -301,6 +385,7 @@ sealed class Launcher {
     }
 
     void ReadFiles() {
+        characters = Characters.In(characterFolder);
         for (int i = 0; i < 4; i++) {
             slots[i] = SaveSlot.Read(saveFolder, i + 1);
             SaveSlot s = slots[i];
@@ -359,7 +444,9 @@ sealed class Launcher {
         for (int i = 0; i < presets.Count; i++) SetOn(presets[i], i == preset);
         SetOn(customPill, true);
         customPill.Visibility = preset == RunPlan.Custom ? Visibility.Visible : Visibility.Hidden;
+        ShowWho();
         code.Text = plan.Code;
+        AutomationProperties.SetName(code, "Share code " + plan.Code);
         preview.Show(plan);
         Find<UIElement>("LooksHint").Visibility = plan["Mario"] == 0 && plan["Coins"] == 0 ? Visibility.Visible : Visibility.Hidden;
 
@@ -369,7 +456,7 @@ sealed class Launcher {
         newRun.IsEnabled = continueRun.IsEnabled = (hasGame || game.IsRelease) && !gameRunning; // Start makes a missing game again
         Find<Button>("ChangeRom").IsEnabled = !gameRunning; // it can't be replaced while it runs
         continueRun.Visibility = hasRun ? Visibility.Visible : Visibility.Collapsed;
-        bool changed = hasRun && (plan.Code != file.Plan.Code || plan.Looks != file.Plan.Looks);
+        bool changed = IsChanged;
         Button main = hasRun && !changed ? continueRun : newRun; // red, and what Enter presses
         foreach (Button b in new[] { newRun, continueRun }) {
             b.IsDefault = b == main;
@@ -442,10 +529,10 @@ sealed class Launcher {
         if (file.State != SlotState.Empty) {
             string erased = file.State == SlotState.Run ? "your run on seed " + file.Plan.Seed + " and its " + CountStars(file.Stars)
                           : file.Stars > 0 ? CountStars(file.Stars) : "what's in it";
-            Ask("Start over in file " + (slot + 1) + "?", "This erases " + erased + ".", "Cancel", null, "Erase and start", StartAsked(plan.NewArguments(slot + 1)));
+            Ask("Start over in file " + (slot + 1) + "?", "This erases " + erased + ".", "Cancel", null, "Erase and start", StartAsked(plan.NewArguments(slot + 1) + PlayAs(plan)));
             return;
         }
-        Start(plan.NewArguments(slot + 1));
+        Start(plan.NewArguments(slot + 1) + PlayAs(plan));
     }
 
     /* What it starts is settled now, whatever changes behind the question. */
@@ -646,6 +733,8 @@ sealed class Launcher {
             ShowProblem("The game couldn't be started. " + e.Message);
             return;
         }
+        draft.LookFor(characters);
+        if (arguments.Contains(" --new ")) draft.Reveal(); // the game does too
         gameRunning = true;
         RunPreview();
         Refresh();
@@ -681,13 +770,14 @@ sealed class Launcher {
         try {
             Directory.CreateDirectory(saveFolder);
             File.WriteAllLines(MemoryFile, new[] { (slot + 1).ToString(), draft.Code, draft.Looks, IsOn(dark) ? "dark" : "light",
-                IsOn(drawFar) ? "draw far" : "draw near", IsOn(textureFix) ? "fixed textures" : "original textures", RomLine + romPath });
+                IsOn(drawFar) ? "draw far" : "draw near", IsOn(textureFix) ? "fixed textures" : "original textures", RomLine + romPath,
+                CharacterLine + (draft.IsSecret ? "" : draft.Character) });
         } catch (IOException) { // only the last choices are lost
         } catch (UnauthorizedAccessException) {
         }
     }
 
-    const string RomLine = "rom ";
+    const string RomLine = "rom ", CharacterLine = "character "; // a secret one is only in the code
 
     void Recall() {
         drawFar.IsChecked = textureFix.IsChecked = true; // until you turn them off
@@ -701,6 +791,8 @@ sealed class Launcher {
             if (lines.Length < 3) return;
             if (int.TryParse(lines[0], out file) && file >= 1 && file <= 4) slot = file - 1;
             if (draft.TryPaste(lines[1].Replace("SMR1-", "SMR2-")) == CodeResult.Ok) draft.TrySetLooks(lines[2]);
+            string chosen = lines.Where(l => l.StartsWith(CharacterLine, StringComparison.Ordinal)).Select(l => l.Substring(CharacterLine.Length)).FirstOrDefault() ?? "";
+            if (chosen != "") draft.Character = chosen;
         } catch (IOException) {
         } catch (UnauthorizedAccessException) {
         }

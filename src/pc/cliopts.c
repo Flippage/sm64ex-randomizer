@@ -20,6 +20,7 @@ static void print_help(void) {
     printf("%-20s\tContinues the run in the save file.\n", "--continue");
     printf("%-20s\tStarts a new run from a share code, erasing the save file.\n", "--new CODE");
     printf("%-20s\tSets Mario colors, music, skies, coins and star colors, such as 1,1,1,1,1.\n", "--looks M,U,S,C,T");
+    printf("%-20s\tPlays as a character instead of Mario.\n", "--character FILE");
     printf("%-20s\tDraws everything in the level, however far away.\n", "--draw-far");
     printf("%-20s\tFixes a few textures that are wrong in the original game.\n", "--texture-fix");
     printf("%-20s\tTurns the camera with the right stick or the C buttons.\n", "--free-camera");
@@ -77,6 +78,9 @@ void parse_cli_opts(int argc, char* argv[]) {
 
         else if (strcmp(argv[i], "--character") == 0 && (i + 1) < argc)
             arg_string("--character", argv[++i], gCLIOpts.Character);
+
+        else if (strcmp(argv[i], "--play-as") == 0 && (i + 1) < argc)
+            gCLIOpts.HasPlayAs = arg_string("--play-as", argv[++i], gCLIOpts.PlayAs);
 
         else if (strcmp(argv[i], "--character-colors") == 0 && (i + 1) < argc)
             arg_string("--character-colors", argv[++i], gCLIOpts.CharacterColors);

@@ -54,10 +54,11 @@ static bool write_run(void) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     const struct RandoLooks *l = &gRandoRun.looks;
     int n = snprintf(text, sizeof(text),
-                     "layout=%d\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n%s",
+                     "layout=%d\nseed=%u\nsettings=%u\nextras=%u\nlooks=%d,%d,%d,%d,%d\n%s%s%s%s",
                      gRandoRun.layout, (unsigned) gRandoRun.seed, (unsigned) rando_settings_pack(&gRandoRun.settings),
                      (unsigned) gRandoRun.extras, l->mario, l->music, l->sky, l->coins, l->stars,
-                     gRandoRun.beaten ? "beaten=1\n" : "");
+                     gRandoRun.beaten ? "beaten=1\n" : "", gRandoRun.character[0] ? "character=" : "", gRandoRun.character,
+                     gRandoRun.character[0] ? "\n" : "");
     rando_slot_path(gRandoRun.slot, "run", path);
     return rando_write_atomic(path, text, n);
 }
@@ -111,6 +112,14 @@ static bool find_number(const char *text, const char *name, u32 max, u32 *out) {
     return value != NULL && read_number(&value, max, out) && at_end(value);
 }
 
+/* One line of text. */
+static void copy_name(char out[sizeof(gRandoRun.character)], const char *name) {
+    size_t n = 0;
+    while (n < sizeof(gRandoRun.character) - 1 && (u8) name[n] >= ' ') n++;
+    memmove(out, name, n);
+    out[n] = '\0';
+}
+
 static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
     char path[PATH_LENGTH], text[FILE_LENGTH];
     wchar_t wide[PATH_LENGTH];
@@ -143,6 +152,8 @@ static enum RandoRunFile read_run(int slot, struct RandoRun *run) {
     }
     run->layout = layout;
     run->beaten = find_number(text, "beaten", 1, &beaten) && beaten == 1;
+    const char *character = find_line(text, "character");
+    if (character != NULL) copy_name(run->character, character);
     return RANDO_RUN_READY;
 }
 
@@ -176,11 +187,21 @@ void rando_run_beat(void) {
     sWaitSteps = 0;
 }
 
+void rando_run_play_as(struct RandoRun *run, const char *name) {
+    char old[sizeof(run->character)];
+    strcpy(old, run->character);
+    copy_name(run->character, name);
+    if (run == &gRandoRun && run->slot != 0 && strcmp(old, run->character) != 0) {
+        sUnsaved = true;
+        sWaitSteps = 0;
+    }
+}
+
 void rando_run_flush(void) {
     if (!sUnsaved || --sWaitSteps > 0) return;
     sUnsaved = !write_run();
     if (sUnsaved) {
-        fprintf(stderr, "Couldn't save that run %d is beaten\n", gRandoRun.slot);
+        fprintf(stderr, "Couldn't save what changed in run %d\n", gRandoRun.slot);
         sWaitSteps = RETRY_STEPS;
     }
 }

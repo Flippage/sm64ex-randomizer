@@ -30,12 +30,26 @@ Copy the share code under the seed (it looks like `SMR2-12345-74606-127`) and se
 get your seed, options and extras. Mario's colors, the music and the sky aren't part of the code, so you can each pick
 your own.
 
+If you play as a character, the code gets five more letters and digits. They tell your friends' launchers who it is, but not
+your friends: they find out in the game. Anyone without that character plays as Mario.
+
 Four things will still be different for each of you, because the original randomizer doesn't tie them to the seed:
 
 - where Mario starts in a level
 - where a star lands when a boss (or something like it) gives you one
 - how enemies move
 - how big Tiny-Huge Island is when you enter it with shuffled entrances
+
+## Playing as someone else
+
+Put character files (ending in `_geo.bin`) in the `characters` folder next to the launcher, then pick one under **Looks**.
+The file's name is the character's name, and it has to be the same on your friends' PCs for share codes to find it. You can
+change characters during a run.
+
+No characters come with the game. You can turn your own models into them with Character Painter, in `model-tool`.
+
+If a character leaves its colors to the game, put them in a text file: `Name_colors.txt` for `Name_geo.bin`, with
+eight colors of six letters and digits in a row.
 
 ## How close is it to 1.1.2?
 

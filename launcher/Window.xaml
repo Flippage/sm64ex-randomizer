@@ -179,6 +179,10 @@
           <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <!-- A canvas asks for no room of its own, so Mario takes what there is. -->
           <Canvas x:Name="MarioSpace" Grid.RowSpan="3" ClipToBounds="True"><Viewbox Width="{Binding ActualWidth, ElementName=MarioSpace}" Height="{Binding ActualHeight, ElementName=MarioSpace}"><Viewport3D x:Name="MarioView" Width="190" Height="240" IsHitTestVisible="False" AutomationProperties.Name="Mario in this seed's colors"/></Viewbox></Canvas>
+          <StackPanel x:Name="SomeoneView" Grid.RowSpan="3" VerticalAlignment="Center" Visibility="Collapsed">
+            <TextBlock Text="Playing as" Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="SomeoneName" FontWeight="Light" FontSize="30" TextWrapping="Wrap" TextAlignment="Center" MaxHeight="150" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
           <StackPanel Grid.Column="1" Grid.Row="1">
             <TextBlock Text="Coins" Foreground="{DynamicResource Soft}" HorizontalAlignment="Center"/>
             <Image x:Name="CoinView" Width="84" Height="84" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="A coin in this seed's color"/>

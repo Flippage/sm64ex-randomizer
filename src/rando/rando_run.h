@@ -13,6 +13,7 @@ struct RandoRun {
     struct RandoLooks looks;
     u32 extras;
     bool beaten; /* the last Bowser, at least once */
+    char character[200]; /* who the launcher plays it as, or nothing for Mario */
 };
 
 extern struct RandoRun gRandoRun;
@@ -34,6 +35,8 @@ bool rando_run_start(const struct RandoRun *run);
 bool rando_run_continue(int slot);
 /* Remembers that the last Bowser is beaten. Saved by the next flush. */
 void rando_run_beat(void);
+/* Remembers who it's played as. For the current run, that is saved by the next flush. */
+void rando_run_play_as(struct RandoRun *run, const char *name);
 /* Called on every step of the game. Repeats a save that failed until it works. */
 void rando_run_flush(void);
 /* Saves what's left. Returns false if it couldn't. */

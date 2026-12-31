@@ -76,13 +76,42 @@ public sealed class RunPlan {
     };
 
     readonly int[] values = new int[Option.All.Length];
-    public int Seed;
+    int seed;
+    string character = ""; // "" for Mario, or for a secret one that isn't here
+    string tag = "";       // from a friend's code, which doesn't say who it is
     public int Layout = NewLayout; // 1 for a run from before the places matched 1.1.2
+
+    public int Seed {
+        get { return seed; }
+        set {
+            if (value == seed) return;
+            if (tag != "") tag = character == "" ? "" : Characters.Tag(character, value);
+            seed = value;
+        }
+    }
+
+    /* Who you play as. Choosing someone yourself ends a secret. */
+    public string Character {
+        get { return character; }
+        set { character = value; tag = ""; }
+    }
+
+    public bool IsSecret { get { return tag != ""; } }
+
+    /* No secret any more, if it's someone who is here. */
+    public void Reveal() { if (character != "") tag = ""; }
+
+    /* Finds out who a friend's code means, if it's one of these. */
+    public void LookFor(IEnumerable<Character> among) {
+        if (tag == "") return;
+        Character found = among.FirstOrDefault(c => Characters.Tag(c.Name, seed) == tag);
+        character = found == null ? "" : found.Name;
+    }
 
     public RunPlan() { UsePreset(0); }
 
     public RunPlan Copy() {
-        var copy = new RunPlan { Seed = Seed, Layout = Layout };
+        var copy = new RunPlan { seed = seed, Layout = Layout, character = character, tag = tag };
         values.CopyTo(copy.values, 0);
         return copy;
     }
@@ -146,7 +175,11 @@ public sealed class RunPlan {
         get { return string.Join(",", Option.All.Where(o => o.IsLook).Select(o => this[o.Key])); }
     }
 
-    public string Code { get { return CodeFor(Layout); } }
+    /* For a friend: the rules, and who you play as without saying who. */
+    public string Code { get { return Rules + (tag != "" ? "-" + tag : character != "" ? "-" + Characters.Tag(character, seed) : ""); } }
+
+    /* What decides where everything is. */
+    public string Rules { get { return CodeFor(Layout); } }
 
     string CodeFor(int layout) { return string.Format("SMR{0}-{1:00000}-{2}-{3}", layout, Seed, Settings, Extras); }
 
@@ -157,7 +190,7 @@ public sealed class RunPlan {
         return true;
     }
 
-    /* Takes over a code's seed, options and extras. Changes nothing unless the result is Ok. */
+    /* Takes over a code's seed, options, extras and character. Changes nothing unless the result is Ok. */
     public CodeResult TryPaste(string code) {
         string[] parts = (code ?? "").Trim().ToUpperInvariant().Split('-');
         uint version, seed = 0, settings = 0, extras = 0;
@@ -165,15 +198,19 @@ public sealed class RunPlan {
             return CodeResult.BadFormat;
         }
         if (version != NewLayout) return CodeResult.WrongVersion;
-        if (parts.Length != 4 || !TryNumber(parts[1], out seed) || !TryNumber(parts[2], out settings)
+        if (parts.Length < 4 || parts.Length > 5 || !TryNumber(parts[1], out seed) || !TryNumber(parts[2], out settings)
             || !TryNumber(parts[3], out extras)) {
             return CodeResult.BadFormat;
         }
-        return seed <= SeedMax && TrySet(settings, extras) ? Done((int)seed) : CodeResult.BadValue;
+        string who = parts.Length == 5 ? parts[4] : "";
+        if (parts.Length == 5 && !Characters.IsTag(who)) return CodeResult.BadFormat;
+        return seed <= SeedMax && TrySet(settings, extras) ? Done((int)seed, who) : CodeResult.BadValue;
     }
 
-    CodeResult Done(int seed) {
-        Seed = seed;
+    CodeResult Done(int newSeed, string newTag) {
+        seed = newSeed;
+        character = "";
+        tag = newTag;
         Layout = NewLayout;
         return CodeResult.Ok;
     }

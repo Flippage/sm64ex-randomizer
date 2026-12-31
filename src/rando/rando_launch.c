@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "rando_launch.h"
+#include "rando_character.h"
 #include "rando_place.h"
 #include "rando_progress.h"
 #include "rando_run.h"
@@ -140,6 +141,11 @@ void rando_launch_prepare(const char *saveFolder) {
         && !rando_looks_parse(gCLIOpts.Looks, sIsNew ? &sNewRun.looks : &gRandoRun.looks)) {
         rando_refuse("These looks can't be used: %s", gCLIOpts.Looks);
     }
+    if (gCLIOpts.HasPlayAs) rando_run_play_as(sIsNew ? &sNewRun : &gRandoRun, gCLIOpts.PlayAs);
+    /* before anything is erased for a new run */
+    char problem[200] = "";
+    if (gCLIOpts.Character[0] != '\0' && !rando_character_load(gCLIOpts.Character, gCLIOpts.CharacterColors, problem))
+        rando_refuse("This character can't be used.\n%s\n\n%s", problem, gCLIOpts.Character);
 }
 
 static void start_new_run(void) {

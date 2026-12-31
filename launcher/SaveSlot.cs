@@ -44,6 +44,7 @@ public sealed class SaveSlot {
             && plan.TrySetLooks(value("looks"));
         if (!ok) return null;
         plan.Layout = int.Parse(value("layout"));
+        plan.Character = value("character");
         return plan;
     }
 

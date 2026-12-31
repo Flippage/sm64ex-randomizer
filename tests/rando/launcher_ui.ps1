@@ -1,12 +1,12 @@
 # Works the real launcher from the release's zip, and starts the real game from it. Saves only in its own folder.
 # Run tools/package.sh first. Needs baserom.us.z64 in the source folder.
-# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves> [-Part rom|trouble|options]
-param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'trouble', 'options', 'all')][string]$Part = 'all')
+# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves> [-Part rom|trouble|characters|options]
+param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'trouble', 'characters', 'options', 'all')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 if (-not $env:RANDO_UNSEEN -and -not $env:RANDO_SHOW) { # out of sight, unless you want to watch
   $failed = 0
-  foreach ($one in $(if ($Part -eq 'all') { 'rom', 'trouble', 'options' } else { $Part })) {
-    $as = @(if ($one -eq 'options') { '--own-clipboard' }) + 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, $Out, '-Part', $one
+  foreach ($one in $(if ($Part -eq 'all') { 'rom', 'trouble', 'characters', 'options' } else { $Part })) {
+    $as = @(if ($one -in 'characters', 'options') { '--own-clipboard' }) + 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, $Out, '-Part', $one
     python "$PSScriptRoot\unseen.py" @as; if ($LASTEXITCODE) { $failed = 1 } }
   exit $failed
 }
@@ -78,9 +78,14 @@ function Pick-File($n) { $all = $w.FindAll($T::Descendants, (New-Object System.W
   $all[$n - 1].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 250 }
 function File-Name($n) { $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::RadioButton)))[$n - 1].Current.Name }
 function Get-Text($id) { $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))); if (-not $e) { return '' }
-  if ($id -eq 'Seed') { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $e.Current.Name } }
+  if ($id -eq 'Seed') { $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $e.Current.Name -replace '^Share code ' } }
 function Set-Seed($v) { (Get-Item2 'Seed' Edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($v); Start-Sleep -Milliseconds 250 }
 function List-Value($name) { (Get-Item2 $name ComboBox).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name }
+function Pick-Item($name, $item) { $list = Get-Item2 $name ComboBox; $open = $list.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern); $open.Expand(); Start-Sleep -Milliseconds 400
+  $c = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $item); $all = $list.FindFirst($T::Descendants, $c)
+  $all.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $open.Collapse(); Start-Sleep -Milliseconds 300 }
+# The smallest character: one part that draws nothing
+$shape = [Convert]::FromBase64String('RFlOT1NCSU44AAAAAAAAAHjaY2FKyWFkAIP7IIKVOT01nw3I4AZiFiAWBcoG+IUEAdWB5YEYpB4AqQcFQQ==')
 function Get-Code { $w.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.GetCurrentPropertyValue($A::ItemStatusProperty) + '|' + $_.Current.Name } }
 function Chosen { (Get-Code | Where-Object { $_ -like 'Selected|*' }) -replace '.*\|' }
 # The launcher draws only its inside, so the picture gets the size of the whole window
@@ -220,10 +225,54 @@ function Test-Trouble {
   Is "$($p.HasExited) $((Get-Text 'RomProblem') -like 'game.dat is damaged*')" 'False True' 'a damaged game.dat is explained'
   Close-Launcher; [IO.File]::WriteAllBytes($data, $whole); Remove-Item $beside, $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
 }
+function Test-Characters {
+  $cast = Join-Path $app 'characters'
+  New-Item -ItemType HardLink (Join-Path $app 'any name.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null
+  Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }
+  [Spoken]::Listen($w); Pick-File 1; Set-Seed '54321'
+  Is "$(Test-Path $cast) $(List-Value 'Character') $([bool](By-Id 'SomeoneName'))" 'True Mario False' 'there is a characters folder, and you are Mario'
+  $plain = Get-Text 'Code'
+  foreach ($one in 'peach', 'Toon_Link') { [IO.File]::WriteAllBytes("$cast\${one}_geo.bin", $shape) }
+  Switch-Away; Pick-Item 'Character' 'Peach'; $hers = Get-Text 'Code'
+  Is "$(List-Value 'Character') $(Get-Text 'SomeoneName') $($hers -like "$plain-?????") $($hers -match 'peach')" 'Peach Peach True False' 'a new character is in the list, and in the code without a name'
+  Shot 'who-1-peach'
+  Set-Seed '54322'; Is ((Get-Text 'Code').Substring($plain.Length) -ceq $hers.Substring($plain.Length)) 'False' 'another seed has another ending'
+  Pick-Item 'Character' 'Mario'; Is (Get-Text 'Code') $plain.Replace('54321', '54322') 'Mario has none'
+  [Windows.Forms.Clipboard]::SetText($hers); Push-Button 'Paste'
+  Is "$(List-Value 'Character') $(Get-Text 'SomeoneName') $((Get-Text 'Code') -ceq $hers)" 'Surprise ? True' 'a pasted code keeps the secret'
+  Is ([bool](Get-Code | Where-Object { $_ -match 'You''ll play as|Playing as Peach' })) 'False' 'nowhere in the window'
+  Start-Sleep -Milliseconds 500; Is ([Spoken]::All -like "*You'll see who in the game*") 'True' 'and a screen reader only hears that there is one'
+  Shot 'who-2-secret'
+  Close-Launcher; Is ([IO.File]::ReadAllText((Join-Path $save 'launcher.txt')) -match 'peach') 'False' 'nor in what the launcher remembers'
+  Open-Launcher; [Spoken]::Listen($w); Is "$(List-Value 'Character') $((Get-Text 'Code') -ceq $hers)" 'Surprise True' 'it is still a secret the next time'
+  Remove-Item "$cast\peach_geo.bin"; Switch-Away
+  Is "$(Get-Text 'WhoHelp') $([bool](By-Id 'SomeoneName'))" "You don't have the character your friend picked, so you'll play as Mario. False" 'without that character you are Mario'
+  Shot 'who-3-missing'
+  [IO.File]::WriteAllBytes("$cast\Peach.bin", $shape); Switch-Away; Pick-File 3
+  Push-Button 'Start new run'; $g = Wait-Game $true; Start-Sleep 3
+  Is "$((Game-Line) -like '*--play-as "Peach" --character*Peach.bin"*') $((Read-Run 3) -like '*;character=Peach')" 'True True' 'the game plays as the secret character'
+  Close-Game; Is "$(List-Value 'Character') $(Get-Text 'Code')" "Peach $hers" 'and then it is no secret any more'
+  Pick-Item 'Character' 'Toon Link'
+  Is "$(Red 'Continue') $(Get-Text 'Note')" 'True ' 'another character needs no new run'
+  Push-Button 'Continue'; Close-Game
+  Is "$((Read-Run 3) -like '*seed=54321;*;character=Toon Link') $(List-Value 'Character')" 'True Toon Link' 'the run goes on with them'
+  Remove-Item "$cast\Toon_Link_geo.bin"; Switch-Away
+  Is "$(List-Value 'Character') $(Get-Text 'WhoHelp')" "Toon Link You don't have Toon Link, so you'll play as Mario." 'a run knows who is missing'
+  Push-Button 'Continue'; Close-Game
+  Is ((Read-Run 3) -like '*;character=Toon Link') 'True' 'and still does after playing as Mario'
+  [IO.File]::WriteAllText("$cast\Broken_geo.bin", 'hello'); Switch-Away; Pick-Item 'Character' 'Broken'; Push-Button 'Continue'
+  Wait-For 'what the game says' { (Get-Text 'AskText') -like "*character can't be used*" }; Push-Button 'OK'
+  Is ((Read-Run 3) -like '*seed=54321;*;character=Toon Link') 'True' 'a broken character is explained, and the run is left alone'
+  Remove-Item "$cast\*.bin"; Remove-Item "$save\slot3.run", "$save\sm64_save_file.*" -ErrorAction SilentlyContinue; Switch-Away
+  [Windows.Forms.Clipboard]::SetText($plain); Push-Button 'Paste'
+  Is "$(List-Value 'Character') $(Get-Text 'Code')" "Mario $plain" "a code without a character is Mario's"
+  Close-Launcher
+}
 $keep = if ($env:RANDO_SHOW -and [Windows.Forms.Clipboard]::ContainsText()) { [Windows.Forms.Clipboard]::GetText() }
 try {
   if ($Part -in 'rom', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Rom; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
   if ($Part -in 'trouble', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Trouble; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
+  if ($Part -in 'characters', 'all') { Test-Characters }
   if ($Part -in 'options', 'all') {
   Remove-Item $game -ErrorAction SilentlyContinue
   New-Item -ItemType HardLink (Join-Path $app 'any name.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null

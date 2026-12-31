@@ -125,6 +125,86 @@ static class LauncherTests {
         Eq(seen["Warps"].Count * seen["Exits"].Count * seen["StarColors"].Count, 2 * 2 * 4, "everything comes up");
     }
 
+    /* Who you play as is in the code, but not so that you can read it. */
+    static void CharacterCodes() {
+        var mine = new RunPlan { Seed = 12345 };
+        string plain = mine.Code;
+        mine.Character = "Peach";
+        Eq(mine.Code.StartsWith(plain + "-"), true, "a character goes at the end: " + mine.Code);
+        Eq(mine.Code.Length, plain.Length + 1 + Characters.TagLength, "as a short tag");
+        Eq(mine.Code.ToUpperInvariant().Contains("PEACH"), false, "that doesn't say who it is");
+        Eq(mine.Rules, plain, "the rules are the same with any character");
+        Eq(mine.NewArguments(1).Contains(mine.Code), false, "the game gets the code without the tag");
+        var next = mine.Copy();
+        next.Seed = 12346;
+        Eq(next.Code.Substring(plain.Length) == mine.Code.Substring(plain.Length), false, "another seed has another tag, so nobody learns them");
+        Eq(Characters.Tag("peach", 5), Characters.Tag("Peach!", 5), "small differences in the file's name don't matter");
+        Eq(Characters.Tag("Peach", 5) == Characters.Tag("Yoshi", 5), false, "another character has another tag");
+
+        var theirs = new RunPlan { Seed = 1, Character = "Yoshi" };
+        Eq(theirs.TryPaste(" " + mine.Code.ToLowerInvariant() + "\n"), CodeResult.Ok, "a code with a character");
+        Eq(theirs.Code, mine.Code, "is the same code for them");
+        Eq(theirs.IsSecret + "<" + theirs.Character + ">", "True<>", "and keeps the secret");
+        var have = new[] { new Character { Name = "Luigi" }, new Character { Name = "PEACH" } };
+        theirs.LookFor(have);
+        Eq(theirs.Character, "PEACH", "they play as that character if they have it");
+        Eq(theirs.IsSecret + theirs.Code, "True" + mine.Code, "which is still a secret");
+        theirs.Seed = 7;
+        Eq(theirs.Code, new RunPlan { Seed = 7, Character = "Peach" }.Code, "another seed keeps the character");
+        Eq(theirs.IsSecret, true, "and the secret");
+        theirs.Reveal();
+        Eq(theirs.IsSecret + theirs.Character, "FalsePEACH", "until the game shows them");
+        theirs.Character = "Luigi";
+        Eq(theirs.IsSecret, false, "until they choose one themselves");
+
+        theirs.TryPaste(mine.Code);
+        theirs.LookFor(have.Take(1));
+        theirs.Reveal();
+        Eq(theirs.Character + theirs.Code, mine.Code, "without that character they play as Mario, with the code as it was");
+        theirs.LookFor(have);
+        Eq(theirs.Character, "PEACH", "until they get it");
+        theirs.TryPaste(mine.Code);
+        theirs.Seed = 8;
+        Eq(theirs.IsSecret, false, "another seed without having it is Mario's");
+        theirs.Character = "Yoshi";
+        theirs.TryPaste(plain);
+        Eq(theirs.Character + theirs.Code, plain, "a code without a character is Mario's");
+        theirs.TryPaste(mine.Code);
+        theirs.UsePreset(3);
+        Eq(theirs.IsSecret + " " + theirs.Preset, "True 3", "presets leave the character alone, and it isn't part of them");
+        foreach (string bad in new[] { "ABCD", "ABCDEF", "AB+DE", "ABC\u00c4E" }) Eq(Parse(plain + "-" + bad), CodeResult.BadFormat, "a tag " + bad);
+        Eq(Parse(plain + "-"), CodeResult.BadFormat, "an empty tag");
+        Eq(Parse(plain + "-ABCDE-1"), CodeResult.BadFormat, "more after the tag");
+    }
+
+    static void CharacterFiles() {
+        string folder = Path.Combine(Path.GetTempPath(), "launcher ch\u00e4rs " + Guid.NewGuid());
+        Func<string> names = () => string.Join("|", Characters.In(folder).Select(c => c.Name));
+        Eq(names(), "", "no folder");
+        Directory.CreateDirectory(folder);
+        try {
+            foreach (string file in new[] { "peach_geo.bin", "Toon_Link_geo.bin", "Wario.BIN", "\u30d4\u30fc\u30c1_geo.bin", "peach.png", "peach.dae.paint.json", "_geo.bin", "readme.txt" })
+                File.WriteAllText(Path.Combine(folder, file), "");
+            Eq(names(), "Peach|Toon Link|Wario|\u30d4\u30fc\u30c1", "only characters, by name");
+            Eq(Characters.In(folder)[0].Path, Path.Combine(folder, "peach_geo.bin"), "with their files");
+            File.WriteAllText(Path.Combine(folder, "Peach.bin"), "");
+            Eq(names(), "Peach|Peach 2|Toon Link|Wario|\u30d4\u30fc\u30c1", "two with one name are told apart");
+            string colors = Path.Combine(folder, "Wario_colors.txt"), all = "0400FFffffffD1B96AD1B96A910006FFA76EFF0006FF0006";
+            Eq(Characters.In(folder)[3].Colors, "", "no colors of its own");
+            File.WriteAllText(colors, all + "\r\n");
+            Eq(Characters.In(folder)[3].Colors, all, "its own colors");
+            File.WriteAllText(colors, all.Substring(1) + "\"");
+            Eq(Characters.In(folder)[3].Colors, "", "damaged colors are left out");
+            Eq(Characters.Find(Characters.In(folder), "TOON LINK").Name, "Toon Link", "found by name");
+            Eq(Characters.Find(Characters.In(folder), "Yoshi"), null, "or not");
+            Eq(Characters.Arguments(Characters.In(folder)[3], "Wario"), " --play-as \"Wario\" --character \"" + Path.Combine(folder, "Wario.BIN") + "\"", "what the game gets");
+            Eq(Characters.Arguments(null, "Yoshi"), " --play-as \"Yoshi\"", "a run remembers a character that's gone");
+            Eq(Characters.Arguments(null, ""), " --play-as \"\"", "Mario");
+        } finally {
+            Directory.Delete(folder, true);
+        }
+    }
+
     static byte[] Saves(int slot, uint flags, params byte[] stars) {
         var data = new byte[512];
         for (int copy = 0; copy < 2; copy++) {
@@ -162,6 +242,11 @@ static class LauncherTests {
             Eq(SaveSlot.Read(folder, 2).Plan.Code, "SMR2-00005-74606-3", "the code of a new run");
             File.WriteAllText(run, "layout=1\nseed=86813\nsettings=222580\nextras=3\nlooks=2,1,1,1,2\n");
             Eq(slot.Plan["StarColors"], 2, "its looks");
+            Eq(slot.Plan.Character, "", "played as Mario");
+            File.AppendAllText(run, "character=P\u00eache\n");
+            Eq(SaveSlot.Read(folder, 2).Plan.Character, "P\u00eache", "a run with a character");
+            Eq(SaveSlot.Read(folder, 2).Plan.Rules, slot.Plan.Code, "has the same rules");
+            File.WriteAllText(run, "layout=1\nseed=86813\nsettings=222580\nextras=3\nlooks=2,1,1,1,2\n");
             Eq(slot.Beaten, false, "not beaten yet");
             File.AppendAllText(run, "beaten=1\n");
             Eq(SaveSlot.Read(folder, 2).Beaten, true, "a beaten run");
@@ -359,6 +444,8 @@ static class LauncherTests {
         PresetAndCustom();
         ExitsNeedShuffledLevels();
         RandomOptions();
+        CharacterCodes();
+        CharacterFiles();
         Slots();
         Arguments();
         Console.WriteLine("{0} launcher: {1} checks, {2} failed", failed == 0 ? "PASS" : "FAIL", checks, failed);

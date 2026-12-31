@@ -113,6 +113,27 @@ int main(int argc, char **argv) {
     CHECK(rando_run_continue(1));
     CHECK_EQ(gRandoRun.beaten, 0);
 
+    /* who you play as belongs to a run too, and can change while you play it */
+    struct RandoRun peach = sample(2, 22222);
+    rando_run_play_as(&peach, "P\xC3\xAA" "che\nbeaten=1");
+    CHECK(rando_run_start(&peach));
+    CHECK_STR(read_slot(2), "layout=2\nseed=22222\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\ncharacter=P\xC3\xAA" "che\n");
+    memset(&gRandoRun, 0, sizeof(gRandoRun));
+    CHECK(rando_run_continue(2));
+    CHECK_STR(gRandoRun.character, "P\xC3\xAA" "che");
+    CHECK_EQ(gRandoRun.beaten, 0);
+    rando_run_play_as(&gRandoRun, "");
+    CHECK(rando_run_finish());
+    CHECK_STR(read_slot(2), "layout=2\nseed=22222\nsettings=222580\nextras=1\nlooks=2,1,0,1,3\n");
+    char longest[600];
+    memset(longest, 'x', sizeof(longest) - 1);
+    longest[599] = '\0';
+    rando_run_play_as(&gRandoRun, longest);
+    CHECK_EQ(strlen(gRandoRun.character), sizeof(gRandoRun.character) - 1);
+    CHECK(rando_run_finish());
+    CHECK(rando_run_continue(2));
+    CHECK_EQ(strlen(gRandoRun.character), sizeof(gRandoRun.character) - 1);
+
     /* while another program holds the file, it isn't lost */
     CHECK(rando_run_continue(4));
     FILE *held = open_slot(4, L"rb");
