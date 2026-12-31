@@ -1,11 +1,11 @@
 # Works the real launcher from the release's zip, and starts the real game from it. Saves only in its own folder.
 # Run tools/package.sh first. Needs baserom.us.z64 in the source folder.
-# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves> [-Part rom|trouble|characters|options]
-param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'trouble', 'characters', 'options', 'all')][string]$Part = 'all')
+# Usage: powershell -File tests/rando/launcher_ui.ps1 <folder for pictures and saves> [-Part rom|trouble|characters|options|update]
+param([Parameter(Mandatory)][string]$Out, [ValidateSet('rom', 'trouble', 'characters', 'options', 'update', 'all')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 if (-not $env:RANDO_UNSEEN -and -not $env:RANDO_SHOW) { # out of sight, unless you want to watch
   $failed = 0
-  foreach ($one in $(if ($Part -eq 'all') { 'rom', 'trouble', 'characters', 'options' } else { $Part })) {
+  foreach ($one in $(if ($Part -eq 'all') { 'rom', 'trouble', 'characters', 'options', 'update' } else { $Part })) {
     $as = @(if ($one -in 'characters', 'options') { '--own-clipboard' }) + 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, $Out, '-Part', $one
     python "$PSScriptRoot\unseen.py" @as; if ($LASTEXITCODE) { $failed = 1 } }
   exit $failed
@@ -58,6 +58,7 @@ foreach ($old in $save, $app) { if (Test-Path $old) { Remove-Item $old -Recurse 
 Expand-Archive (Join-Path $root 'dist\SM64-Randomizer-PC.zip') $app
 New-Item -ItemType Directory -Force $save | Out-Null
 $env:RANDO_PICTURE = [IO.Path]::GetFullPath((Join-Path $Out "picture $Part"))
+$env:RANDO_UPDATES = 'off' # never GitHub itself
 $script:bad = 0
 function Is($got, $want, $what) { if ("$got" -ceq "$want") { "ok   $what" } else { $script:bad++; "FAIL $what`: got <$got>, not <$want>" } }
 function Open-Launcher { $script:p = Start-Process $exe -ArgumentList "--savepath `"$save`"" -PassThru
@@ -174,6 +175,52 @@ function Test-Rom {
   [Win]::Close([Win]::Game($g.Id)); [void](Wait-Game $false); Start-Sleep 2
   Close-Launcher; Remove-Item $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
 }
+# A pretend GitHub on this computer has a newer launcher
+function Test-Update {
+  New-Item -ItemType HardLink (Join-Path $app 'my rom.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null
+  New-Item -ItemType Directory -Force (Join-Path $app 'characters') | Out-Null; [IO.File]::WriteAllBytes((Join-Path $app 'characters\Tri_geo.bin'), $triangle)
+  $web = Join-Path $Out 'pretend github'; if (Test-Path $web) { Remove-Item $web -Recurse -Force }
+  New-Item -ItemType Directory $web, "$web\new" | Out-Null
+  & "$root\launcher\build.ps1" -Out "$web\new" -Version 9.8.7 | Out-Null
+  Copy-Item "$app\game.dat" "$web\new"; [IO.File]::WriteAllText("$web\new\README.txt", 'the new readme')
+  Compress-Archive "$web\new\*" "$web\SM64-Randomizer-PC.zip"
+  $port = Get-Random -Minimum 20000 -Maximum 60000; $home9 = "http://127.0.0.1:$port/"
+  function Tell-Latest($digest) { $file = Get-Item "$web\SM64-Randomizer-PC.zip"
+    @{ tag_name = 'v9.8.7'; body = "**What's new in 9.8.7**`r`n`r`n- The launcher **updates itself**.`r`n- Play as other characters: put them in the ``characters`` folder, and pick one under Looks.`r`n`r`n**Updating:** no"
+       assets = @(@{ name = $file.Name; size = $file.Length; digest = "sha256:$digest"; browser_download_url = $home9 + $file.Name }) } | ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText("$web\latest", $_) } }
+  $right = (Get-FileHash "$web\SM64-Randomizer-PC.zip").Hash
+  $server = Start-Process python -ArgumentList '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', "`"$web`"" -PassThru -WindowStyle Hidden
+  try {
+    Open-Launcher; Wait-For 'the game' { (Test-Path $game) -and -not (Asking) }; Start-Sleep 2
+    Is "$([bool](By-Id 'AskText'))" 'False' 'nothing is asked when there is no newer version'
+    $was = Get-Text 'Version'; Shot 'update-0-version'; Close-Launcher
+    $env:RANDO_UPDATES = $home9 + 'latest'; Tell-Latest ('0' * 64)
+    $mine = { (Get-ChildItem $app -Recurse -File | Where-Object Name -notlike 'SM64 Randomizer Game.exe' | Sort-Object FullName | ForEach-Object { $_.Name + (Get-FileHash $_.FullName).Hash }) -join ' ' }; $before = & $mine
+    Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
+    Is (Get-Text 'AskTitle') 'Version 9.8.7 is out' 'a newer version is offered on opening'
+    Is ((Get-Text 'AskText') -like "You have $($was -replace 'Version ').*updates itself.*") 'True' 'with what is new'
+    Is "$((By-Id 'AskNo').Current.HasKeyboardFocus)" 'True' 'and Enter leaves it for later'
+    Shot 'update-1-light'; Push-Button 'Later'
+    Is "$([bool](By-Id 'AskText')) $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'False True' 'Later goes on as always'
+    Flip 'Dark mode'; Close-Launcher
+    Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }; Shot 'update-2-dark'
+    Press-Id 'AskYes'; Wait-For 'the reason' { (Get-Text 'AskTitle') -eq "The update didn't work" }
+    Is ((Get-Text 'AskText') -like "The download didn't arrive whole.*") 'True' 'a damaged download is explained'
+    Shot 'update-3-failed'; Push-Button 'Keep playing'
+    Is "$((& $mine) -ceq $before) $((Get-Item2 'Start new run' Button).Current.IsEnabled)" 'True True' 'changes nothing, and you can keep playing'
+    Close-Launcher; Tell-Latest $right
+    $made = (Get-Item $game).LastWriteTime; Open-Launcher; Wait-For 'the question' { By-Id 'AskYes' }
+    Press-Id 'AskYes'; if (-not $p.WaitForExit(20000)) { throw 'The old launcher stayed.' }
+    $script:p = $null
+    Wait-For 'the new launcher' { $script:p = Get-Process 'SM64 Randomizer' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and [Win]::Launcher($_.Id) -ne [IntPtr]::Zero } | Select-Object -First 1; [bool]$script:p }
+    Start-Sleep 3; $script:h = [Win]::Launcher($p.Id); $script:w = $A::FromHandle($h)
+    Is (Get-Text 'Version') 'Version 9.8.7' 'the new version opens by itself'
+    Is "$([bool](By-Id 'AskText')) $(Asking) $(State 'Dark mode')" 'False False On' 'asks nothing more, and still has your choices from the same save folder'
+    Is ([IO.File]::ReadAllText((Join-Path $app 'README.txt'))) 'the new readme' 'its other files came too'
+    Is "$(Test-Path (Join-Path $app 'characters\Tri_geo.bin')) $(Test-Path (Join-Path $app 'my rom.z64')) $((Get-Item $game).LastWriteTime -eq $made)" 'True True True' 'characters, ROM and game are still there'
+    Is @(Get-ChildItem $app -Filter '*-version').Count 0 'and nothing is left over'
+    Shot 'update-4-done'; Close-Launcher
+  } finally { Stop-Process $server; $env:RANDO_UPDATES = 'off' } }
 # As when you go to another window and come back
 function Switch-Away { foreach ($on in 0, 1) { [void][Win]::PostMessage($h, 6, [IntPtr]$on, [IntPtr]::Zero); Start-Sleep -Milliseconds 400 }; Start-Sleep 1 }
 function Close-Game { $g = Wait-Game $true; for ($i = 0; $i -lt 50 -and [Win]::Game($g.Id) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 100 }
@@ -290,6 +337,7 @@ $keep = if ($env:RANDO_SHOW -and [Windows.Forms.Clipboard]::ContainsText()) { [W
 try {
   if ($Part -in 'rom', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Rom; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
   if ($Part -in 'trouble', 'all') { $runs = Get-ChildItem $save | ForEach-Object { , ($_.FullName, [IO.File]::ReadAllText($_.FullName)) }; Test-Trouble; foreach ($r in $runs) { [IO.File]::WriteAllText($r[0], $r[1]) } }
+  if ($Part -in 'update', 'all') { Test-Update }
   if ($Part -in 'characters', 'all') { Test-Characters }
   if ($Part -in 'options', 'all') {
   Remove-Item $game -ErrorAction SilentlyContinue

@@ -201,6 +201,7 @@
             <TextBlock Text="ROM" Foreground="{DynamicResource Soft}" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <TextBlock x:Name="RomName" MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             <Button x:Name="ChangeRom" Style="{StaticResource Link}" Content="Choose ROM"/>
+            <TextBlock x:Name="Version" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Soft}" VerticalAlignment="Center"/>
           </DockPanel>
           <CheckBox x:Name="Dark" DockPanel.Dock="Right" Style="{StaticResource SunMoon}" ToolTip="Light or dark" AutomationProperties.Name="Dark mode"/>
           <StackPanel Orientation="Horizontal">

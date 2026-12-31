@@ -21,8 +21,9 @@ Windows will probably warn you about the launcher the first time, because it isn
 
 Once you've beaten the last Bowser, the launcher marks that file as **Beaten**. You can still go back in and keep playing.
 
-When a new version comes out, close the launcher and unzip the new one over the old folder. Your saves are kept somewhere
-else, in `%APPDATA%\sm64-rando-pc`.
+When you open the launcher, it asks GitHub whether there's a newer version. If there is, you can update with one click, or
+leave it for later. Your characters, ROM and choices stay, and so do your saves, which are in `%APPDATA%\sm64-rando-pc`.
+Versions up to 1.0.4 can't do this yet: close the launcher and unzip the new version over the old folder once.
 
 ## Playing the same seed as a friend
 

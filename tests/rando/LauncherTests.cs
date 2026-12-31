@@ -1,7 +1,11 @@
 // Checks the launcher's rules. Run with launcher/build.ps1 -Test.
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Media3D;
@@ -628,6 +632,139 @@ static class LauncherTests {
         Eq(plan.NewArguments(3), "--slot 3 --new SMR2-00007-74606-127 --looks 2,0,0,0,0", "a new run");
     }
 
+    static string ReleaseText(string tag, string address, string digest, long size, string more) {
+        return "{\"tag_name\":\"" + tag + "\",\"draft\":false,\"prerelease\":false,\"body\":\"" + more + "\",\"assets\":["
+             + "{\"name\":\"other.zip\",\"size\":1,\"digest\":\"sha256:00\",\"browser_download_url\":\"https://example.com/other.zip\"},"
+             + "{\"name\":\"SM64-Randomizer-PC.zip\",\"size\":" + size + ",\"digest\":" + (digest == null ? "null" : "\"" + digest + "\"")
+             + ",\"browser_download_url\":\"" + address + "\"}]}";
+    }
+
+    static void Releases() {
+        const string good = "https://github.com/Flippage/sm64ex-randomizer/releases/download/v1.10.0/SM64-Randomizer-PC.zip";
+        string hash = "sha256:" + new string('A', 64);
+        Release r = Release.Read(ReleaseText("v1.10", good, hash, 5000, "**What's new in 1.10**\\r\\n\\r\\n- A *new* `thing`.\\r\\n- [Two](https://example.com).\\r\\n\\r\\n**Updating:** no"), Updater.Downloads);
+        Eq(r == null ? null : r.Version, new Version(1, 10, 0), "a release's version");
+        Eq(r.Address + " " + r.Size + " " + r.Digest, good + " 5000 " + new string('a', 64), "its download");
+        Eq(r.News, "\u2022 A new thing.\n\u2022 Two.", "only what's new, without the marks");
+        Eq(r.IsAfter(new Version(1, 9, 9, 0)), true, "1.10 comes after 1.9.9");
+        Eq(r.IsAfter(new Version(1, 10, 0, 0)), false, "1.10 is 1.10.0");
+        Eq(r.IsAfter(new Version(2, 0)), false, "an older release is no update");
+        string many = string.Join("\\n", Enumerable.Range(1, 40).Select(i => "- Line " + i));
+        Eq(Release.Read(ReleaseText("v2.0", good, hash, 5, "**What's new**\\n" + many), Updater.Downloads).News.Split('\n').Length, 7, "long news is cut");
+        Eq(Release.Read(ReleaseText("v2.0", good, hash, 5, "Hello"), Updater.Downloads).News, "", "news that isn't there");
+        foreach (string bad in new[] { "", "{", "[]", "null", "{\"message\":\"rate limit\"}", "{\"tag_name\":\"v2.0\"}", "{\"tag_name\":\"v2.0\",\"assets\":[1,{}]}",
+            ReleaseText("next", good, hash, 5, ""), ReleaseText("v2.0", good, null, 5, ""), ReleaseText("v2.0", good, "md5:1", 5, ""),
+            ReleaseText("v2.0", good, hash, 0, ""), ReleaseText("v2.0", good, hash, 900000000, ""),
+            ReleaseText("v2.0", "https://example.com/SM64-Randomizer-PC.zip", hash, 5, ""),
+            ReleaseText("v2.0", "https://github.com/Flippage/sm64ex-randomizer/releases/download/../../../other/x.zip", hash, 5, ""),
+            ReleaseText("v2.0", good, hash, 5, "").Replace("\"prerelease\":false", "\"prerelease\":true") })
+            Eq(Release.Read(bad, Updater.Downloads), null, "no update from " + bad);
+    }
+
+    static byte[] ZipOf(params string[] files) { // name, content, name, content
+        var made = new MemoryStream();
+        using (var zip = new ZipArchive(made, ZipArchiveMode.Create, true))
+            for (int i = 0; i < files.Length; i += 2)
+                using (var w = new StreamWriter(zip.CreateEntry(files[i]).Open())) w.Write(files[i + 1]);
+        return made.ToArray();
+    }
+
+    static string FilesIn(string folder) {
+        return string.Join(" ", Directory.GetFiles(folder, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal)
+            .Select(f => f.Substring(folder.Length + 1) + "=" + File.ReadAllText(f)));
+    }
+
+    static string Wrong(Action work) {
+        try {
+            work();
+            return null;
+        } catch (UpdateException e) {
+            return e.Message;
+        }
+    }
+
+    static void Installing() {
+        string folder = Path.Combine(Path.GetTempPath(), "sm64 update " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "characters"));
+        string exe = Path.Combine(folder, "My launcher.exe"); // someone renamed it
+        foreach (string f in new[] { "My launcher.exe", "game.dat", "README.txt", "SM64 Randomizer Game.exe", "my.z64", "characters\\Peach_geo.bin" })
+            File.WriteAllText(Path.Combine(folder, f), "1");
+        string before = FilesIn(folder);
+        var updater = new Updater(folder, exe, null);
+
+        Eq(Wrong(() => updater.Install(ZipOf("SM64 Randomizer.exe", "2"))) != null, true, "a download without the game is refused");
+        Eq(Wrong(() => updater.Install(new byte[] { 1, 2, 3 })) != null, true, "a download that isn't a zip is refused");
+        foreach (string name in new[] { "../bad.txt", "characters/Peach_geo.bin", "C:\\bad.txt", "a:b", "SM64 Randomizer Game.exe", "NUL", "bad.txt." })
+            Eq(Wrong(() => updater.Install(ZipOf("SM64 Randomizer.exe", "2", "game.dat", "2", name, "2"))) != null, true, "a download with " + name + " is refused");
+        Eq(FilesIn(folder), before, "and nothing changed");
+
+        byte[] good = ZipOf("SM64 Randomizer.exe", "2", "game.dat", "2", "README.txt", "2", "Extra.txt", "2");
+        foreach (string busy in new[] { "game.dat", "README.txt", "My launcher.exe" })
+            using (new FileStream(Path.Combine(folder, busy), FileMode.Open, FileAccess.Read, FileShare.Read))
+                Eq(Wrong(() => updater.Install(good)) != null, true, "an update while " + busy + " is busy says so");
+        Eq(FilesIn(folder), before, "and puts everything back");
+
+        Eq(Wrong(() => updater.Install(good)), null, "an update");
+        updater.CleanUp();
+        Eq(FilesIn(folder), "Extra.txt=2 My launcher.exe=2 README.txt=2 SM64 Randomizer Game.exe=1 characters\\Peach_geo.bin=1 game.dat=2 my.z64=1", "changes the download's files and no others");
+        Directory.Delete(folder, true);
+    }
+
+    /* A pretend GitHub on this computer. */
+    static void Downloading() {
+        var web = new HttpListener();
+        int port = 0;
+        for (var random = new Random(); port == 0;) {
+            int n = random.Next(20000, 60000);
+            web = new HttpListener();
+            web.Prefixes.Add("http://localhost:" + n + "/");
+            try {
+                web.Start();
+                port = n;
+            } catch (HttpListenerException) { }
+        }
+        string home = "http://localhost:" + port + "/", asked = "";
+        var pages = new Dictionary<string, byte[]>();
+        var serve = new System.Threading.Thread(() => {
+            try {
+                while (true) {
+                    HttpListenerContext c = web.GetContext();
+                    byte[] page;
+                    asked = c.Request.UserAgent;
+                    if (pages.TryGetValue(c.Request.Url.AbsolutePath, out page)) c.Response.OutputStream.Write(page, 0, page.Length);
+                    else c.Response.StatusCode = 404;
+                    c.Response.Close();
+                }
+            } catch (HttpListenerException) { } catch (ObjectDisposedException) { } catch (InvalidOperationException) { }
+        }) { IsBackground = true };
+        serve.Start();
+        byte[] zip = ZipOf("SM64 Randomizer.exe", "2", "game.dat", "2");
+        string hash;
+        using (var sha = SHA256.Create()) hash = "sha256:" + BitConverter.ToString(sha.ComputeHash(zip)).Replace("-", "");
+        var updater = new Updater(Path.GetTempPath(), "x.exe", home + "latest");
+        Eq(updater.Find(new Version(1, 0)), null, "a page that isn't there is no update");
+        pages["/latest"] = Encoding.UTF8.GetBytes(ReleaseText("v1.2", home + "SM64-Randomizer-PC.zip", hash, zip.Length, ""));
+        Eq(updater.Find(new Version(1, 2)), null, "the newest version has no update");
+        Release r = updater.Find(new Version(1, 1));
+        Eq(r == null ? null : r.Version, new Version(1, 2, 0), "an older one has");
+        Eq(asked, "SM64-Randomizer-Launcher", "it says only what program asks");
+        Eq(Wrong(() => updater.Download(r, p => { })) != null, true, "a download that isn't there says so");
+        pages["/SM64-Randomizer-PC.zip"] = zip.Concat(new byte[] { 1 }).ToArray();
+        Eq(Wrong(() => updater.Download(r, p => { })) != null, true, "a longer download is refused");
+        pages["/SM64-Randomizer-PC.zip"] = zip.Take(zip.Length - 1).ToArray();
+        Eq(Wrong(() => updater.Download(r, p => { })) != null, true, "a shorter download is refused");
+        pages["/SM64-Randomizer-PC.zip"] = zip.Select((b, i) => i == 40 ? (byte)(b ^ 1) : b).ToArray();
+        Eq(Wrong(() => updater.Download(r, p => { })) != null, true, "a damaged download is refused");
+        pages["/SM64-Randomizer-PC.zip"] = zip;
+        int last = 0;
+        Eq(updater.Download(r, p => last = p).SequenceEqual(zip), true, "a right one arrives");
+        Eq(last, 100, "and says how far it is");
+        web.Close();
+        Eq(updater.Find(new Version(1, 1)), null, "without a connection there's no update");
+        Eq(new Updater("x", "x", "off").Find(new Version(0, 1)), null, "tests can turn it off");
+        Eq(new Updater("x", "x", "http://example.com/latest").Source, Updater.Latest, "and only this computer can stand in for GitHub");
+    }
+
     static int Main(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         Codes();
@@ -646,6 +783,9 @@ static class LauncherTests {
         CharacterModels();
         CharacterPictures();
         Slots();
+        Releases();
+        Installing();
+        Downloading();
         Arguments();
         Console.WriteLine("{0} launcher: {1} checks, {2} failed", failed == 0 ? "PASS" : "FAIL", checks, failed);
         return failed == 0 ? 0 : 1;

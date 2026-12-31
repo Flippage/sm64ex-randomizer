@@ -59,6 +59,10 @@ sealed class Launcher {
     FileStream told;               // where the game says what's wrong
     string romPath;                // the ROM the game was made with
     bool filling, gameRunning, making;
+    readonly Updater updater = new Updater(AppDomain.CurrentDomain.BaseDirectory, Assembly.GetExecutingAssembly().Location, Environment.GetEnvironmentVariable("RANDO_UPDATES"));
+    readonly Version version = Assembly.GetExecutingAssembly().GetName().Version;
+    Release newer;                 // waits for a moment to ask about it
+    bool updating, restart;        // getting the update, and then opening it
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
     Style StyleOf(string name) { return (Style)window.FindResource(name); }
@@ -149,7 +153,7 @@ sealed class Launcher {
         Find<Button>("RomCancel").Click += (s, e) => CloseRom();
         window.Closing += (s, e) => { if (making) e.Cancel = true; else Remember(); };
         window.Activated += (s, e) => {
-            if (gameRunning || making) return;
+            if (gameRunning || making || updating) return;
             ReadFiles();
             bool refused = Find<UIElement>("RomAsk").IsVisible && Find<TextBlock>("RomProblem").Text != ""; // the reason stays
             if (game.IsRelease && !File.Exists(game.GamePath) && !refused) PrepareGame(); // something removed it
@@ -165,10 +169,11 @@ sealed class Launcher {
         gameRunning = IsGameRunning();
         ReadFiles();
         ShowFile(slot);
-        window.Loaded += (s, e) => PrepareGame();
+        window.Loaded += (s, e) => { PrepareGame(); LookForUpdate(); };
+        Find<TextBlock>("Version").Text = "Version " + version.ToString(3);
         window.StateChanged += (s, e) => RunPreview();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += (s, e) => WatchGame();
+        timer.Tick += (s, e) => { WatchGame(); OfferUpdate(); };
         timer.Start();
         window.SourceInitialized += (s, e) => { FitScreen(); PaintTitle(); };
         window.SizeChanged += (s, e) => Arrange(window.ActualWidth < 1120);
@@ -652,6 +657,71 @@ sealed class Launcher {
         }, false, startWith);
     }
 
+    /* Once each time the launcher opens. Without an answer, or in a folder that isn't a release, nothing happens. */
+    void LookForUpdate() {
+        if (!game.IsRelease) return;
+        Task.Factory.StartNew(() => {
+            updater.CleanUp();
+            return updater.Find(version);
+        }).ContinueWith(done => {
+            if (done.Exception != null) return;
+            newer = done.Result;
+            OfferUpdate();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /* Waits while the game runs or something else is asked. */
+    void OfferUpdate() {
+        if (newer == null || gameRunning || making || updating || asking || Find<UIElement>("RomAsk").IsVisible) return;
+        Release release = newer;
+        newer = null;
+        Ask("Version " + release.Version + " is out", "You have " + version.ToString(3) + ". Your saves, characters and ROM stay as they are."
+            + (release.News == "" ? "" : "\n\nWhat's new:\n" + release.News), "Later", null, "Update now", () => Update(release));
+    }
+
+    void Update(Release release) {
+        updating = true;
+        string title = "Updating to version " + release.Version;
+        ShowBusy(title, "Downloading\u2026");
+        var text = Find<TextBlock>("RomText");
+        TaskScheduler here = TaskScheduler.FromCurrentSynchronizationContext();
+        Task.Factory.StartNew(() => updater.Download(release, percent =>
+            window.Dispatcher.BeginInvoke(new Action(() => { if (!making) text.Text = "Downloading\u2026 " + percent + "%"; })))).ContinueWith(download => {
+            if (download.Exception != null) {
+                UpdateFailed(download.Exception);
+                return;
+            }
+            making = true; // from here it can't be closed
+            text.Text = "The launcher opens again in a moment.";
+            Task.Factory.StartNew(() => updater.Install(download.Result)).ContinueWith(install => {
+                making = false;
+                if (install.Exception != null) {
+                    UpdateFailed(install.Exception);
+                    return;
+                }
+                restart = true;
+                window.Close();
+            }, here);
+        }, here);
+    }
+
+    void UpdateFailed(AggregateException why) {
+        updating = false;
+        CloseRom();
+        Ask("The update didn't work", why.GetBaseException().Message + "\n\nYou can keep playing, or get the new version from its page.", "Keep playing", null, "Open the page", () => {
+            try {
+                using (Process.Start(new ProcessStartInfo(Updater.Page) { UseShellExecute = true })) { }
+            } catch (Win32Exception e) {
+                ShowProblem("The page couldn't be opened. " + e.Message);
+            }
+        });
+    }
+
+    void ShowBusy(string title, string text) {
+        AskRom(title, text, null, false);
+        Find<UIElement>("RomButtons").Visibility = Visibility.Collapsed;
+    }
+
     const string FirstRomTitle = "Choose your Super Mario 64 ROM";
     const string FirstRomText = "The game takes its levels, pictures and sounds from your own ROM. It has to be the original USA version, "
                               + "as a .z64, .n64 or .v64 file. You only choose it once, and the file isn't changed.";
@@ -666,8 +736,7 @@ sealed class Launcher {
     /* The work returns the ROM it used, or null when there was none. The window stays alive meanwhile. */
     void MakeGame(Func<string> work, bool canCancel, string startWith = null) {
         making = true;
-        AskRom("Getting the game ready", "This takes a few seconds.", null, false);
-        Find<UIElement>("RomButtons").Visibility = Visibility.Collapsed;
+        ShowBusy("Getting the game ready", "This takes a few seconds.");
         Task.Factory.StartNew(work).ContinueWith(done => {
             making = false;
             Exception e = done.Exception == null ? null : done.Exception.GetBaseException();
@@ -874,7 +943,7 @@ sealed class Launcher {
 
     [STAThread]
     static void Main(string[] args) {
-        bool first;
+        bool first, restart;
         using (EventWaitHandle called = OnlyOne(out first)) {
             if (!first) {
                 AllowSetForegroundWindow(-1);
@@ -888,6 +957,10 @@ sealed class Launcher {
                 (state, late) => launcher.window.Dispatcher.BeginInvoke(new Action(launcher.ComeForward)), null, -1, false);
             new Application().Run(launcher.window);
             waiting.Unregister(null);
+            restart = launcher.restart;
         }
+        if (!restart) return; // only now, or the new one would bring this one forward
+        string again = string.Join(" ", args.Select(a => "\"" + a.TrimEnd('\\') + "\""));
+        using (Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, again) { UseShellExecute = false })) { }
     }
 }
