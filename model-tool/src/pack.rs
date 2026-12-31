@@ -1,7 +1,7 @@
 //! Writes a painted model as a DynOS actor file, the kind the game loads as a character.
 use crate::{fill::{self, Corner}, model::Model, paint::Canvas, parts::{self, CHEST, COUNT, HEAD, HIPS}, skeleton::Skeleton, REMOVED, UNPAINTED};
 use glam::Vec3;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// How tall Mario is, cap included, in the units his model is drawn in.
 pub const HEIGHT: f32 = 600.;
@@ -95,8 +95,23 @@ impl File {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Look { see_through: bool, double_sided: bool, picture: Option<usize>, color: [u8; 3] }
 
+/// Which triangles have another one of their part in the same place that faces the other way. If both showed from both sides, each would hide the other.
+fn backed(c: &Canvas) -> Vec<bool> {
+    let m = &c.model;
+    let place = |t: usize, turned: bool| {
+        let [a, b, d] = m.triangles[t].map(|c| m.weld[c as usize]);
+        let mut w = if turned { [a, d, b] } else { [a, b, d] };
+        let first = (0..3).min_by_key(|i| w[*i]).expect("three");
+        w.rotate_left(first);
+        (c.paint[t], m.material[t], w)
+    };
+    let there = |t: &usize| c.paint[*t] != REMOVED;
+    let all: HashSet<_> = (0..m.triangles.len()).filter(there).map(|t| place(t, false)).collect();
+    (0..m.triangles.len()).map(|t| all.contains(&place(t, true))).collect()
+}
+
 /// Colors are rounded to steps of `step`, and tinted ones to steps of 8 at least.
-fn look(m: &Model, t: usize, see_through: &[bool], step: f32) -> Look {
+fn look(m: &Model, t: usize, see_through: &[bool], backed: &[bool], step: f32) -> Look {
     let index = m.material[t] as usize;
     let material = &m.materials[index];
     let tint = m.triangles[t].iter().map(|c| m.tint[*c as usize]).sum::<Vec3>() / 3.;
@@ -106,7 +121,7 @@ fn look(m: &Model, t: usize, see_through: &[bool], step: f32) -> Look {
         let c = (material.color[i] as f32 * tint[i]).clamp(0., 255.);
         ((c / step).round() * step).min(255.) as u8
     });
-    Look { see_through: see_through[index], picture: material.picture.is_some().then_some(index), color, double_sided: material.double_sided || see_through[index] } // the mirror only flips solid ones
+    Look { see_through: see_through[index], picture: material.picture.is_some().then_some(index), color, double_sided: (material.double_sided || see_through[index]) && !backed[t] } // the mirror only flips solid ones
 }
 
 /// `height` is the finished character's, in the units of `HEIGHT`.
@@ -130,10 +145,12 @@ pub fn write(c: &Canvas, height: f32) -> Result<Vec<u8>, String> {
     let frames = skeleton.frames();
     let see_through: Vec<bool> = m.materials.iter().map(|m| m.picture.as_ref().is_some_and(|p| p.pixels().any(|p| p[3] < 200))).collect();
 
+    let backed = backed(c);
+
     // Each kind of surface takes a few of the file's parts, and the game only takes so many.
-    let kinds = |step: f32| (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED).map(|t| (if c.stretchy { 0 } else { c.paint[t] }, look(m, t, &see_through, step))).collect::<BTreeSet<_>>().len();
+    let kinds = |step: f32| (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED).map(|t| (if c.stretchy { 0 } else { c.paint[t] }, look(m, t, &see_through, &backed, step))).collect::<BTreeSet<_>>().len();
     let step = [1., 8., 12., 16., 24., 32., 48., 64.].into_iter().find(|s| kinds(*s) <= MOST_KINDS).unwrap_or(128.);
-    let look = |t: usize| look(m, t, &see_through, step);
+    let look = |t: usize| look(m, t, &see_through, &backed, step);
 
     let mut groups: BTreeMap<(usize, Look), Vec<[Corner; 3]>> = BTreeMap::new();
     for t in (0..m.triangles.len()).filter(|t| c.paint[*t] != REMOVED) {

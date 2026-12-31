@@ -105,6 +105,29 @@ fn see_through_places_show_from_both_sides() {
     }
 }
 
+/// Peach's lace in Smash Bros.: one layer faces out, and another in the same place faces in.
+#[test]
+fn a_layer_with_its_own_back_shows_each_from_its_side() {
+    let mut c = painted();
+    let back: Vec<[u32; 3]> = c.model.triangles.iter().map(|t| [t[0], t[2], t[1]]).collect();
+    let mut triangles = c.model.triangles.clone();
+    triangles.extend(back);
+    let picture = image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 0]));
+    let material = Material { color: [255; 3], picture: Some(picture), double_sided: true };
+    let (points, count) = (c.model.points.clone(), triangles.len());
+    let paint = c.paint.repeat(2);
+    c = Canvas::new(model_tool::model::Model::new(points, triangles, vec![0; count], vec![material]));
+    (c.paint, c.fill_gaps) = (paint, false);
+    let two_sided = |c: &Canvas| pack::read(&pack::write(c, 600.).unwrap()).unwrap().iter().any(|l| l.kind == 4 && l.values.contains(&0xD9FFF9FF));
+    for stretchy in [false, true] {
+        c.stretchy = stretchy;
+        assert!(!two_sided(&c));
+    }
+    let half = c.paint.len() / 2;
+    c.paint[half..].fill(model_tool::REMOVED);
+    assert!(two_sided(&c), "a back that was removed doesn't count");
+}
+
 #[test]
 fn the_body_leans_from_its_waist() {
     // Mario leans from between his legs, which drags the belt of anyone slimmer to the side
