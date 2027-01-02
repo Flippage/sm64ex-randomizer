@@ -318,6 +318,9 @@ function Test-Characters {
   Shot 'who-1-model'; $b = New-Object Drawing.Bitmap (Join-Path $Out 'who-1-model.png'); $red = 0
   for ($x = 0; $x -lt $b.Width / 2; $x += 4) { for ($y = 0; $y -lt $b.Height; $y += 4) { $c = $b.GetPixel($x, $y); if ($c.R -gt 90 -and $c.G -lt 40 -and $c.B -lt 40) { $red++ } } }; $b.Dispose()
   Is ($red -gt 100) 'True' 'in its own color'
+  Close-Launcher; Open-Launcher; Wait-For 'the model' { (By-Id 'MarioView').Current.Name -eq 'Luigi' }
+  Is "$(List-Value 'Character') $([bool](By-Id 'SomeoneName'))" 'Luigi False' 'and still there when the launcher is opened again'
+  [Spoken]::Listen($w)
   Pick-Item 'Character' 'Peach'; Is (Get-Text 'SomeoneName') 'Peach' 'and one without is just a name'
   Set-Seed '54322'; Is ((Get-Text 'Code').Substring($plain.Length) -ceq $hers.Substring($plain.Length)) 'False' 'another seed has another ending'
   Pick-Item 'Character' 'Mario'; Is (Get-Text 'Code') $plain.Replace('54321', '54322') 'Mario has none'

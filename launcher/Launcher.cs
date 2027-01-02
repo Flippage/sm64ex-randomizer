@@ -960,6 +960,8 @@ sealed class Launcher {
                 called.Set();
                 return;
             }
+            // Windows only gives the thread this once the window is running, and a remembered character is read before that
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var launcher = new Launcher(args);
             string asked = Environment.GetEnvironmentVariable("RANDO_PICTURE");
             if (asked != null) launcher.TakePictures(asked);
