@@ -8,6 +8,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Controls;
 using System.Windows.Media.Media3D;
 
 static class LauncherTests {
@@ -626,6 +628,34 @@ static class LauncherTests {
         Eq(m.Coin(0, new byte[] { 255, 0, 0 }).Where((b, i) => i % 4 < 2).All(b => b == 0), true, "a red coin has only red");
     }
 
+    /* A remembered character can be read before the ROM is, or after. */
+    static void CharacterIsDrawnInAnyOrder(string real) {
+        int[] corners = { 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 2048, 0, 0, 10, 0, 0, 0, 1024 };
+        const uint end = 0xDF000000, three = 0x01003006, tri = 0x05000204;
+        var rom = new RomModel(Rom.Read(real));
+        foreach (bool early in new[] { true, false }) {
+            string got = "";
+            var window = new Thread(() => {
+                try {
+                    CharacterModel who = CharacterModel.Read(new Actor().Light("red", 200, 10, 20).Corners("c", corners)
+                        .List("dl", 0xDC08060Au, "1+red", three, "c", tri, 0u, end, 0u).Tree("geo", 0x0Bu, 4u, 0x113u, 100u, "dl", 5u, 1u).Done(), "");
+                    var view = new Viewport3D();
+                    var preview = new Preview(view, new Image(), new Image());
+                    if (!early) preview.Load(rom);
+                    preview.Play(who, new Paints(who));
+                    if (early) preview.Load(rom);
+                    got = string.Join(" ", view.Children.Cast<ModelVisual3D>().Skip(2).Select(v => v.Content == null ? 0 : ((Model3DGroup)v.Content).Children.Count));
+                } catch (Exception e) {
+                    got = e.GetType().Name;
+                }
+            });
+            window.SetApartmentState(ApartmentState.STA);
+            window.Start();
+            window.Join();
+            Eq(got, "0 1", "a character read " + (early ? "before" : "after") + " the ROM is drawn, and not Mario");
+        }
+    }
+
     static void Arguments() {
         var plan = new RunPlan { Seed = 7 };
         plan["Mario"] = 2;
@@ -791,6 +821,7 @@ static class LauncherTests {
         if (File.Exists(args[1])) {
             Roms(args[1]);
             ModelIsWhole(args[1]);
+            CharacterIsDrawnInAnyOrder(args[1]);
         } else Console.WriteLine("SKIP the ROM's checks: there is no " + args[1]);
         PresetAndCustom();
         ExitsNeedShuffledLevels();

@@ -96,6 +96,8 @@ sealed class Preview {
     public bool IsLoaded { get { return model != null; } }
 
     public void Load(RomModel from) {
+        CharacterModel who = character; // it can be here before the ROM is
+        character = null;
         model = from;
         view.Children.Clear();
         // The game's light: half everywhere, the rest from behind, above and to the right of whoever looks.
@@ -124,7 +126,7 @@ sealed class Preview {
         size.Union(eyes[0].Bounds);
         var middle = new Point3D(size.X + size.SizeX / 2, size.Y + size.SizeY / 2, 0);
         marioCamera = Camera(middle, size.SizeY * 3.22);
-        Play(character, paints);
+        Play(who, paints);
     }
 
     Camera Camera(Point3D middle, double away) { return new PerspectiveCamera(middle + back * away, -back, new Vector3D(0, 1, 0), 15) { NearPlaneDistance = away / 100 }; }

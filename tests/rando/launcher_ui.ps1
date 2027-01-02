@@ -302,6 +302,10 @@ function Test-Trouble {
   Is "$($p.HasExited) $((Get-Text 'RomProblem') -like 'game.dat is damaged*')" 'False True' 'a damaged game.dat is explained'
   Close-Launcher; [IO.File]::WriteAllBytes($data, $whole); Remove-Item $beside, $save -Recurse -Force; New-Item -ItemType Directory $save | Out-Null
 }
+# Whether the red triangle is there
+function Is-Drawn($picture) { $b = New-Object Drawing.Bitmap (Join-Path $Out "$picture.png"); $red = 0
+  for ($x = 0; $x -lt $b.Width / 2; $x += 4) { for ($y = 0; $y -lt $b.Height; $y += 4) { $c = $b.GetPixel($x, $y); if ($c.R -gt 90 -and $c.G -lt 40 -and $c.B -lt 40) { $red++ } } }; $b.Dispose()
+  $red -gt 100 }
 function Test-Characters {
   $cast = Join-Path $app 'characters'
   New-Item -ItemType HardLink (Join-Path $app 'any name.z64') -Target (Join-Path $root 'baserom.us.z64') | Out-Null
@@ -315,11 +319,10 @@ function Test-Characters {
   Shot 'who-1-peach'
   [IO.File]::WriteAllBytes("$cast\Luigi_geo.bin", $triangle); Switch-Away; Pick-Item 'Character' 'Luigi'
   Is "$([bool](By-Id 'SomeoneName')) $((By-Id 'MarioView').Current.Name)" 'False Luigi' 'a character with something to see is drawn'
-  Shot 'who-1-model'; $b = New-Object Drawing.Bitmap (Join-Path $Out 'who-1-model.png'); $red = 0
-  for ($x = 0; $x -lt $b.Width / 2; $x += 4) { for ($y = 0; $y -lt $b.Height; $y += 4) { $c = $b.GetPixel($x, $y); if ($c.R -gt 90 -and $c.G -lt 40 -and $c.B -lt 40) { $red++ } } }; $b.Dispose()
-  Is ($red -gt 100) 'True' 'in its own color'
+  Shot 'who-1-model'; Is (Is-Drawn 'who-1-model') 'True' 'in its own color'
   Close-Launcher; Open-Launcher; Wait-For 'the model' { (By-Id 'MarioView').Current.Name -eq 'Luigi' }
   Is "$(List-Value 'Character') $([bool](By-Id 'SomeoneName'))" 'Luigi False' 'and still there when the launcher is opened again'
+  Start-Sleep 2; Shot 'who-1-again'; Is (Is-Drawn 'who-1-again') 'True' 'and drawn'
   [Spoken]::Listen($w)
   Pick-Item 'Character' 'Peach'; Is (Get-Text 'SomeoneName') 'Peach' 'and one without is just a name'
   Set-Seed '54322'; Is ((Get-Text 'Code').Substring($plain.Length) -ceq $hers.Substring($plain.Length)) 'False' 'another seed has another ending'
